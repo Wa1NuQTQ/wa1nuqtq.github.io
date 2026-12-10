@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 704 352" width="1408" height="704">
+  <title>同一处上唇，两种 81 点采样方式</title>
+  <desc>以相机 401036 的 RDF 预测为原点，参考投影在左方 2.87 像素、上方 0.77 像素。等间距和中心加密两种排法的最近候选点分别距投影 1.16 和 0.90 像素。</desc>
+  <defs>
+    <pattern id="pixel" width="18" height="18" patternUnits="userSpaceOnUse">
+      <path d="M18 0H0V18" stroke="#cbd5df" stroke-width="1.4" fill="none"/>
+    </pattern>
+    <g id="axes">
+      <rect x="-144" y="-144" width="288" height="288" fill="url(#pixel)" stroke="#cbd5df"/>
+      <path d="M-144 0H144M0-144V144" fill="none" stroke="#91a6b8" stroke-width="1.5"/>
+    </g>
+    <!-- Coordinates below are offsets in photo pixels. -->
+    <path id="even" d="M-8 0h0 M-6 0h0 M-4 0h0 M-2 0h0 M0 0h0 M2 0h0 M4 0h0 M6 0h0 M8 0h0"/>
+    <path id="dense" d="M-8 0h0 M-4 0h0 M-2 0h0 M-1 0h0 M0 0h0 M1 0h0 M2 0h0 M4 0h0 M8 0h0"/>
+    <g id="reference">
+      <circle r="7.5" fill="#ed811c" stroke="white" stroke-width="2"/>
+      <path d="M-6-6 6 6M-6 6 6-6" transform="translate(-51.66 -13.93)" stroke="#b01555" stroke-width="4.5" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <rect width="704" height="352" rx="14" fill="#fcfdfd"/>
+  <path d="M352 24V328" stroke="#d5dfe7" stroke-width="1.4"/>
+  <g transform="translate(176 176)" fill="#2b5e98">
+    <use xlink:href="#axes"/>
+    <g transform="scale(18)" stroke="#2b5e98" stroke-width=".51" stroke-linecap="round">
+      <use xlink:href="#even" y="-8"/>
+      <use xlink:href="#even" y="-6"/>
+      <use xlink:href="#even" y="-4"/>
+      <use xlink:href="#even" y="-2"/>
+      <use xlink:href="#even"/>
+      <use xlink:href="#even" y="2"/>
+      <use xlink:href="#even" y="4"/>
+      <use xlink:href="#even" y="6"/>
+      <use xlink:href="#even" y="8"/>
+    </g>
+    <use xlink:href="#reference"/>
+    <circle cx="-36" r="8.3" fill="none" stroke="#2b5e98" stroke-width="2"/>
+  </g>
+  <g transform="translate(528 176)" fill="#086956">
+    <use xlink:href="#axes"/>
+    <g transform="scale(18)" stroke="#086956" stroke-width=".51" stroke-linecap="round">
+      <use xlink:href="#dense" y="-8"/>
+      <use xlink:href="#dense" y="-4"/>
+      <use xlink:href="#dense" y="-2"/>
+      <use xlink:href="#dense" y="-1"/>
+      <use xlink:href="#dense"/>
+      <use xlink:href="#dense" y="1"/>
+      <use xlink:href="#dense" y="2"/>
+      <use xlink:href="#dense" y="4"/>
+      <use xlink:href="#dense" y="8"/>
+    </g>
+    <use xlink:href="#reference"/>
+    <circle cx="-36" cy="-18" r="8.3" fill="none" stroke="#086956" stroke-width="2"/>
+  </g>
+</svg>

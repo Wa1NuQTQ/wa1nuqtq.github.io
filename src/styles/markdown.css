@@ -4,55 +4,69 @@
  * Source: https://unpkg.com/heti/umd/heti.min.css
  */
 
-/* Global Styles */
 .heti {
-  --at-apply: 'break-words leading-normal hyphens-auto cjk:tracking-wide';
+  line-height: 1.94;
+  font-size: clamp(1rem, 1.4vw, 1.075rem);
+  letter-spacing: .014em;
+  overflow-wrap: anywhere;
 }
-
-/* Customized Post Title */
-.heti .post-title {
-  --at-apply: 'mb-2 mt-0 text-8.5 font-bold lg:text-9';
-}
-
-/* Headings */
 .heti :where(h1, h2, h3, h4, h5, h6) {
-  --at-apply: 'mb-4 mt-1.5em scroll-mt-20 font-semibold';
+  color: var(--ink);
+  line-height: 1.55;
+  font-weight: 610;
+  text-wrap: pretty;
+  scroll-margin-top: calc(5.5rem + env(safe-area-inset-top));
+  margin-block: 1.9em .84em;
 }
-.heti :where(h1) {
-  --at-apply: 'text-7 c-primary';
+.heti :where(h1, h2, h3) { font-family: var(--display); }
+.heti .reading-target { animation: find-block 1.85s ease-out; }
+@keyframes find-block {
+  0%, 28% { background-color: color-mix(in srgb, var(--sun) 14%, transparent); }
+  100% { background-color: transparent; }
 }
-.heti :where(h2) {
-  --at-apply: 'text-6 c-primary';
+.heti :where(h1) { font-size: 1.83rem; }
+.heti :where(h2) { font-size: clamp(1.4rem, 2.5vw, 1.76rem); margin-top: 2.35em; }
+.heti .lecture-number {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--accent);
+  font: 555 .91rem/1.4rem var(--sans);
+  letter-spacing: .09em;
+  margin-bottom: .5rem;
 }
-.heti :where(h3) {
-  --at-apply: 'text-5';
-}
-.heti :where(h4) {
-  --at-apply: 'text-4.5';
-}
-.heti :where(h5) {
-  --at-apply: 'text-4';
-}
-.heti :where(h6) {
-  --at-apply: 'font-normal';
-}
-.heti :where(h1, h2, h3) {
-  --at-apply: 'text-balance leading-1.33em cjk:text-pretty cjk:tracking-wider';
-}
-.heti :where(h1 + h2, h2 + h3, h3 + h4, h4 + h5, h5 + h6) {
-  --at-apply: 'mt-4';
-}
-
-/* Paragraphs */
+.heti .lecture-number::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.heti > h2:has(.lecture-number) { text-wrap: balance; }
+.heti > h2:has(.lecture-number) .heading-anchor-link { top: 1.9rem; }
+.heti > p:first-child:has(> a:only-child) { font-size: .95rem; text-wrap: pretty; }
+.heti :where(h3) { font-size: clamp(1.15rem, 2vw, 1.34rem); }
+.heti :where(h4, h5, h6) { font-size: 1.04em; }
+.heti > :first-child { margin-top: 0; }
+.heti :where(h1 + h2, h2 + h3, h3 + h4, h4 + h5) { margin-top: 1.1rem; }
 .heti :where(p:not(.no-heti):not(.no-heti *)) {
-  --at-apply: 'mb-4 text-pretty cjk:text-justify';
+  margin-bottom: 1.22em;
+  text-wrap: pretty;
 }
-
-/* Links */
 .heti :where(a:not(.no-heti):not(.no-heti *)) {
-  --at-apply: 'font-semibold tracking-normal underline underline-0.075em decoration-secondary/80 underline-offset-0.1em cjk:break-all';
-  --at-apply: 'transition-colors ease-out hover:(c-primary decoration-primary/80) lg:underline-0.1em';
+  color: var(--blue);
+  font-weight: 500;
+  letter-spacing: normal;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: .24em;
+  overflow-wrap: anywhere;
 }
+.heti :where(a:not(.no-heti):not(.no-heti *)):hover { color: var(--accent); }
+.heti :where(figure img, video) { border-radius: .38rem; }
+.heti :where(figure img:not(.no-heti *)) { outline: 1px solid var(--line); outline-offset: -1px; }
+.heti :where(figure img[role=button]) { transition: outline-color .2s; }
+.heti :where(figure img[role=button]):hover { outline-color: color-mix(in srgb, var(--accent) 48%, transparent); }
+.heti :where(figure img[role=button]):focus-visible { outline: 2px solid var(--accent); outline-offset: .27rem; }
+html.dark .heti :where(figure img:not(.no-heti *)) { filter: brightness(.94); }
+.heti :where(strong, b):not(.no-heti *) { color: var(--ink); }
+.heti .katex { font-size: 1.13em; letter-spacing: 0; }
+.heti pre, .heti code { font-family: var(--mono); font-variant-ligatures: none; }
+.heti pre:not(.mermaid) { line-height: 1.75; font-size: .91rem; letter-spacing: 0; border-radius: .46rem; }
 
 /* Images */
 .heti :where(img:not(.no-heti):not(.no-heti *)) {
@@ -62,15 +76,45 @@
   --at-apply: 'my-6';
 }
 .heti :where(figure) {
-  --at-apply: 'my-6 w-full';
+  --at-apply: 'my-7 w-full';
+}
+.heti :where(figure video) {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .heti :where(figcaption) {
-  --at-apply: 'mt-2.5 text-center text-sm c-secondary/80';
+  margin: .8rem auto 0; font-size: .875rem; text-align: center; color: var(--muted); letter-spacing: normal;
+  max-width: 45em;
+  line-height: 1.72;
+  text-wrap: pretty;
 }
-.heti :is(h1, h2, h3, h4, h5, h6, img, figure) + :is(img, figure) {
+.heti figcaption a {
+  display: inline-block;
+  max-width: 100%;
+  margin-inline-start: 0.2em;
+  white-space: nowrap;
+}
+.figure-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  align-items: center;
+  gap: 1.25rem 1rem;
+  margin-block: 1.75rem;
+}
+.heti .figure-grid > figure {
+  margin: 0;
+}
+.figure-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(.42rem, 1.1vw, .9rem);
+}
+.figure-pair img { width: 100%; height: auto; }
+.heti > :is(h1, h2, h3, h4, h5, h6, img, figure) + :is(img, figure) {
   --at-apply: 'mt-4';
 }
-.heti :is(img, figure):has(+ :is(img, figure)) {
+.heti > :is(img, figure):has(+ :is(img, figure)) {
   --at-apply: 'mb-4';
 }
 
@@ -81,13 +125,13 @@
   scrollbar-color: oklch(var(--un-preset-theme-colors-secondary) / 0) transparent;
   transition: scrollbar-color 0.3s ease-out;
 }
-.heti :where(pre):hover {
+.heti :where(pre):is(:hover, :focus-visible) {
   scrollbar-color: oklch(var(--un-preset-theme-colors-secondary) / 0.15) transparent;
 }
 .heti pre code {
   --at-apply: 'border-none bg-transparent p-0';
 }
-html.dark .heti pre span {
+html.dark .heti pre:not(.mermaid) span {
   --at-apply: 'text-[var(--shiki-dark)]!';
 }
 .heti .code-block-wrapper {
@@ -117,7 +161,10 @@ html.dark .heti pre span {
 
 /* Blockquotes */
 .heti :where(blockquote) {
-  --at-apply: 'my-6 border-l-4 border-secondary/25 border-solid px-4 py-0.5 c-secondary/80';
+  --at-apply: 'my-6 border-l-2 border-solid';
+  color: var(--text);
+  padding: .4rem 1.25rem;
+  border-color: color-mix(in srgb, var(--sun) 80%, transparent);
 }
 .heti blockquote[class*="admonition-"] {
   --at-apply: 'py-1.5 c-secondary';
@@ -138,9 +185,37 @@ html.dark .heti pre span {
   --at-apply: 'mb-4';
 }
 
-/* Tables */
+/* Keep wide tables scrollable without losing the native table display. */
+.heti .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 1.7rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.heti .table-scroll table {
+  display: table;
+  table-layout: auto;
+  width: auto;
+  min-width: min(100%, 26rem);
+  max-width: 100%;
+  margin: auto;
+  overflow: visible;
+  overflow-wrap: normal;
+}
+.heti .table-scroll th { text-wrap: balance; }
+.heti .table-scroll td { text-wrap: pretty; }
+.heti .table-scroll .katex { white-space: nowrap; }
+@media (max-width: 540px) {
+  .heti .table-scroll table { font-size: .88rem; }
+  .heti .table-scroll :is(th, td) { padding-inline: .42rem; }
+}
 .heti :where(table) {
   --at-apply: 'my-6 box-border block max-w-full table-fixed overflow-x-auto';
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
   scrollbar-width: thin;
   scrollbar-color: oklch(var(--un-preset-theme-colors-secondary) / 0) transparent;
   transition: scrollbar-color 0.3s ease-out;
@@ -149,19 +224,16 @@ html.dark .heti pre span {
   scrollbar-color: oklch(var(--un-preset-theme-colors-secondary) / 0.15) transparent;
 }
 .heti :where(th, td) {
-  --at-apply: 'border-b border-b-secondary/25 px-3 pb-1.5';
+  --at-apply: 'border-b border-b-secondary/15 px-2 py-2.5 sm:px-3';
+  vertical-align: middle;
 }
-.heti tr :where(td:first-child, th:first-child) {
-  --at-apply: 'pl-0';
+.heti :where(th) {
+  --at-apply: 'c-primary font-semibold';
+  background-color: var(--mist);
 }
-.heti tr :where(td:last-child, th:last-child) {
-  --at-apply: 'pr-0';
-}
-.heti :where(td) {
-  --at-apply: 'pt-1.5';
-}
-.heti tr:last-child :where(td) {
-  --at-apply: 'border-b-0';
+.heti tbody tr:hover { background-color: var(--mist); }
+.heti .nowrap {
+  white-space: nowrap;
 }
 .heti :is(h1, h2, h3, h4, h5, h6, table) + table {
   --at-apply: 'mt-4';
@@ -172,7 +244,7 @@ html.dark .heti pre span {
 
 /* Lists */
 .heti :where(ul, ol) {
-  --at-apply: 'my-6 pl-2em';
+  --at-apply: 'my-5 pl-1.5em';
 }
 .heti :where(ul, ol) :where(ul, ol) {
   --at-apply: 'mb-0.25em mt-0';
@@ -180,6 +252,9 @@ html.dark .heti pre span {
 .heti :where(ul) {
   --at-apply: 'list-disc';
 }
+.heti .contains-task-list { padding-left: 0; list-style: none; }
+.heti .task-list-item { padding-left: 1.55rem; }
+.heti .task-list-item input { margin-inline: -1.55rem .45rem; width: 1.1rem; vertical-align: middle; }
 .heti :where(ol) {
   --at-apply: 'list-decimal';
 }
@@ -190,7 +265,7 @@ html.dark .heti pre span {
   --at-apply: 'list-square';
 }
 .heti :where(li) {
-  --at-apply: 'mt-0.25em list-unset';
+  --at-apply: 'mt-0.5em list-unset';
 }
 .heti :is(h1, h2, h3, h4, h5, h6, ul, ol) + :is(ul, ol) {
   --at-apply: 'mt-4';
@@ -199,7 +274,7 @@ html.dark .heti pre span {
   --at-apply: 'mb-4';
 }
 
-/* Superscript and Subscript >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> */
+/* Superscript and Subscript */
 .heti :where(sub, sup) {
   --at-apply: 'relative mx-0.1em align-baseline text-0.75em';
 }
@@ -273,4 +348,56 @@ html.dark .heti :where(u) {
 /* Quotes */
 .heti :where(q:is(:lang(zh), :lang(ja), :lang(ko))) {
   quotes: "「" "」" "『" "』";
+}
+
+/* Keep the permalink and its focus ring in the margin even at 200% text size. */
+.heti :is(h1, h2, h3, h4)[id] {
+  position: relative;
+}
+.heading-anchor-link {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 100%;
+  top: 0;
+  width: min(1.35em, var(--page-edge));
+  height: 1lh;
+  outline-offset: -2px;
+}
+.heading-anchor-link svg {
+  width: min(.8em, 100% - 5px);
+  height: auto;
+  opacity: 0;
+  transition: opacity .18s;
+}
+:is(h1, h2, h3, h4):hover .heading-anchor-link svg { opacity: .45; }
+.heti .heading-anchor-link:is(:hover, :focus-visible) svg { opacity: 1; }
+
+/* Code Copy Button */
+.code-copy-button {
+  --at-apply: 'absolute right-2.2 top-2.2 z-99 grid aspect-square w-8 cursor-pointer place-items-center uno-round-border';
+  --at-apply: 'border-secondary/15 bg-background c-secondary/80 op-0 hover:(border-primary/15 c-primary/80)';
+  transition: opacity 0.15s ease-out, background-color 0.15s ease-out;
+}
+.code-block-wrapper:hover .code-copy-button {
+  --at-apply: 'op-100';
+}
+.icon-copy,
+.icon-check {
+  --at-apply: '[grid-area:1/1] aspect-square w-50%';
+}
+.icon-check {
+  --at-apply: 'op-0';
+}
+.code-copy-button.copied {
+  --at-apply: 'border-none bg-emerald-600 c-background';
+}
+html.dark .code-copy-button.copied {
+  --at-apply: 'bg-emerald-500';
+}
+.code-copy-button.copied .icon-copy {
+  --at-apply: 'op-0';
+}
+.code-copy-button.copied .icon-check {
+  --at-apply: 'op-100';
 }

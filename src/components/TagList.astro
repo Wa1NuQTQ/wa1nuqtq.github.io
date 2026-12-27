@@ -1,37 +1,19 @@
 ---
-import type { Language } from '@/i18n/config'
-import { getTagPath } from '@/i18n/path'
+import { base } from '@/config'
 
 interface Props {
   tags: string[]
-  currentTag?: string
-  lang: Language
 }
 
-const { tags, currentTag = '', lang } = Astro.props
+const { tags } = Astro.props
 ---
 
-<div class="no-heti mb-10.5 flex flex-wrap gap-x-3 gap-y-3.2">
-  {tags.map(tag => (
-    <a
-      href={getTagPath(tag, lang)}
-      class:list={[
-        'relative inline-block border border-secondary/25 rounded-full px-3.2 py-0.7 ring-secondary/80',
-        'transition-[colors,box-shadow] ease-out hover:(border-secondary/80 c-primary font-medium ring-0.2)',
-        currentTag === tag
-          ? 'border-secondary/80 c-primary font-medium ring-0.2'
-          : 'ring-0',
-      ]}
-    >
-      <span class="absolute inset-0 flex items-center justify-center whitespace-nowrap transition-font-weight">
-        {tag}
-      </span>
-      <span
-        class="inline-block font-medium opacity-0"
-        aria-hidden="true"
-      >
-        {tag}
-      </span>
-    </a>
-  ))}
-</div>
+<nav aria-label="文章标签" class="tag-list no-heti">
+  {tags.map(tag => <a href={`${base}/tags/${tag}/`}><span aria-hidden="true">#</span>{tag}</a>)}
+</nav>
+
+<style>
+.tag-list { display: flex; gap: .55rem 1.5rem; flex-wrap: wrap; font-size: .925rem; letter-spacing: 0; }
+a { padding-block: .45rem; }
+span { margin-right: .2em; color: var(--accent); }
+</style>

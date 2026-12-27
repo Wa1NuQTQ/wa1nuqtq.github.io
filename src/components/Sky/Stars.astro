@@ -1,0 +1,22 @@
+---
+interface Props {
+  width: number
+  height: number
+  count?: number
+}
+
+const { width, height, count = 105 } = Astro.props
+// Build a fixed scattering of points once, as three paths instead of hundreds of nodes.
+let seed = 1103
+const roll = () => (seed = seed * 16807 % 2147483647) / 2147483647
+const points = ['', '', '']
+for (let i = 0; i < count; i++) {
+  const x = Math.round(roll() * width)
+  const y = Math.round(roll() * height)
+  const layer = Math.floor(roll() ** 2 * points.length)
+  points[layer] += `M${x} ${y}h.1`
+}
+---
+<g stroke="currentColor" stroke-linecap="round" fill="none">
+  {points.map((d, i) => <path {d} stroke-width={1.25 + 0.7 * i} opacity={0.43 + i * 0.17} />)}
+</g>

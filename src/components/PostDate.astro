@@ -1,10 +1,4 @@
 ---
-import type { ThemeConfig } from '@/types'
-import { themeConfig } from '@/config'
-import { isPostPage } from '@/utils/page'
-
-type DateFormat = ThemeConfig['global']['dateFormat']
-
 interface Props {
   date: Date
   updatedDate?: Date
@@ -12,69 +6,82 @@ interface Props {
 }
 
 const { date, updatedDate, minutes } = Astro.props
-const { dateFormat: format } = themeConfig.global
-const isPost = isPostPage(Astro.url.pathname)
-const timeSpacingClass = isPost ? 'ml-1.75' : 'ml-1.5'
-
-function formatDate(date: Date, format: DateFormat) {
-  if (format === 'YYYY-MM-DD') {
-    return date.toISOString().split('T')[0]
-  }
-
-  const options: Intl.DateTimeFormatOptions = {
-    year: 'numeric',
-    month: format === 'MMM D YYYY' || format === 'D MMM YYYY' ? 'short' : '2-digit',
-    day: format === 'MMM D YYYY' || format === 'D MMM YYYY' ? 'numeric' : '2-digit',
-  }
-
-  switch (format) {
-    // US date format: 04-13-2025
-    case 'MM-DD-YYYY':
-      return date.toLocaleDateString('en-US', options).replace(/\//g, '-')
-
-    // European date format: 13-04-2025
-    case 'DD-MM-YYYY':
-      return date.toLocaleDateString('en-GB', options).replace(/\//g, '-')
-
-    // US month text format: Apr 13 2025
-    case 'MMM D YYYY':
-      return date.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      }).replace(',', '')
-
-    // British month text format: 13 Apr 2025
-    case 'D MMM YYYY':
-      return date.toLocaleDateString('en-GB', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      }).replace(',', '')
-
-    // Default to ISO format
-    default:
-      return date.toISOString().split('T')[0]
-  }
-}
+const duration = new Intl.NumberFormat('zh', { style: 'unit', unit: 'minute' }).format(minutes)
+const formatDate = (value: Date) => value.toISOString().slice(0, 10)
 ---
 
-<!-- published date -->
-<time datetime={date.toISOString().split('T')[0]}>
-  {formatDate(date, format)}
-</time>
-
-<!-- updated date -->
-{updatedDate && (
-  <time
-    datetime={updatedDate.toISOString().split('T')[0]}
-    class={timeSpacingClass}
-  >
-    updated {formatDate(updatedDate, format)}
+<div class="post-meta">
+  <time datetime={formatDate(date)}>
+    {formatDate(date)}
   </time>
-)}
+  {updatedDate && (
+    <time datetime={formatDate(updatedDate)}>
+      更新 {formatDate(updatedDate)}
+    </time>
+  )}
+  <span>
+    {duration}
+    <button class="print-article" type="button" aria-label="打印或存为 PDF" title="打印或存为 PDF" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.65" aria-hidden="true">
+        <path d="M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 8V3h12v5M6 14h12v7H6zM18 11h.2" />
+      </svg>
+    </button>
+  </span>
+</div>
 
-<!-- reading time -->
-<span class={timeSpacingClass}>
-  {minutes} min
-</span>
+<script>
+const print = document.querySelector<HTMLButtonElement>('.print-article')!
+function prepareFigures() {
+  const images = Array.from(document.querySelectorAll<HTMLImageElement>('#post-content img'))
+  for (const image of images)
+    image.loading = 'eager'
+  return images
+}
+// The native print dialog can snapshot an unvisited chapter before its images load.
+window.addEventListener('beforeprint', prepareFigures, { once: true })
+print.hidden = false
+print.onclick = async () => {
+  if (print.hasAttribute('aria-busy'))
+    return
+  print.setAttribute('aria-busy', 'true')
+  await Promise.allSettled(prepareFigures().map(image => image.decode()))
+  await document.fonts.ready
+  print.removeAttribute('aria-busy')
+  window.print()
+}
+</script>
+
+<style>
+.post-meta {
+  --spacing: clamp(0.3rem, 1.6vw, 0.625rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem var(--spacing);
+  font-size: clamp(.78rem, 3.45vw, .895rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.post-meta > * {
+  white-space: nowrap;
+}
+.post-meta > * + *::before {
+  content: '·';
+  margin-right: var(--spacing);
+}
+.post-meta span { display: inline-flex; align-items: center; }
+.print-article {
+  width: 2.7rem;
+  height: 2.7rem;
+  margin: -.8rem 0 -.8rem .22rem;
+}
+.print-article svg { margin: auto; }
+.print-article[aria-busy] { color: var(--accent); cursor: progress; }
+.print-article[aria-busy] svg { animation: preparing 1.1s ease-in-out alternate infinite; }
+@keyframes preparing { to { opacity: .28; } }
+@container (max-width: 16rem) {
+  .post-meta { flex-direction: column; }
+  .post-meta > * + *::before { content: none; }
+}
+</style>

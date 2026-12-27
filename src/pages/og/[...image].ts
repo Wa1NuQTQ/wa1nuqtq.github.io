@@ -1,55 +1,14 @@
-import type { CollectionEntry } from 'astro:content'
-import { OGImageRoute } from 'astro-og-canvas'
-import { getCollection } from 'astro:content'
-import { getPostDescription } from '@/utils/description'
+import type { APIRoute } from 'astro'
+import sharp from 'sharp'
+import { getPosts } from '@/utils/content'
 
-// eslint-disable-next-line antfu/no-top-level-await
-const posts = await getCollection('posts', ({ data }) => import.meta.env.DEV || !data.draft)
+// Keep each share URL usable in development and on builds without Chromium.
+// scripts/build/render.ts replaces the fallback with the article's own cover.
+export async function getStaticPaths() {
+  return (await getPosts()).map(post => ({ params: { image: `${post.id}.png` } }))
+}
 
-// Create slug-to-metadata lookup object for blog posts
-const pages = Object.fromEntries(
-  posts.map((post: CollectionEntry<'posts'>) => [
-    post.id,
-    {
-      title: post.data.title,
-      description: getPostDescription(post, 'og'),
-    },
-  ]),
-)
-
-// Configure Open Graph image generation route
-// eslint-disable-next-line antfu/no-top-level-await
-export const { getStaticPaths, GET } = await OGImageRoute({
-  param: 'image',
-  pages,
-  getImageOptions: (_path, page) => ({
-    title: page.title,
-    description: page.description,
-    logo: {
-      path: './public/favicon/walnut-192.png', // Required local path and PNG format
-      size: [250],
-    },
-    border: {
-      color: [242, 241, 245],
-      width: 20,
-    },
-    font: {
-      title: {
-        families: ['Noto Sans SC'],
-        weight: 'Bold',
-        color: [34, 33, 36],
-        lineHeight: 1.5,
-      },
-      description: {
-        families: ['Noto Sans SC'],
-        color: [72, 71, 74],
-        lineHeight: 1.5,
-      },
-    },
-    fonts: [
-      './public/fonts/NotoSansSC-Bold.otf',
-      './public/fonts/NotoSansSC-Regular.otf',
-    ],
-    bgGradient: [[242, 241, 245]],
-  }),
+const banner = sharp('public/images/Walnut/banner.jpg').png().toBuffer()
+export const GET: APIRoute = async () => new Response(new Uint8Array(await banner), {
+  headers: { 'Content-Type': 'image/png' },
 })

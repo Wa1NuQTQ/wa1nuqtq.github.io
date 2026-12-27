@@ -4,7 +4,34 @@ dist/
 .astro/
 node_modules/
 .pnpm-store/
+.codex-attachments/
 COMMAND.md
+
+# CS231n notebook caches, local datasets and generated submissions
+/assignments/CS231n/**/__pycache__/
+/assignments/CS231n/**/.ipynb_checkpoints/
+/assignments/CS231n/**/*.pyc
+/assignments/CS231n/**/cs231n/build/
+/assignments/CS231n/**/cs231n/im2col_cython.c
+/assignments/CS231n/**/cs231n/im2col_cython*.so
+/assignments/CS231n/**/cs231n/datasets/*
+!/assignments/CS231n/**/cs231n/datasets/*.sh
+/assignments/CS231n/**/cs231n/exp/
+/assignments/CS231n/**/assignment3/pretrained_model/
+/assignments/CS231n/**/assignment3/dino_res.mp4
+/assignments/CS231n/**/*.pth
+/assignments/CS231n/**/*.pt
+/assignments/CS231n/**/a?_code_submission.zip
+/assignments/CS231n/**/a?_inline_submission.pdf
+
+# GAMES101 CMake builds and rendered frames
+/assignments/GAMES101/**/build/
+
+# GAMES202 CMake builds and separately distributed denoising data
+/assignments/GAMES202/2021/assignment2/prt/build/
+/assignments/GAMES202/2021/assignment4/lut-gen/build/
+/assignments/GAMES202/2021/assignment5/build/
+/assignments/GAMES202/2021/assignment5/examples/
 
 .env
 .env.*

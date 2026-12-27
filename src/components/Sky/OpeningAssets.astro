@@ -1,0 +1,48 @@
+---
+import { base } from '@/config'
+
+interface Props {
+  premiere: boolean
+}
+
+const { premiere } = Astro.props
+---
+
+<!-- Opening consumes the flag when its dialog reaches the document. -->
+{premiere && (
+  <script is:inline data-base={base} data-ext={import.meta.env.DEV ? '.webp/' : '.webp'}>
+    (function (script) {
+      if (location.hash || !window.HTMLDialogElement || matchMedia('(prefers-reduced-motion: reduce)').matches)
+        return
+      try {
+        if (localStorage.getItem('walnut:wave-seen'))
+          return
+      }
+      catch { return }
+      document.documentElement.dataset.premiere = ''
+      if (location.protocol === 'file:')
+        return
+      function preload(as, path) {
+        const link = document.createElement('link')
+        link.rel = 'preload'
+        link.as = as
+        if (as === 'font')
+          link.crossOrigin = 'anonymous'
+        link.fetchPriority = 'high'
+        link.href = script.dataset.base + path
+        document.head.append(link)
+      }
+      preload('font', '/fonts/noto-serif-sc-film.woff2')
+      for (const name of ['night', 'luna', 'dawn'])
+        preload('image', `/images/Walnut/preview/${name}${script.dataset.ext}`)
+    })(document.currentScript)
+  </script>
+)}
+
+<script>
+import { runOpening } from './story/player'
+
+runOpening(document.querySelector<HTMLDialogElement>('#opening')!)
+</script>
+
+<link rel="preload" href={`${base}/fonts/newsreader-italic.woff2`} as="font" type="font/woff2" crossorigin />

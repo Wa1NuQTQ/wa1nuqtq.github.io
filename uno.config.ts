@@ -1,7 +1,6 @@
 import type { Preset } from 'unocss'
 import {
   defineConfig,
-  presetAttributify,
   presetWind3,
   transformerDirectives,
   transformerVariantGroup,
@@ -12,9 +11,10 @@ import { themeConfig } from './src/config.ts'
 const { light, dark } = themeConfig.color
 
 export default defineConfig({
+  // Global styles use these theme variables even before a Markdown page loads.
+  safelist: ['bg-background', 'text-primary', 'text-secondary', 'bg-highlight'],
   presets: [
     presetWind3(),
-    presetAttributify(),
     presetTheme({
       theme: {
         dark: {
@@ -40,10 +40,9 @@ export default defineConfig({
       caution: 'oklch(50.5% 0.213 27.518 / 0.8)', // red-700
     },
     fontFamily: {
-      title: ['Snell-Black', 'EarlySummer-Subset', 'EarlySummer', 'ui-serif', 'Georgia', 'Cambria', 'Times New Roman', 'Times', 'serif'],
-      navbar: ['STIX-Italic', 'EarlySummer-Subset', 'EarlySummer', 'ui-serif', 'Georgia', 'Cambria', 'Times New Roman', 'Times', 'serif'],
-      time: ['Snell-Bold', 'ui-serif', 'Georgia', 'Cambria', 'Times New Roman', 'Times', 'serif'],
-      serif: ['STIX', 'EarlySummer', 'ui-serif', 'Georgia', 'Cambria', 'Times New Roman', 'Times', 'serif'],
+      sans: ['var(--sans)'],
+      serif: ['var(--display)'],
+      mono: ['var(--mono)'],
     },
   },
   rules: [
@@ -53,8 +52,6 @@ export default defineConfig({
     }],
   ],
   shortcuts: {
-    'uno-desktop-column': 'fixed right-[max(5rem,calc(50vw-35rem))] w-14rem',
-    'uno-decorative-line': 'mb-4.5 h-0.25 w-10 bg-secondary/25 lg:(mb-6 w-11)',
     'uno-round-border': 'border border-secondary/5 rounded border-solid',
   },
   variants: [

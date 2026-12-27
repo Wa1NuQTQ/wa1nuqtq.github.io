@@ -1,0 +1,85 @@
+---
+import Stars from '@/components/Sky/Stars.astro'
+---
+<svg viewBox="0 0 440 263" width="410" fill="none" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="brass" x2=".02" y2=".98">
+      <stop stop-color="#fff0c3" />
+      <stop offset=".51" stop-color="#ffbe60" />
+      <stop offset=".92" stop-color="#dc7031" />
+      <stop offset="1" stop-color="#9e4828" />
+    </linearGradient>
+    <linearGradient id="field" x2="0" y2="1">
+      <stop stop-color="#819ec5" stop-opacity=".32" />
+      <stop offset="1" stop-color="#819ec5" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffd577" stop-opacity=".72" />
+      <stop offset="1" stop-color="#ffc167" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <g transform="translate(31 18)" opacity=".67"><Stars width={365} height={206} count={54} /></g>
+  <g stroke="currentColor">
+    <path d="M23 242Q221 180 417 242" fill="url(#field)" stroke-width="1.85" />
+    <path d="M61 238q19-5 27-5m24-3 14-2m84 0q11 .5 19 2m99 1 24 4m-11 7 27 4m-204-7 28-2m-38-7h.5" opacity=".72" />
+    <path d="m149 208 5 6m-5-7-7 2m4-7v9m152 5 1-13m0 9 6-6m-6 5-6-7" stroke-width="1.8" />
+    <path d="m84 97 31-21m-10 10 16-10m187 89 47-25m-35 23 24-13M88 143h10m-5-5v10m287-61h9m-4.5-4.5v9m-218-59v7m-4-3.5h8" stroke-width="1.3" />
+    <path d="M62 205C92 122 212 11 355 36" stroke-dasharray=".1 6.8" stroke-width="1.4" />
+    <circle cx="139" cy="102" r="3.25" fill="currentColor" />
+    <path d="M105 39q1 8 7 8-7 1-7 9-1-8-8-9 7-1 8-8M377 177q1 5 6 6-6 1-6 7-1-6-7-7 6-1 7-6" fill="currentColor" />
+  </g>
+  <g stroke="#172e4d" stroke-width="2.5">
+    <path d="M211 138 175 215M211 138l-5 83m5-83 39 77" stroke-width="9" />
+    <path d="M211 138 175 215M211 138l-5 83m5-83 39 77" stroke="#ebb16b" stroke-width="4.3" />
+    <path d="M184 200l4-7m52 3 3 6m-35-12-1 11M173 215h6m24 5h7m37-5h6" stroke-width="4" />
+    <path d="M184 194l24 6 31-7m-58-26 23-25" stroke-width="3" />
+    <circle cx="181" cy="167" r="6.5" fill="#7897b9" />
+    <path d="M204 144v-24h14v24" fill="#567ea0" />
+    <g class="mount">
+      <path d="m294 66 47-24" stroke="currentColor" stroke-dasharray="2 6" stroke-width="1.38" />
+      <g transform="rotate(-27 211 107)">
+        <path d="M117 101h80v13h-80Z" fill="#936145" />
+        <path d="M135 97h56v20h-56Z" fill="url(#brass)" />
+        <path d="M114 98h7v19h-7Zm22-2h7v23h-7Z" fill="#46718e" />
+        <rect x="165" y="86" width="122" height="42" rx="6" fill="url(#brass)" />
+        <path d="M232 85v43m6-43v43m-3-35v30M183 122h36m28 0h20" opacity=".57" stroke-width="1.5" />
+        <path d="M182 94h36m-34 5h8m55-5h20" stroke="#fff3cd" stroke-width="3.5" />
+        <path d="M162 85h11v45h-11Zm111-2h14v48h-14Z" fill="#527698" />
+        <path d="M166 90v30m112-30v31" stroke="#b0cbdb" stroke-width="2" />
+        <ellipse cx="287" cy="107" rx="9.7" ry="23.6" fill="#214164" />
+        <ellipse cx="289" cy="107" rx="5.8" ry="17.1" fill="#659ab0" />
+        <path d="M289 94q3 4 2 14" stroke="white" stroke-width="3.5" />
+        <path d="M181 85V71h41v14" />
+        <rect x="173" y="65" width="60" height="10" rx="4" fill="#ffc471" />
+        <path d="M228 63v14m-50-11v10" />
+      </g>
+    </g>
+    <circle cx="211" cy="139" r="11.4" fill="#ffb355" />
+    <circle cx="211" cy="139" r="5.6" fill="#2b4c6c" />
+    <path d="M209 141l4-4" stroke="#fff6cb" />
+  </g>
+  <g class="target">
+    <circle cx="359" cy="36" r="34" fill="url(#glow)" />
+    <path class="light" d="M359 17Q360 34 375 36Q360 37 359 55Q358 37 343 36Q358 35 359 17Z" fill="var(--sun)" />
+    <path d="M338 18l6 5m30 25 5 4m-1-33-4 4m-31 26-4 4" stroke="var(--sun)" stroke-width="1.75" />
+  </g>
+</svg>
+<style>
+svg { color: var(--drawing); width: min(100%, 25rem); }
+.target, .mount { transform-origin: 211px 139px; }
+.light { transform-origin: 359px 36px; }
+@media (prefers-reduced-motion: no-preference) {
+  .target, .mount {
+    animation: track 1.25s backwards;
+    transition: transform .94s cubic-bezier(.28,.8,.25,1);
+  }
+  .mount { animation-delay: .14s; transition-delay: .12s; }
+  .light { transition: transform .65s ease; }
+  @keyframes track { from { transform: rotate(9deg); } }
+  @media (hover: hover) {
+    svg:hover :is(.target, .mount) { transform: rotate(9deg); }
+    svg:hover .light { transform: scale(1.18) rotate(90deg); }
+  }
+}
+:global(.dark) .light { filter: drop-shadow(0 0 9px #ffad67b0); }
+</style>

@@ -1,0 +1,38 @@
+---
+import type { demos } from '@/demos'
+import ImageComparison from '@/components/Reader/ImageComparison.astro'
+
+interface Props {
+  demo: typeof demos[number]
+}
+
+const { id, title, media } = Astro.props.demo
+---
+
+<figure id={id} class="result">
+  <figcaption>{title}</figcaption>
+  {'video' in media
+    ? (
+        <video controls playsinline preload="none" poster={media.poster} aria-label={title}>
+          <source src={media.video} type={/\.mp4(?:$|[?#])/i.test(media.video) ? 'video/mp4' : undefined} />
+          {media.captions && <track default kind="captions" src={media.captions} label="中文" srclang="zh" />}
+          <a href={media.video} download>下载视频</a>
+        </video>
+      )
+    : 'before' in media
+      ? (
+          <ImageComparison
+            label={`${title}，左侧为原图，右侧为效果`}
+            left={{ src: media.before, alt: `${media.alt}，原图` }}
+            right={{ src: media.after, alt: `${media.alt}，效果` }}
+          />
+        )
+      : <img src={media.image} alt={media.alt} loading="lazy" />}
+</figure>
+
+<style>
+.result { max-width: 52rem; margin: 3rem auto; scroll-margin: 2rem; }
+.result figcaption { font-family: var(--display); font-size: 1.4rem; font-weight: 600; margin-bottom: 1rem; }
+.result :is(video, img) { display: block; width: 100%; height: auto; border-radius: .55rem; }
+.result > img { cursor: zoom-in; }
+</style>

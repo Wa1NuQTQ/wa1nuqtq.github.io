@@ -1,0 +1,37 @@
+---
+import { base } from '@/config'
+import Layout from '@/layouts/Layout.astro'
+import { getTags } from '@/utils/content'
+
+const tags = await getTags()
+---
+
+<Layout postTitle="标签">
+  <header class="page-heading">
+    <h1>标签</h1>
+    <a href={`${base}/posts/`} class="text-link">全部文章</a>
+  </header>
+  <ul>
+    {Array.from(tags, ([tag, posts]) => (
+      <li>
+        <a href={`${base}/tags/${tag}/`}>
+          <span><span aria-hidden="true">#</span>{tag}</span>
+          <small>{posts.length} 篇</small>
+        </a>
+      </li>
+    ))}
+  </ul>
+</Layout>
+
+<style>
+ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4rem; }
+a:not(.text-link) { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 1.42rem 0; border-bottom: 1px solid var(--line); }
+a > span { font: 580 1.3rem/1.5 var(--display); }
+a > span span { color: var(--accent); margin-right: .38em; }
+small { color: var(--muted); font-size: .88rem; }
+@container (max-width: 34.5rem) {
+  ul { grid-template-columns: 1fr; }
+  a:not(.text-link) { padding-block: 1rem; }
+  a > span { font-size: 1.14rem; }
+}
+</style>

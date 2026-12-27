@@ -1,0 +1,33 @@
+---
+import type { Post } from '@/utils/content'
+import PostList from '@/components/PostList.astro'
+import { base } from '@/config'
+import Layout from '@/layouts/Layout.astro'
+import { getTags } from '@/utils/content'
+
+export async function getStaticPaths() {
+  return Array.from(await getTags(), ([tag, posts]) => ({
+    params: { tag },
+    props: { posts },
+  }))
+}
+
+interface Props {
+  posts: Post[]
+}
+
+const { tag } = Astro.params
+const { posts } = Astro.props
+---
+
+<Layout postTitle={`标签 · ${tag}`}>
+  <header class="page-heading">
+    <h1><span aria-hidden="true"># </span>{tag}</h1>
+    <a href={`${base}/tags/`} class="text-link">所有标签</a>
+  </header>
+  <PostList {posts} heading="h2" />
+</Layout>
+
+<style>
+h1 span { color: var(--sun); }
+</style>

@@ -1,0 +1,125 @@
+<dialog class="zoom-overlay" aria-label="查看大图" aria-describedby="zoom-help">
+  <p hidden id="zoom-help">左右方向键翻页，放大后用方向键移动，按住 Shift 再按左右方向键翻页。按 0 恢复全图。</p>
+  <div class="top">
+    <div class="position"></div>
+    <div class="scale">
+      <button class="out" type="button" aria-label="缩小" title="缩小（−）" aria-keyshortcuts="-">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+      </button>
+      <button class="fit" type="button" title="适应窗口（0）" aria-keyshortcuts="0">100%</button>
+      <button class="in" type="button" aria-label="放大" title="放大（+）" aria-keyshortcuts="+">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+      </button>
+    </div>
+    <button class="close" type="button" aria-label="关闭大图" title="关闭（Esc）" aria-keyshortcuts="Escape">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5" /></svg>
+    </button>
+  </div>
+  <div class="zoom-stage"></div>
+  <button class="prev" type="button" aria-label="上一张" title="上一张" aria-keyshortcuts="ArrowLeft Shift+ArrowLeft">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+  </button>
+  <button class="next" type="button" aria-label="下一张" title="下一张" aria-keyshortcuts="ArrowRight Shift+ArrowRight">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+  </button>
+  <div class="legend" aria-live="polite" aria-atomic="true"></div>
+</dialog>
+
+<style>
+:global(html:has(.zoom-overlay[open])) { overflow: hidden; }
+dialog {
+  --pad: clamp(.9rem, 3vw, 3rem);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: max(.5rem, env(safe-area-inset-top)) max(var(--pad), env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom)) max(var(--pad), env(safe-area-inset-left));
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  grid-template-columns: 3rem minmax(0, 1fr) 3rem;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: .55rem;
+  align-items: center;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+dialog[open], .top { display: grid; }
+dialog::backdrop { background: var(--paper); }
+.top { grid-column: 1/-1; grid-template-columns: 1fr auto 1fr; align-items: center; font-variant-numeric: tabular-nums; }
+.position { font-size: .91rem; color: var(--muted); letter-spacing: .04em; padding-left: .5rem; }
+.scale { display: flex; align-items: center; }
+button { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; touch-action: manipulation; color: var(--ink); }
+button:enabled:hover { color: var(--accent); background: var(--mist); }
+button:disabled { color: var(--muted); opacity: .45; cursor: default; }
+button:focus-visible { outline-offset: 0; border-radius: 50%; }
+button[hidden] { display: none; }
+svg { width: 1.4rem; height: 1.4rem; stroke: currentColor; stroke-width: 1.65; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.fit { width: 3.8rem; font-size: .85rem; border-radius: .45rem; }
+.close { justify-self: end; }
+.prev, .next { grid-row: 2; justify-self: center; }
+.prev { grid-column: 1; }
+.next { grid-column: 3; }
+.zoom-stage {
+  grid-area: 2/2;
+  position: relative;
+  place-self: stretch;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  overflow: hidden;
+  min-width: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: zoom-out;
+}
+.zoom-stage > :global(:is(img, svg)) { display: block; max-width: none !important; margin: 0; cursor: zoom-in; animation: reveal .16s ease-out; }
+.zoom-stage > :global(svg) { max-height: none; pointer-events: none; }
+.zoom-stage:has(> :global(svg)) { cursor: zoom-in; }
+.zoom-stage.enlarged, .zoom-stage.enlarged :global(img) { cursor: grab; }
+.zoom-stage.enlarged:active, .zoom-stage.enlarged:active :global(img) { cursor: grabbing; }
+.zoom-stage.enlarged::before, .zoom-stage.enlarged::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 4px;
+  background-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--paper);
+  opacity: .45;
+}
+.zoom-stage.enlarged::before { bottom: 3px; height: 3px; left: var(--x-start); width: var(--x-size); }
+.zoom-stage.enlarged::after { right: 3px; width: 3px; top: var(--y-start); height: var(--y-size); }
+@keyframes reveal { from { opacity: .25; } }
+.legend { grid-area: 3/2; justify-self: center; max-width: 54em; font-size: .92rem; line-height: 1.6; min-height: 2.75rem; text-align: center; color: var(--text); text-wrap: pretty; display: grid; align-items: center; }
+.legend :global(span) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+@media (max-width: 720px) {
+  dialog { --pad: .5rem; --hit: clamp(44px, 2.75rem, 12vw); gap: .38rem; grid-template-columns: var(--hit) minmax(0, 1fr) var(--hit); }
+  button { width: var(--hit); height: var(--hit); }
+  svg { width: min(1.4rem, 7vw); height: auto; }
+  .fit { width: min(3.8rem, 21vw); font-size: min(.85rem, 4.8vw); }
+  .zoom-stage { grid-column: 1/-1; margin-inline: -.5rem; }
+  .prev, .next { grid-row: 3; }
+  .legend { font-size: .82rem; }
+  .position { font-size: min(.78rem, 4.5vw); padding-left: 0; }
+}
+@media (max-height: 480px) {
+  dialog { padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); row-gap: 0; }
+  .legend { min-height: 2rem; font-size: .78rem; }
+  .legend :global(span) { -webkit-line-clamp: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zoom-stage > :global(:is(img, svg)) { animation: none; }
+}
+</style>
+
+<script>
+import { setupZoom } from './zoom'
+
+setupZoom(document.querySelector<HTMLDialogElement>('.zoom-overlay')!)
+</script>

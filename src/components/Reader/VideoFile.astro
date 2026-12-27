@@ -1,0 +1,73 @@
+<script>
+// An <a> inside <video> only helps browsers without a video element. A missing
+// decoder can instead leave a supported player stuck on an unusable play button.
+for (const video of document.querySelectorAll('video')) {
+  function showFile() {
+    if (!video.isConnected || (!video.error && video.networkState !== video.NETWORK_NO_SOURCE))
+      return
+    const url = video.currentSrc || video.src || video.querySelector('source')?.src
+    if (!url)
+      return
+
+    const focused = video === document.activeElement
+    const link = document.createElement('a')
+    link.className = 'video-file no-heti'
+    link.href = url
+    link.download = ''
+    const name = video.getAttribute('aria-label')
+    if (name)
+      link.setAttribute('aria-label', `下载视频，${name}`)
+    if (video.poster) {
+      const image = new Image()
+      image.alt = ''
+      image.src = video.poster
+      if (video.width && video.height) {
+        image.width = video.width
+        image.height = video.height
+      }
+      link.append(image)
+    }
+    const title = document.createElement('span')
+    title.textContent = '下载视频'
+    link.append(title)
+    video.replaceWith(link)
+    if (focused)
+      link.focus({ preventScroll: true })
+  }
+
+  // The source error can arrive before the module, or before networkState settles.
+  video.addEventListener('error', () => setTimeout(showFile, 0), true)
+  showFile()
+}
+</script>
+
+<style is:global>
+a.video-file { display: grid; place-items: end center; border-radius: .5rem; }
+.video-file > * { grid-area: 1/1; }
+.video-file > img { display: block; width: 100%; height: auto; border-radius: inherit; }
+.video-file > span {
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .54rem 1rem;
+  margin: .8rem;
+  background: #111f34ec;
+  color: #fff;
+  font-size: .88rem;
+  font-weight: 500;
+  border-radius: 2rem;
+  transition: background-color .2s;
+}
+.video-file > span::before {
+  content: '';
+  width: 1.1rem;
+  height: 1.1rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6' d='M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.video-file:is(:hover, :focus-visible) > span { background: #a74719; }
+@media print {
+  .video-file img + span { display: none; }
+}
+</style>

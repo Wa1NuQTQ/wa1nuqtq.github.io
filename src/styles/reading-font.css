@@ -1,0 +1,37 @@
+/* A course note reuses the article fonts before loading its additional characters. */
+html[data-notes] {
+  --article-serif: 'Noto Serif SC Text', 'Noto Serif SC Notes';
+  --article-sans: 'Noto Sans SC Text', 'Noto Sans SC Notes';
+}
+
+@font-face {
+  font-family: 'Noto Serif SC Text';
+  src: url('/fonts/noto-serif-sc-text.woff2') format('woff2');
+  font-weight: 450 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans SC Text';
+  src: url('/fonts/noto-sans-sc-text.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Serif SC Notes';
+  src: url('/fonts/noto-serif-sc-notes.woff2') format('woff2');
+  font-weight: 450 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans SC Notes';
+  src: url('/fonts/noto-sans-sc-notes.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}

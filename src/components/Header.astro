@@ -1,61 +1,53 @@
 ---
-import { themeConfig } from '@/config'
-import { ui } from '@/i18n/ui'
-import { getPageInfo } from '@/utils/page'
-
-const { currentLang, getLocalizedPath, isPost } = getPageInfo(Astro.url.pathname)
-const { title, subtitle, i18nTitle } = themeConfig.site
-
-const currentUI = ui[currentLang as keyof typeof ui] ?? {}
-const headerTitle = i18nTitle ? currentUI.title : title
-const headerSubtitle = i18nTitle ? currentUI.subtitle : subtitle
-
-const TitleTag = isPost ? 'h2' : 'h1'
-const SubtitleTag = isPost ? 'div' : 'h2'
+import Navbar from '@/components/Navbar.astro'
+import ThemeToggle from '@/components/ThemeToggle.astro'
+import { base, themeConfig } from '@/config'
 ---
 
-<header
-  class:list={[
-    'lg:(uno-desktop-column top-20) cjk:tracking-wide',
-    isPost
-    ? 'mb-10.8'
-    : 'mb-10.5',
-  ]}
->
-  <TitleTag
-    class:list={[
-      'font-bold font-title',
-      isPost
-        ? `mb-2.8 mt-3 text-5.375 c-secondary lg:(mb-1.8 mt-0 text-9 c-primary)`
-        : `mb-1.8 w-75% text-8 c-primary lg:(w-full text-9)`,
-    ]}
-  >
-    <!-- Fix text cropping issues during view transition on iOS by adding a div tag -->
-    <div
-      class="box-content inline-block pr-1"
-      transition:name={`site-title-${currentLang}`}
-      data-disable-theme-toggle-transition
-    >
-      <a
-        id="site-title-link"
-        href={getLocalizedPath('/')}
-      >
-          {headerTitle}
-      </a>
-    </div>
-  </TitleTag>
-
-  {headerSubtitle && (
-    <SubtitleTag
-      class:list={[
-        'text-3.5 c-secondary font-navbar lg:text-4',
-        isPost
-        ? `op-0 lg:op-100`
-        : 'w-75% lg:w-full',
-      ]}
-      aria-hidden={isPost}
-    >
-      {headerSubtitle}
-    </SubtitleTag>
-  )}
+<header class="masthead">
+  <a href={`${base}/`} id="site-title-link" aria-label={`${themeConfig.site.title} 首页`}>
+    <svg viewBox="0 0 48 42" width="43" height="38" fill="none" aria-hidden="true">
+      <g transform="rotate(-29 23 22)">
+        <circle cx="23" cy="22" r="13.6" fill="currentColor" />
+        <ellipse cx="23" cy="22" rx="22.1" ry="5.2" stroke="currentColor" stroke-width="1.45" />
+        <path d="M8.8 25.6Q22 29.5 37.2 25.6" stroke="var(--paper)" stroke-width="1.7" />
+        <path d="M14 17Q17 11 24 11" stroke="var(--paper)" stroke-opacity=".7" stroke-width="1.2" stroke-linecap="round" />
+      </g>
+      <path d="M36 1Q36.4 6.4 42 7Q36.4 7.6 36 13Q35.4 7.6 30 7Q35.4 6.4 36 1" fill="var(--sun)" />
+    </svg>
+    {themeConfig.site.title}
+  </a>
+  <Navbar />
+  <ThemeToggle />
 </header>
+
+<style>
+.masthead { display: flex; align-items: center; gap: clamp(1rem, 3vw, 2.5rem); min-height: clamp(4.95rem, 12vh, 6.5rem); }
+#site-title-link { display: flex; align-items: center; gap: .52rem; margin-right: auto; color: var(--ink); font: 620 1.8rem/1 var(--display); letter-spacing: -.045em; padding-top: .28em; }
+#site-title-link svg { margin: -.28em 0 0 -.14em; width: 1.43em; height: auto; transition: transform .45s ease; }
+#site-title-link:hover svg { transform: rotate(-15deg); }
+@container (max-width: 39rem) {
+  .masthead { gap: .95rem; min-height: 5.1rem; }
+  #site-title-link { font-size: 1.48rem; gap: .32rem; }
+}
+@container (max-width: 24rem) {
+  .masthead { gap: .46rem; }
+  #site-title-link { font-size: 1.32rem; }
+}
+@container (max-width: 19.5rem) {
+  .masthead { gap: .35rem; }
+  #site-title-link { font-size: 6.1cqi; }
+}
+@container (max-width: 17.5rem) {
+  #site-title-link { font-size: 0; }
+  #site-title-link svg { width: 2rem; }
+}
+@container (max-width: 15.5rem) {
+  .masthead { flex-wrap: wrap; row-gap: .14rem; padding-top: .7rem; }
+  #site-title-link { font-size: min(1.22rem, 14cqi); }
+  #site-title-link svg { width: 1.43em; }
+}
+@media (max-height: 540px) {
+  .masthead { min-height: 4.2rem; }
+}
+</style>

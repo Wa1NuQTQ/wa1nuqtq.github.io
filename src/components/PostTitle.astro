@@ -1,0 +1,22 @@
+---
+interface Props {
+  title: string
+}
+const { title } = Astro.props
+
+// Keep Chinese words together and preserve intentional spaces around Latin names.
+const words: string[] = []
+const segmenter = new Intl.Segmenter('zh', { granularity: 'word' })
+for (const { segment } of segmenter.segment(title)) {
+  const previous = words.at(-1)
+  if (previous && (/^[的了，。！？、：）]$/.test(segment) || !segment.trim() || previous.endsWith(' ')))
+    words[words.length - 1] += segment
+  else
+    words.push(segment)
+}
+---
+<span>{words.map((word, i) => <>{i > 0 && <wbr />}{word}</>)}</span>
+
+<style>
+span { word-break: keep-all; overflow-wrap: anywhere; }
+</style>

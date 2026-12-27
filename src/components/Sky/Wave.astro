@@ -1,0 +1,253 @@
+---
+import Cottage from '@/components/Sky/Cottage.astro'
+import Guitar from '@/components/Sky/Guitar.astro'
+import RingWorld from '@/components/Sky/RingWorld.astro'
+import Stars from '@/components/Sky/Stars.astro'
+import Traveller from '@/components/Sky/Traveller.astro'
+import Tree from '@/components/Sky/Tree.astro'
+import { base } from '@/config'
+
+const stars = [
+  [64, 124, 11],
+  [184, 49, 4],
+  [312, 23, 5],
+  [515, 230, 8],
+  [591, 51, 6],
+  [37, 279, 4],
+  [409, 143, 6.2],
+  [449, 342, 5],
+  [357, 257, 4],
+  [543, 22, 3.9],
+  [108, 351, 5.6],
+  [370, 363, 4],
+]
+const path = 'M271 91Q363 -7 472 50'
+---
+
+<walnut-sky data-landing style={`--journey: path("${path}")`}>
+  <button type="button" aria-label="向远处的宇航员挥挥手" disabled>
+    <svg viewBox="0 0 640 390" fill="none" aria-hidden="true">
+      <defs>
+        <path id="ray" d="M0-12C1-3 2-1 10 0 2 1 1 3 0 12-1 3-2 1-10 0-2-1-1-3 0-12" />
+        <radialGradient id="moon-rim" cx=".71" cy=".085" r=".936">
+          <stop stop-color="#fff2c9" stop-opacity=".76" />
+          <stop offset=".48" stop-color="#9eb8cc" stop-opacity=".03" />
+          <stop offset=".84" stop-color="#163259" stop-opacity=".46" />
+          <stop offset="1" stop-color="#0c1933" stop-opacity=".71" />
+        </radialGradient>
+        <radialGradient id="moonlight">
+          <stop stop-color="#76ace3" stop-opacity=".74" />
+          <stop offset="1" stop-color="#5a95d8" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="glint">
+          <stop stop-color="#ffdb7e" stop-opacity=".95" />
+          <stop offset=".4" stop-color="#ffb649" stop-opacity=".28" />
+          <stop offset="1" stop-color="#ffb649" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="returning">
+          <stop stop-color="#adfff7" /><stop offset=".4" stop-color="#56dce8" stop-opacity=".42" />
+          <stop offset="1" stop-color="#37c8ef" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <g class="aura">
+        <ellipse cx="220" cy="230" rx="222" ry="201" fill="url(#moonlight)" />
+        <ellipse cx="491" cy="112" rx="149" ry="144" fill="url(#glint)" />
+      </g>
+      <g class="sky">
+        <g transform="translate(13 16)">
+          <Stars width={608} height={350} count={158} />
+        </g>
+        {stars.map(([x, y, r], i) => (
+          <use href="#ray" x={0} y={0} transform={`translate(${x} ${y}) scale(${r / 10})`} fill={i % 3 === 0 ? 'var(--sun)' : 'currentColor'} />
+        ))}
+        <g stroke="currentColor" stroke-linecap="round">
+          <path d="m74 43 28 27 36-6 30 16 16-31-46 15M370 363l-15-28 14-8 36 15-35 21" opacity=".21" stroke-width=".87" />
+          <path d="M102 70h.01M138 64h.01M168 80h.01M355 335h.01M369 327h.01M405 342h.01" opacity=".76" stroke-width="3.5" />
+        </g>
+        <g stroke="currentColor" stroke-linecap="round" opacity=".65">
+          <path d="m55 201 48-25m-30 21 17-10m405 192 66-36m-62 29 36-19m-3-323 32-18" />
+          <path d="M74 39v9m-4.5-4.5h9M602 255v9m-4.5-4.5h9M329 291v10m-5-5h10M391 72v8m-4-4h8" />
+        </g>
+      </g>
+
+      <RingWorld x={506} y={123} radius={49} />
+
+      <g transform="rotate(-20 226 254)" stroke="currentColor">
+        <ellipse cx="226" cy="254" rx="208" ry="37" opacity=".57" />
+        <ellipse cx="226" cy="254" rx="224" ry="42" opacity=".49" stroke-width="1.45" stroke-linecap="round" stroke-dasharray=".1 6.3" />
+        <circle cx="385" cy="230" r="3" fill="currentColor" />
+      </g>
+      <circle cx="226" cy="254" r="111" fill="#d6e2eb" />
+      <image data-world="near" href={`${base}/images/Walnut/moon.webp`} x="115" y="143" width="222" height="222" />
+      <circle cx="226" cy="254" r="111" fill="url(#moon-rim)" />
+      <path d="M143 180a111 111 0 0 1 185 30" stroke="#fff2c4" stroke-width="2.35" />
+      <path d="M166 158a113 113 0 0 1 171 76" stroke="#ffd28a" stroke-width=".8" opacity=".69" />
+      <g transform="rotate(-20 226 254)">
+        <path d="M18 254a208 37 0 0 0 416 0" stroke="var(--paper)" stroke-width="3.1" opacity=".73" />
+        <path d="M18 254a208 37 0 0 0 416 0" stroke="currentColor" />
+        <circle class="beacon" cx="378" cy="279.3" r="11" stroke="var(--sun)" stroke-width="1.2" />
+        <circle cx="378" cy="279.3" r="5.4" fill="var(--sun)" stroke="var(--paper)" stroke-width="1.6" />
+        <circle cx="66" cy="277.6" r="3.5" fill="currentColor" />
+      </g>
+      <g transform="translate(157 168) rotate(-37) scale(.92)">
+        <Cottage />
+      </g>
+      <g transform="translate(294 167) rotate(36) scale(.92)">
+        <Tree />
+      </g>
+      <g transform="translate(275 156) rotate(49) scale(.72)">
+        <Guitar />
+      </g>
+      <g transform="translate(235 144) rotate(5) scale(1.44)">
+        <Traveller />
+      </g>
+      <path d={path} stroke="currentColor" stroke-width="1.22" stroke-linecap="round" stroke-dasharray="2 6.6" opacity=".65" />
+      <circle class="ripple arrival" cx="472" cy="50" r="14" stroke="var(--sun)" />
+      <circle class="ripple homecoming" cx="271" cy="91" r="18" stroke="var(--water)" />
+      {[4, 3, 2, 1].map(i => (
+        <circle class="spark trail" r={3.2 - 0.57 * i} fill="currentColor" style={`--delay:${i * 49}ms`} />
+      ))}
+      <g class="spark signal">
+        <circle class="outbound" r="26" fill="url(#glint)" />
+        <circle class="inbound" r="30" fill="url(#returning)" />
+        <circle r="9" fill="currentColor" opacity=".18" />
+        <use href="#ray" fill="currentColor" transform="scale(.86)" />
+        <circle r="1.5" fill="#fffcd8" />
+      </g>
+      <g stroke-linecap="round" stroke-width="2.1">
+        <path class="greeting" d="m263 84 1-6m5 10 5-5m-1 11 6-1" stroke="var(--sun)" />
+        <path class="answer" d="m467 54-6 1m7-7-5-3m10-2-2-5" stroke="var(--water)" />
+      </g>
+    </svg>
+    <span class="hint" aria-hidden="true">
+      <svg viewBox="0 0 98 52" width="93" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M93 43Q42 54 6 5M9 24 6 5l19 6" />
+      </svg>
+      挥挥手
+    </span>
+  </button>
+  <span class="reply" role="status"></span>
+</walnut-sky>
+
+<style>
+walnut-sky { position: relative; display: block; color: var(--drawing); --pen: #142c47; --suit: #fffaf0; --water: #138789; }
+:global(.dark) walnut-sky { --water: #89ebf4; }
+button { position: relative; display: block; width: 100%; color: inherit; border-radius: 1rem; touch-action: manipulation; }
+button:hover { color: inherit; }
+button:disabled { cursor: default; }
+button:disabled .hint { display: none; }
+button > svg { display: block; width: 100%; overflow: visible; pointer-events: none; }
+.sky { transition: transform .67s cubic-bezier(.2, .65, .35, 1); }
+.aura { opacity: .24; transition: opacity .56s; }
+:global(.dark) .aura { opacity: .54; }
+.beacon { opacity: .58; transform-origin: 378px 279.3px; }
+button:disabled .beacon, .sending .beacon { opacity: 0; }
+@media (hover: hover) {
+  button:enabled:hover .beacon { animation: pulse 1.54s ease-out 2; }
+}
+.spark { color: var(--sun); offset-path: var(--journey); offset-distance: 50%; offset-rotate: 0deg; }
+.trail, .inbound, .ripple { opacity: 0; }
+.ripple { transform-box: fill-box; transform-origin: center; }
+.sending .spark { animation: journey 4s ease-in-out var(--delay, 0s) both; }
+.sending .outbound { animation: warmth 4s both; }
+.sending .inbound { animation: warmth 4s reverse both; }
+.sending .arrival { animation: pulse .83s 1.6s ease-out; }
+.sending .homecoming { animation: pulse .87s 3.68s ease-out; }
+.greeting { opacity: .86; }
+.answer { opacity: 0; }
+.sending .answer { animation: answer 2.42s 1.67s ease forwards; }
+.answered .answer { opacity: .72; }
+.answered .signal { animation: relight .7s ease both; }
+.answered .homecoming { animation: pulse .74s ease-out; }
+.hint, .reply { color: var(--blue); font-family: var(--display); font-size: .91rem; font-weight: 510; position: absolute; line-height: 1.7; letter-spacing: .035em; pointer-events: none; }
+.hint { display: flex; gap: .34rem; align-items: end; left: 60%; top: 59%; width: 39%; transition: color .24s, opacity .22s; white-space: nowrap; }
+.hint svg { margin-bottom: .44em; flex: none; width: 40%; transition: transform .28s; }
+button:is(:hover, :focus-visible) .hint { color: var(--accent); }
+button:is(:hover, :focus-visible) .hint svg { transform: translate(-3px, -4px); }
+.sending .hint, .answered .hint { opacity: 0; }
+.reply { inset: auto 0 23% 59%; text-align: center; text-wrap: balance; text-shadow: 0 0 .4em var(--paper), 0 0 .2em var(--paper); }
+@keyframes pulse {
+  from { opacity: 1; transform: scale(.4); }
+  to { opacity: 0; transform: scale(1.95); }
+}
+@keyframes warmth {
+  0%, 43% { opacity: 1; }
+  55%, 100% { opacity: 0; }
+}
+@keyframes relight {
+  from { opacity: 0; }
+}
+@keyframes journey {
+  0% { offset-distance: 0%; opacity: 0; }
+  8% { opacity: 1; }
+  42% { offset-distance: 100%; color: var(--sun); }
+  56% { offset-distance: 100%; color: var(--water); }
+  94% { offset-distance: 0%; opacity: 1; color: var(--water); }
+  100% { offset-distance: 0%; opacity: 0; color: var(--water); }
+}
+@keyframes answer {
+  0% { opacity: 0; }
+  12%, 65% { opacity: 1; }
+  100% { opacity: .68; }
+}
+@container (max-width: 48.75rem) {
+  .hint, .reply { font-size: .81rem; }
+  .hint { gap: .25rem; }
+  .reply { bottom: 18%; }
+}
+@container (max-width: 15.5rem) {
+  .hint { justify-content: center; }
+  .hint svg { display: none; }
+  .reply { inset: 94% 0 auto; }
+}
+</style>
+
+<script>
+class WalnutSky extends HTMLElement {
+  private timer = 0
+
+  connectedCallback() {
+    const status = this.querySelector('[role=status]')!
+    const button = this.querySelector('button')!
+    const sky = this.querySelector<SVGGElement>('.sky')!
+    const reduced = () => document.documentElement.classList.contains('reduce-motion')
+    const reply = () => {
+      this.classList.remove('sending')
+      this.classList.add('answered')
+      status.textContent = '他也挥了挥手。'
+      this.timer = window.setTimeout(() => {
+        this.classList.remove('answered')
+        status.textContent = ''
+      }, 2680)
+    }
+    button.disabled = false
+    button.onpointermove = (event) => {
+      if (event.pointerType !== 'mouse' || reduced())
+        return
+      const dx = event.offsetX / button.clientWidth - 0.5
+      const dy = event.offsetY / button.clientHeight - 0.5
+      sky.style.transform = `translate(${-dx * 13}px,${-dy * 9}px)`
+    }
+    button.onpointerleave = () => {
+      sky.style.removeProperty('transform')
+    }
+    button.onclick = () => {
+      if (this.classList.contains('sending'))
+        return
+      window.clearTimeout(this.timer)
+      if (reduced())
+        return reply()
+      this.classList.remove('answered')
+      this.classList.add('sending')
+      status.textContent = '光还在路上…'
+      this.timer = window.setTimeout(reply, 4000)
+    }
+  }
+
+  disconnectedCallback() {
+    window.clearTimeout(this.timer)
+  }
+}
+if (!customElements.get('walnut-sky'))
+  customElements.define('walnut-sky', WalnutSky)
+</script>

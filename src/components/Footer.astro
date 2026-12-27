@@ -1,77 +1,55 @@
 ---
-import { themeConfig } from '@/config'
-import { getLangFromPath } from '@/i18n/lang'
-import { getLocalizedPath } from '@/i18n/path'
+import { base, themeConfig } from '@/config'
+import { getPageInfo } from '@/utils/page'
 
 const { author } = themeConfig.site
 const { links, startYear } = themeConfig.footer
-
-const currentYear = new Date().getFullYear()
-const year = Number(startYear) === currentYear
-  ? startYear
-  : `${startYear}-${currentYear}`
-
-const currentLang = getLangFromPath(Astro.url.pathname)
-const availableLinks = import.meta.env.DEV
-  ? links.filter(({ url }) => url !== '/sitemap-index.xml')
-  : links
-const socialLinks = availableLinks.map(({ name, url }) => {
-  const isRSS = url === '/atom.xml' || url === '/rss.xml'
-  const isEmail = /^[\w.-]+@[\w.-]+\.[a-z]{2,}$/i.test(url)
-
-  if (isRSS) {
-    const localizedPath = getLocalizedPath(url, currentLang)
-    const href = import.meta.env.DEV
-      ? localizedPath
-      : localizedPath.slice(0, -1)
-
-    return {
-      name,
-      href,
-      target: '_blank',
-      rel: 'noopener noreferrer',
-    }
-  }
-
-  if (isEmail) {
-    const href = `mailto:${url}`
-    return {
-      name,
-      href,
-      'data-umami-event': 'outbound-link-click',
-      'data-umami-event-url': href,
-    }
-  }
-
-  return {
-    name,
-    'href': url,
-    'target': '_blank',
-    'rel': 'noopener noreferrer',
-    'data-umami-event': 'outbound-link-click',
-    'data-umami-event-url': url,
-  }
-})
+const year = new Date().getFullYear()
+const period = Number(startYear) === year ? year : `${startYear}–${year}`
+const { isHome: home, isAbout } = getPageInfo(Astro.url.pathname)
+const contactShown = home || isAbout
+const footerLinks = links.filter(({ name }) => !contactShown || (name !== 'GitHub' && name !== 'Email'))
 ---
 
-<footer
-  class="text-3 leading-1.25em font-navbar"
-  lg="uno-desktop-column bottom-20 text-3.5"
->
-  <p>
-    {socialLinks.map((link, index) => (
-      <>
-        <a class="highlight-hover py-0.8 transition-colors after:bottom-0.35em hover:c-primary" {...link}>{link.name}</a>
-        {index < socialLinks.length - 1 && '/'}
-      </>
-    ))}
-  </p>
-
-  <p>
-    © {year} {author}
-  </p>
-
-  <p>
-    Powered by <a class="highlight-hover py-0.8 transition-colors after:bottom-0.35em hover:c-primary" href="https://astro.build/" target="_blank" rel="noopener noreferrer" data-umami-event="outbound-link-click" data-umami-event-url="https://astro.build/">Astro</a> and <a class="highlight-hover py-0.8 transition-colors after:bottom-0.35em hover:c-primary" href="https://github.com/radishzzz/astro-theme-retypeset" target="_blank" rel="noopener noreferrer" data-umami-event="outbound-link-click" data-umami-event-url="https://github.com/radishzzz/astro-theme-retypeset">Retypeset</a>
-  </p>
+<footer>
+  {home && (
+    <a class="signature" href={`${base}/about/#story`} title="读一读两颗星球的故事">
+      <svg viewBox="0 0 18 24" width="12" fill="var(--sun)" aria-hidden="true"><path d="M9 0Q10 11 18 12Q10 13 9 24Q8 13 0 12Q8 11 9 0" /></svg>
+      只是光走了很久，很久。
+    </a>
+  )}
+  <p>© {period} {author}</p>
+  <nav aria-label="站点链接">
+    {footerLinks.map(({ name, url }) => {
+      const href = url.startsWith('/') ? base + url : name === 'Email' ? `mailto:${url}` : url
+      return (
+        <a href={href}>
+          {name === 'RSS' && (
+            <svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <circle cx="4" cy="16" r="1" fill="currentColor" />
+              <path d="M3 9a8 8 0 0 1 8 8M3 3a14 14 0 0 1 14 14" />
+            </svg>
+          )}
+          {name === 'Email' ? '写邮件' : name}
+        </a>
+      )
+    })}
+  </nav>
 </footer>
+
+<style>
+footer { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem 2rem; margin-top: clamp(4.2rem, 8vw, 7rem); padding-block: 1.65rem 2.6rem; border-top: 1px solid var(--line); font-size: .85rem; color: var(--muted); }
+.signature { position: absolute; top: 0; left: 50%; display: flex; align-items: center; gap: .55rem; padding: .35rem 1.25rem; background: var(--paper); transform: translate(-50%, -50%); font: 500 .9rem/1.5 var(--display); letter-spacing: .05em; white-space: nowrap; }
+.signature svg { height: 1.1rem; }
+nav { display: flex; gap: 1.5em; }
+nav a { display: inline-flex; align-items: center; gap: .45em; padding-block: .55rem; }
+@container (max-width: 30rem) {
+  footer { margin-top: 3rem; padding-block: 1.25rem 2rem; font-size: .79rem; gap: .5rem .9rem; }
+  nav { gap: 1em; }
+  .signature { padding-inline: .85rem; font-size: .815rem; }
+}
+@container (max-width: 13rem) {
+  .signature { width: 100%; justify-content: center; padding-inline: 0; white-space: normal; text-align: center; text-wrap: balance; }
+  nav { flex-wrap: wrap; gap: .2em 1em; }
+}
+</style>

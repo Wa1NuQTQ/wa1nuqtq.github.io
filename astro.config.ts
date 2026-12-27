@@ -1,5 +1,4 @@
 import mdx from '@astrojs/mdx'
-import partytown from '@astrojs/partytown'
 import sitemap from '@astrojs/sitemap'
 import Compress from 'astro-compress'
 import { defineConfig } from 'astro/config'
@@ -9,48 +8,29 @@ import rehypeSlug from 'rehype-slug'
 import remarkDirective from 'remark-directive'
 import remarkMath from 'remark-math'
 import UnoCSS from 'unocss/astro'
-import { base, defaultLocale, themeConfig } from './src/config'
-import { langMap } from './src/i18n/config'
+import { base, themeConfig } from './src/config'
 import { rehypeCodeCopyButton } from './src/plugins/rehype-code-copy-button.mjs'
 import { rehypeExternalLinks } from './src/plugins/rehype-external-links.mjs'
 import { rehypeHeadingAnchor } from './src/plugins/rehype-heading-anchor.mjs'
 import { rehypeImageProcessor } from './src/plugins/rehype-image-processor.mjs'
+import { rehypeReadingAids } from './src/plugins/rehype-reading-aids.mjs'
 import { remarkContainerDirectives } from './src/plugins/remark-container-directives.mjs'
-import { remarkLeafDirectives } from './src/plugins/remark-leaf-directives.mjs'
 import { remarkReadingTime } from './src/plugins/remark-reading-time.mjs'
 
 const { url: site } = themeConfig.site
-const { imageHostURL } = themeConfig.preload ?? {}
-const imageConfig = imageHostURL
-  ? { image: { domains: [imageHostURL], remotePatterns: [{ protocol: 'https' }] } }
-  : {}
-
 export default defineConfig({
   site,
   base,
   trailingSlash: 'always', // Not recommended to change
   prefetch: {
     prefetchAll: true,
-    defaultStrategy: 'viewport', // hover, tap, viewport, load
-  },
-  ...imageConfig,
-  i18n: {
-    locales: Object.entries(langMap).map(([path, codes]) => ({
-      path,
-      codes: [...codes] as [string, ...string[]],
-    })),
-    defaultLocale,
+    defaultStrategy: 'hover',
   },
   integrations: [
     UnoCSS({
       injectReset: true,
     }),
     mdx(),
-    partytown({
-      config: {
-        forward: ['dataLayer.push', 'gtag'],
-      },
-    }),
     sitemap(),
     Compress({
       CSS: true,
@@ -65,7 +45,6 @@ export default defineConfig({
       remarkDirective,
       remarkMath,
       remarkContainerDirectives,
-      remarkLeafDirectives,
       remarkReadingTime,
     ],
     rehypePlugins: [
@@ -76,6 +55,7 @@ export default defineConfig({
       rehypeImageProcessor,
       rehypeExternalLinks,
       rehypeCodeCopyButton,
+      rehypeReadingAids,
     ],
     syntaxHighlight: {
       type: 'shiki',
@@ -99,7 +79,7 @@ export default defineConfig({
       {
         name: 'prefix-font-urls-with-base',
         transform(code, id) {
-          if (!id.split('?')[0].endsWith('src/styles/font.css')) {
+          if (!/src\/styles\/(?:reading-)?font\.css$/.test(id.split('?')[0])) {
             return null
           }
 

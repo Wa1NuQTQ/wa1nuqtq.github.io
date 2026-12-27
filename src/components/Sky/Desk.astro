@@ -1,0 +1,164 @@
+---
+import Stars from '@/components/Sky/Stars.astro'
+import { base } from '@/config'
+---
+
+<button data-lamp type="button" aria-label="开灯，切换到深色模式" hidden></button>
+<svg viewBox="0 0 500 320" width="500" fill="none" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="desk-sky" x1=".25" y1="0" x2=".6" y2="1">
+      <stop stop-color="var(--zenith)" />
+      <stop offset=".48" stop-color="var(--haze)" />
+      <stop offset="1" stop-color="var(--horizon)" />
+    </linearGradient>
+    <linearGradient id="desk-light" x1=".44" y1="0" x2=".57" y2="1">
+      <stop stop-color="#ffc460" stop-opacity=".56" />
+      <stop offset="1" stop-color="#ffc460" stop-opacity=".025" />
+    </linearGradient>
+    <clipPath id="viewport"><circle cx="315" cy="139" r="103" /></clipPath>
+    <radialGradient id="desk-glow">
+      <stop stop-color="#fff2a5" stop-opacity=".89" />
+      <stop offset=".32" stop-color="#ffbf61" stop-opacity=".29" />
+      <stop offset="1" stop-color="#f89322" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="desk-planet" x2=".21" y2="1">
+      <stop stop-color="#ffeba1" />
+      <stop offset=".62" stop-color="#ee884c" />
+      <stop offset="1" stop-color="#5c3340" />
+    </linearGradient>
+    <linearGradient id="screen-shine" x2="0" y2="1">
+      <stop stop-color="#a4f6f2" stop-opacity="0" />
+      <stop offset="1" stop-color="#9cffef" stop-opacity=".4" />
+    </linearGradient>
+  </defs>
+  <g stroke="var(--drawing)" stroke-width="1.5">
+    <path d="M188 60Q217 15 268 5M421 45q45 53 32 124m6-34q1-23-8-45M151 50v14m-7-7h14M92 84h.2m42-59h.3M475 174h.2m-18 23h9" />
+    <path d="M458 17q0 11 10 12-10 0-10 12-1-12-11-12 10-1 11-12M106 31q0 9 8 9-8 0-8 9-1-9-8-9 8 0 8-9" fill="var(--sun)" stroke="none" />
+    <circle cx="315" cy="139" r="123" fill="#aec0ce" stroke-width="2.5" />
+  </g>
+  <g stroke="#192f4d" stroke-width="2">
+    <circle cx="315" cy="139" r="119" fill="#f7e5c6" />
+    <circle cx="315" cy="139" r="107" fill="#577290" />
+    <circle cx="315" cy="139" r="113.5" stroke-width="3.5" stroke-dasharray=".1 44.45" />
+    <circle cx="315" cy="139" r="103" fill="url(#desk-sky)" />
+    <g clip-path="url(#viewport)" stroke="none" color="#fff0cf">
+      <g transform="translate(215 37)"><Stars width={203} height={205} count={122} /></g>
+      <g class="window-planet" stroke="#ffd998">
+        <ellipse cx="351" cy="115" rx="59" ry="8.2" stroke-width="1" />
+        <ellipse cx="351" cy="115" rx="63" ry="11" />
+        <circle cx="351" cy="115" r="33" fill="#ffe7b4" stroke="none" />
+        <image href={`${base}/images/Walnut/saturn.webp`} x="318" y="82" width="66" height="66" transform="rotate(22 351 115)" />
+        <circle cx="351" cy="115" r="33" fill="url(#desk-planet)" opacity=".67" stroke="none" />
+        <path d="M288 115a63 11 0 0 0 126 0" />
+        <path d="M292 115a59 8.2 0 0 0 118 0" stroke-width="1.15" stroke="#fff0ca" />
+      </g>
+      <path d="m261 85 28-22m-24 24 19-15m83 96 39-25" stroke="#adceec" stroke-width="1.2" />
+      <path d="M314 54q0 7 7 8-7 1-7 8 0-7-7-8 7-1 7-8M332 144q0 7 7 8-7 1-7 8 0-7-7-8 7-1 7-8" fill="#ffe5ac" />
+      <path d="M245 215Q350 174 434 212v48H245Z" fill="#8191a8" />
+      <path d="M245 211Q350 186 440 215" stroke="#ffe09d" />
+    </g>
+
+    <!-- Articulated lamp and the pool of light on the desk. -->
+    <g class="beam" stroke="none">
+      <path d="M75 115 47 251H184L116 94Z" fill="url(#desk-light)" />
+      <circle cx="99" cy="113" r="72" fill="url(#desk-glow)" />
+    </g>
+    <path d="M62 244 26 161 84 86m-14 156-34-81 54-68" stroke="var(--drawing)" stroke-width="4" />
+    <path d="M38 247q1-12 12-12h29q10 0 13 12Z" fill="#5a7d9d" />
+    <circle cx="31" cy="161" r="8" fill="#e99b59" />
+    <circle cx="31" cy="161" r="3.5" fill="#365071" />
+    <g class="cord">
+      <path d="M78 117v36" stroke="var(--drawing)" stroke-width="1.6" />
+      <circle cx="78" cy="153" r="4.3" fill="#fc9845" stroke-width="1.5" />
+    </g>
+    <g transform="translate(90 93) rotate(-22)">
+      <rect x="-10" y="-23" width="20" height="18" rx="6" fill="#3b5676" />
+      <circle class="bulb" cy="15" r="9.5" fill="#a3b5bf" />
+      <path d="M-28 16Q-21-14 0-13T28 16Z" fill="#ef7e38" />
+      <path d="M-13-2q6-7 16-6" stroke="#ffda9c" stroke-width="3" />
+      <path d="M-28 16H28V20H-28Z" fill="#ffe3a8" />
+    </g>
+
+    <path d="M27 247H462l10 12H15Z" fill="#f9d396" />
+    <ellipse class="beam" cx="115" cy="252" rx="68" ry="5" fill="#fff3b2" stroke="none" />
+    <rect x="14" y="259" width="460" height="9" rx="3" fill="#c98058" />
+    <path d="M43 269v19M57 269v19m367-19v19m14-19v19" stroke="var(--drawing)" stroke-width="3" />
+    <path d="M38 263h23m213 0h46m7 0h12m77 0h23" stroke-width="1.1" />
+
+    <!-- A triangulated face in the modelling viewport. -->
+    <path d="M192 205H231l5 34h-50Z" fill="#839ebb" />
+    <path d="M164 247v-4q1-5 8-5h79q6 0 7 5v4Z" fill="#d8e2e6" />
+    <rect x="122" y="94" width="178" height="126" rx="10" fill="#405b7d" />
+    <rect x="126" y="91" width="178" height="126" rx="9.5" fill="#eddfc2" />
+    <rect x="133" y="99" width="164" height="102" rx="4.5" fill="#183452" />
+    <path d="M134 111H296m-131 0v89m113-89v89" stroke="#8cb7d8" stroke-width="1.1" />
+    <path d="M169 131H274M169 151H274M169 171H274M169 191H274M187 115V197M207 115V197M227 115V197M247 115V197M267 115V197" stroke-width=".8" stroke="#788fba" opacity=".54" />
+    <path d="M140 105h.3m6 0h.3m6 0h.3" stroke="#ffbd6e" stroke-width="3.2" />
+    <path d="M140 121h14m-14 6h20m-16 6h10m-14 13h12m-8 6h13m-17 15h18m-14 6h8m-8 6h15m124-57h8m-8 8h5m-5 8h7" stroke="#b1d3e8" />
+    <path d="M140 140h12m-8 20h10m-14 26h15" stroke="#fcad67" />
+    <g transform="translate(163 108) scale(1.14)" stroke="#b3e6e3" stroke-width="1.06" fill="#28506a">
+      <path d="M23 28 27 16 41 8 59 9 72 20 75 33 69 51 54 68 42 67 28 54Z" />
+      <path d="m23 28 15-6 18-1 16-1m-45-4 11 6 3-14 15 13 3-12m-3 12 8 11 11 1M23 28l14 10 17-6h10l5 19-16-4-11-1-14 8 9-16 1-16 16 10 2-11m-2 11-1 15-7 5-4-6 12-14 7 10-8 5-5 9-6 11-4-14 4-7-5-8m-9 16 10-1 10 3 7-1 14-4M55 55v12m9-35 8-12m-8 12-3 10-6 13M28 54l-1-11 10-5m17 30-6-12" fill="none" />
+      <path d="m30 35 7 3 7-3m14 0 6-3 5 2M44 56h9" stroke="white" fill="none" stroke-width="1.8" />
+      <path d="M37 38 54 32 42 46Z" fill="#ee9457" stroke="#ffc874" />
+    </g>
+    <path class="scan" d="M168 113h106v15H168" stroke="#c9fffe" stroke-width="1" stroke-dasharray="0 121 106" fill="url(#screen-shine)" />
+    <circle cx="215" cy="209" r="2.35" fill="#3d597a" stroke="none" />
+    <path d="M155 245H271l6 10H146Z" fill="#d6e4eb" />
+    <path d="M157 249h110m-104 3h9m4 0h60m9 0h17" stroke-width="1.22" />
+    <path d="M286 253q1-10 14-10 12 0 15 10Z" fill="#f2f2df" />
+    <path d="M300 244v4" />
+
+    <!-- Coffee, a stack of books and a controller. -->
+    <path d="M115 219q22-5 17 8-3 10-16 9" stroke="#273b55" stroke-width="6" />
+    <path d="M115 219q22-5 17 8-3 10-16 9" stroke="#ffb057" stroke-width="2.5" />
+    <path d="M84 214h36l-3 30q-15 7-30 0Z" fill="#f58741" />
+    <ellipse cx="102" cy="214" rx="18" ry="3.7" fill="#723e30" stroke="#f6be80" />
+    <path d="M101 222q0 7 6 8-6 1-6 8-1-7-6-8 5-1 6-8Z" stroke="none" fill="#fff1c4" />
+    <path class="steam" d="M97 205q6-5 0-12t6-16m3 25q5-4 0-9" stroke="var(--drawing)" stroke-width="1.42" opacity=".7" />
+
+    <rect x="334" y="233" width="103" height="14" rx="4" fill="#436582" />
+    <rect x="326" y="218" width="98" height="15" rx="4" fill="#ec7e42" />
+    <path d="M348 223h32m-32 5h24m-36 0v-6m72 6v-6m-66 15v6m5-6v6m11-3h28m35 0h5" stroke-width="1.5" stroke="#ffdd9b" />
+    <path d="M431 203q21-9 14-40m-5 21q-3-18-18-21-1 17 18 21m6-9q15-13 22-7-6 10-22 7" fill="#4b9d96" />
+    <path d="M415 181h39l-7 39h-26Z" fill="#c36835" />
+    <path d="M414 180h42v8h-42Z" fill="#f3aa66" />
+    <path d="M423 194h17m-14 6h8" stroke="#ffdc93" />
+    <path d="M364 186C355 173 396 163 387 147" stroke="var(--drawing)" />
+    <path d="M360 185Q334 177 329 198L324 212c-2 13 10 13 23-4h38c14 18 25 14 21 1l-5-15q-6-16-25-9Z" fill="#f7e6c6" />
+    <path d="M341 189h6v6h6v6h-6v6h-6v-6h-6v-6h6Z" fill="#243b57" stroke="none" />
+    <circle cx="386" cy="192" r="3.3" fill="#f3a946" />
+    <circle cx="394" cy="199" r="3.3" fill="#e86b30" />
+    <circle cx="379" cy="199" r="3.3" fill="#6cb2b2" />
+    <path d="m360 200 4-2m3 2 4-2" />
+  </g>
+  <path d="M81 280h54m28 1h106m-50 9h117m-28-10h91M148 292h15" stroke-width="1.4" stroke="var(--drawing)" opacity=".4" />
+</svg>
+
+<style>
+svg { display: block; width: 100%; --zenith: #122849; --haze: #466e99; --horizon: #ffaf67; }
+:global(.dark) svg { --zenith: #070f26; --haze: #142443; --horizon: #31527a; }
+stop { transition: stop-color .57s; }
+.window-planet { transform-origin: 351px 115px; transform: rotate(-22deg); transition: transform .85s ease-in-out; }
+:global(.dark) .window-planet { transform: translateY(-12px) rotate(-22deg); }
+.beam { opacity: 0; transition: opacity .38s; }
+.bulb { transition: fill .29s; }
+:global(.dark) .beam { opacity: 1; }
+:global(.dark) .bulb { fill: #fff5ac; }
+button { position: absolute; inset: 18% auto auto 9%; width: 17%; height: 35%; border-radius: 45%; touch-action: manipulation; }
+.cord { transition: transform .22s; transform-origin: 78px 117px; }
+button:is(:hover, :focus-visible) + svg .cord { transform: scaleY(1.12); }
+button:active + svg .cord { transform: scaleY(1.32); }
+.scan { opacity: 0; }
+svg:hover .scan { animation: scan 1.55s ease; }
+svg:hover .steam { animation: steam 2.2s ease 2; }
+@keyframes scan {
+  25%, 70% { opacity: 1; }
+  to { transform: translateY(69px); }
+}
+@keyframes steam {
+  0%, 100% { transform: translateY(0); }
+  55% { transform: translate(-2px, -7px); opacity: 0; }
+  56% { transform: translateY(4px); opacity: 0; }
+}
+</style>

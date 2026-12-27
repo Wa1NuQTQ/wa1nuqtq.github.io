@@ -1,86 +1,109 @@
 ---
-import type { Language } from '@/i18n/config'
-import type { Post } from '@/types'
-import PinIcon from '@/assets/icons/pin-icon.svg'
-import PostDate from '@/components/PostDate.astro'
-import { getPostPath } from '@/i18n/path'
-import { getPostDescription } from '@/utils/description'
-import { isHomePage } from '@/utils/page'
+import type { Post } from '@/utils/content'
+import PostTitle from '@/components/PostTitle.astro'
+import ArticleMark from '@/components/Sky/ArticleMark.astro'
+import { base } from '@/config'
+import { postSlug } from '@/utils/content'
 
-export interface Props {
+interface Props {
   posts: Post[]
-  lang: Language
-  pinned?: boolean
+  illustrated?: boolean
+  groupedByYear?: boolean
+  heading?: 'h2' | 'h3'
 }
 
-const { posts, lang, pinned = false } = Astro.props
-const isHome = isHomePage(Astro.url.pathname)
+const { posts, illustrated = false, groupedByYear = false, heading: Heading = 'h3' } = Astro.props
+const labels: Record<string, string> = { papers: '研究', projects: '项目', games: '游戏开发', study: '学习笔记' }
 ---
 
-<ul>
+<ul class:list={['entries', illustrated ? 'illustrated' : 'archive']}>
   {posts.map((post) => {
-    const slug = post.data.abbrlink || post.id
+    const { title, published, pin } = post.data
+    const section = post.id.split('/')[0]
+    const day = published.toISOString().slice(0, 10)
 
     return (
-      <li
-        class:list={[
-          'mb-5.5',
-          isHome ? 'lg:mb-10' : '',
-        ]}
-      >
-        {/* post title */}
-        <h3 class="inline transition-colors hover:c-primary">
-          <a
-            class:list={[
-              'cjk:tracking-wide',
-              isHome ? 'lg:font-medium lg:text-4.5' : '',
-            ]}
-            href={getPostPath(slug, lang)}
-            transition:name={`post-${slug}${lang ? `-${lang}` : ''}`}
-            data-disable-theme-toggle-transition
-          >
-            {post.data.title}
-          </a>
-          {/* pinned icon */}
-          {pinned && (
-            <PinIcon
-              aria-hidden="true"
-              class="ml-0.25em inline-block aspect-square w-0.98em translate-y--0.1em lg:(w-1.05em translate-y--0.15em)"
-              fill="currentColor"
-            />
-          )}
-        </h3>
-
-        {/* mobile post time */}
-        <div
-          class="py-0.8 text-3.5 font-time lg:hidden"
-          transition:name={`time-${slug}${lang ? `-${lang}` : ''}`}
-          data-disable-theme-toggle-transition
-        >
-          <PostDate
-            date={post.data.published}
-            minutes={post.remarkPluginFrontmatter.minutes}
-          />
-        </div>
-
-        {/* desktop post time */}
-        <div class="hidden text-3.65 font-time lg:(ml-2.5 inline)">
-          <PostDate
-            date={post.data.published}
-            minutes={post.remarkPluginFrontmatter.minutes}
-          />
-        </div>
-
-        {/* desktop post description */}
-        {isHome && (
-          <div
-            class="heti hidden"
-            lg="mt-2.25 block"
-          >
-            <p>{getPostDescription(post, 'list')}</p>
+      <li>
+        <a href={`${base}/posts/${postSlug(post)}/`}>
+          <ArticleMark {section} slug={post.id} />
+          <div class="entry">
+            <Heading><PostTitle {title} /></Heading>
+            <div class="meta">
+              <time datetime={day}>{(groupedByYear ? day.slice(5) : day).replaceAll('-', '.')}</time>
+              {labels[section] && <span>{labels[section]}</span>}
+              {!!pin && <span>置顶</span>}
+            </div>
           </div>
-        )}
+          <svg class="arrow" viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12h17m-7-7 7 7-7 7" />
+          </svg>
+        </a>
       </li>
     )
   })}
 </ul>
+
+<style>
+.entries li + li, .illustrated li { border-top: 1px solid var(--line); }
+a { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.48rem; height: 100%; color: var(--ink); }
+.entry { min-width: 0; flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 1.25rem; }
+.archive a { padding-block: 1.13rem; gap: 1.2rem; }
+.archive a :global(.plate) { width: 4.45rem; }
+.archive .meta { font-size: .89rem; }
+.archive .meta span:first-of-type { min-width: 5em; }
+.illustrated { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(2rem, 4vw, 3.6rem); }
+.illustrated a { min-height: clamp(7.8rem, 10vw, 8.5rem); gap: clamp(.83rem, 1.75vw, 1.5rem); }
+.illustrated .entry { flex-direction: column; align-items: start; gap: .56rem; }
+:is(h2, h3) { font: 565 clamp(1.125rem, 1.8vw, 1.28rem)/1.55 var(--display); text-wrap: balance; overflow-wrap: anywhere; color: inherit; }
+.meta { color: var(--muted); display: flex; gap: .61rem; align-items: center; font-size: .85rem; line-height: 1.55; white-space: nowrap; }
+.meta time { font-variant-numeric: tabular-nums; letter-spacing: .035em; }
+.meta span::before { content: '·'; margin-right: .61rem; }
+.arrow { margin-right: .15rem; color: var(--muted); transition: transform .24s, color .24s; }
+.illustrated .arrow { display: none; }
+a:is(:hover, :focus-visible), a:is(:hover, :focus-visible) .arrow { color: var(--accent); }
+a:hover .arrow { transform: translateX(.27rem); }
+@media (min-width: 881px) and (max-height: 790px) {
+  .illustrated a { min-height: 7.65rem; padding-block: 1.05rem; }
+}
+@container (max-width: 48.75rem) {
+  .illustrated { grid-template-columns: minmax(0, 1fr); }
+  .illustrated a { gap: 1.46rem; min-height: 7.36rem; }
+  .illustrated .arrow { display: block; }
+}
+@media (max-aspect-ratio: 4/5) {
+  @container (width > 48.75rem) {
+    .illustrated { grid-template-columns: minmax(0, 1fr); }
+    .illustrated a { gap: 1.55rem; min-height: clamp(8rem, 10svh, 9.5rem); }
+    .illustrated a :global(.plate) { width: min(11.5cqi, 6.75rem); }
+    .illustrated .entry { flex-direction: row; align-items: baseline; gap: 1.2rem; }
+    .illustrated .meta span:first-of-type { min-width: 5.2em; }
+    .illustrated .arrow { display: block; }
+    :is(h2, h3) { font-size: 1.27rem; }
+  }
+}
+@container (max-width: 42rem) {
+  .entry { flex-direction: column; align-items: flex-start; gap: .45rem; }
+  a { gap: 1rem; padding-block: 1.3rem; }
+  .meta, .archive .meta { font-size: .795rem; }
+  .archive a { gap: .92rem; }
+  .archive a :global(.plate) { width: 3.9rem; }
+  .arrow { width: 1.05rem; margin: 0; }
+}
+@container (max-width: 29rem) {
+  .illustrated a { gap: 1rem; min-height: 6.7rem; }
+  .illustrated .entry { gap: .39rem; }
+  :is(h2, h3) { font-size: 1.08rem; }
+  .illustrated .arrow { display: none; }
+  .archive .arrow { display: none; }
+  .archive a :global(.plate) { width: clamp(3.4rem, 15.5vw, 4rem); }
+}
+@container (max-width: 15.5rem) {
+  .entries a { gap: .65rem; }
+  .entries a :global(.plate) { width: 2.7rem; }
+  .meta { flex-wrap: wrap; gap: .1rem .45rem; }
+  .meta span::before { content: none; }
+}
+@container (max-width: 12rem) {
+  .entries a :global(.plate) { display: none; }
+}
+</style>

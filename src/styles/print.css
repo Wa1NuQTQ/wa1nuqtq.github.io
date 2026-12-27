@@ -1,0 +1,41 @@
+/* The reading column fills the page even if the browser is in dark mode. */
+@media print {
+  @page { margin: 16mm; }
+  html:has(.reader) {
+    --un-preset-theme-colors-background: 100% 0 0;
+    --un-preset-theme-colors-primary: 18% .02 258;
+    --un-preset-theme-colors-secondary: 24% .02 258;
+    --muted: #475366;
+    --line: #bac2c9;
+    --mist: #f4f5f7;
+    --blue: #233f5c;
+    --accent: #8c411f;
+    --sun: #b96135;
+    --drawing: #1c3c62;
+    font-size: 10.75pt;
+    color-scheme: light;
+    scrollbar-gutter: auto;
+  }
+  html:has(.reader), .reader * { transition: none !important; animation: none !important; }
+  .site, #main .reader { display: block; width: 100%; max-width: none; min-height: 0; }
+  #main:not(.home) { margin: 0; }
+  .skip-link, .site > :is(.masthead, footer), .reader .reader-toc, .heading-anchor-link,
+  .article-end .text-link, .code-copy-button, .expand-diagram, #post-content summary::before, .print-article { display: none; }
+  #main .article-heading { border-bottom: 1px solid var(--line); animation: none; break-after: avoid; }
+  #main .article-end { margin-top: 1.5rem; }
+  #post-content { font-size: 1rem; line-height: 1.7; }
+  .heti :is(h1, h2, h3, h4, h5, h6, summary) { margin-block: 1.45em .55em; break-after: avoid; }
+  .heti :is(p, li) { widows: 2; orphans: 2; }
+  .heti :is(figure:not(.swiftcap-network), .network-stage, .katex-display, tr, .article-end, .mermaid) { break-inside: avoid; }
+  .heti :is(figure, .table-scroll, .katex-display) { margin-block: 1em; }
+  .heti :is(pre, .table-scroll, .katex-display) { overflow: visible; }
+  .heti :is(.table-scroll, .katex-display)[tabindex] { background: none; }
+  .heti .table-scroll table { min-width: 0; }
+  .heti pre:not(.mermaid) { white-space: pre-wrap; overflow-wrap: anywhere; }
+  html.dark .heti pre:not(.mermaid) span { color: inherit !important; }
+  .heti figure :is(img, video) { max-height: 103mm; object-fit: contain; }
+  html.dark .heti :is(img, video) { filter: none; }
+  video::-webkit-media-controls { display: none !important; }
+  #post-content .mermaid svg[viewBox] { max-height: 190mm; min-width: 0; }
+  #post-content details::details-content { content-visibility: visible; }
+}

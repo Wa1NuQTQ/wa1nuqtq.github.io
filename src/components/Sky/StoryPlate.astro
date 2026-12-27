@@ -1,0 +1,129 @@
+---
+import Cottage from '@/components/Sky/Cottage.astro'
+import Guitar from '@/components/Sky/Guitar.astro'
+import RingWorld from '@/components/Sky/RingWorld.astro'
+import Stars from '@/components/Sky/Stars.astro'
+import Traveller from '@/components/Sky/Traveller.astro'
+import Tree from '@/components/Sky/Tree.astro'
+import { base } from '@/config'
+---
+
+<figure data-landing>
+  <svg class="lens" viewBox="0 0 456 446" width="456" fill="none" aria-hidden="true">
+    <defs>
+      <radialGradient id="midnight" cx=".63" cy=".28" r=".84">
+        <stop stop-color="#435780" />
+        <stop offset=".32" stop-color="#1f395f" />
+        <stop offset="1" stop-color="#080e22" />
+      </radialGradient>
+      <radialGradient id="warm-dust">
+        <stop stop-color="#fff2cf" />
+        <stop offset=".13" stop-color="#ffd284" stop-opacity=".64" />
+        <stop offset="1" stop-color="#ef994c" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="cold-dust">
+        <stop stop-color="#e7fffe" />
+        <stop offset=".22" stop-color="#73ecee" stop-opacity=".58" />
+        <stop offset="1" stop-color="#39b5e1" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="glass" cx=".45" cy=".45" r=".58">
+        <stop offset=".7" stop-color="#070e21" stop-opacity="0" />
+        <stop offset=".94" stop-color="#030819" stop-opacity=".41" />
+        <stop offset="1" stop-color="#9fdfff" stop-opacity=".36" />
+      </radialGradient>
+      <linearGradient id="twilight" x2=".12" y2=".89">
+        <stop stop-color="#ffc678" stop-opacity=".21" />
+        <stop offset=".46" stop-color="#0e2343" stop-opacity=".47" />
+        <stop offset="1" stop-color="#0b1326" />
+      </linearGradient>
+      <clipPath id="eye-piece">
+        <circle cx="228" cy="222" r="191" />
+      </clipPath>
+      <path id="beacon" d="M0-11Q1-1 9 0Q1 1 0 11Q-1 1-9 0Q-1-1 0-11" />
+    </defs>
+    <g clip-path="url(#eye-piece)">
+      <circle data-world="lens" cx="228" cy="222" r="191" fill="url(#midnight)" />
+      <g color="#fff4dc" transform="translate(15 19)">
+        <Stars width={424} height={408} count={300} />
+      </g>
+      <path d="M76 183l42-20m-24 16 38-18m66-74 71-32m-38 22 49-22m16 201 76-35m-36 22 56-28" stroke="#acd7fd" stroke-linecap="round" stroke-width="1" opacity=".58" />
+      <use href="#beacon" transform="translate(87 146) scale(.7)" fill="#ffbf83" />
+      <use href="#beacon" transform="translate(259 213) scale(.56)" fill="#b9f5fe" />
+      <use href="#beacon" transform="translate(371 193) scale(.65)" fill="#fff9e6" />
+      <use href="#beacon" transform="translate(344 319) scale(.78)" fill="#fff9e6" />
+      <use href="#beacon" transform="translate(309 267) scale(.36)" fill="#ffd9ad" />
+
+      <circle cx="323" cy="150" r="86" fill="url(#warm-dust)" opacity=".74" />
+      <g color="#ffdfb9">
+        <RingWorld x={323} y={150} radius={36} tilt={-22} />
+      </g>
+      <circle cx="169" cy="393" r="131" fill="#aabfda" />
+      <image data-world="near" href={`${base}/images/Walnut/moon.webp`} x="38" y="262" width="262" height="262" />
+      <circle cx="169" cy="393" r="131" fill="url(#twilight)" stroke="#ffe4a8" stroke-width="1.65" />
+      <g transform="translate(89 290) rotate(-38) scale(1.12)"><Cottage /></g>
+      <g transform="translate(249 290) rotate(38) scale(1.1)"><Tree /></g>
+      <g transform="translate(226 275) rotate(48) scale(.89)"><Guitar /></g>
+      <g transform="translate(180 262) rotate(5) scale(1.71)"><Traveller /></g>
+
+      <path d="M217 206Q221 117 298 93" stroke="#ffe4bc" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="1 5" />
+      <g class="light">
+        <circle r="29" fill="url(#warm-dust)" />
+        <circle class="echo" r="32" fill="url(#cold-dust)" />
+        <use href="#beacon" fill="#fffce6" />
+      </g>
+      <circle cx="228" cy="222" r="191" fill="url(#glass)" />
+      <path d="M53 183A180 180 0 0 1 188 47M52 188l-.6 3" stroke="#b6e1ff" opacity=".33" stroke-linecap="round" stroke-width="2.5" />
+      <circle cx="228" cy="222" r="187" stroke="#e5bd89" stroke-width="6" stroke-dasharray="1 9.13" opacity=".48" />
+    </g>
+    <g fill="none" stroke="var(--drawing)">
+      <circle cx="228" cy="222" r="191" stroke-width="2" />
+      <circle cx="228" cy="222" r="199" opacity=".52" />
+      <circle class="dial" cx="228" cy="222" r="216" stroke-dasharray="1 8" stroke-linecap="round" opacity=".44" />
+      <path d="M81 82a203 203 0 0 1 98-57M376 361a203 203 0 0 1-76 51" stroke-width="2.3" opacity=".68" />
+      <path d="M17 222h19m384 0h19M228 12v18m0 384v18" stroke-width="1.5" />
+    </g>
+    <path d="M228 13 224 7h8ZM228 431l4 6h-8Z" fill="var(--sun)" />
+  </svg>
+  <button id="replay" type="button" aria-haspopup="dialog" aria-controls="opening" hidden>
+    <svg width="19" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M4 4Q4 2 6 3L17 9Q19 10 17 11L6 17Q4 18 4 16Z" /></svg>
+    <span>播放短片</span>
+  </button>
+</figure>
+
+<style>
+figure { --pen: #132d4a; --suit: #fff5d8; width: min(100%, 24rem); position: relative; margin: 0 auto; text-align: center; }
+.lens { display: block; width: 100%; }
+.light { offset-path: path("M217 206Q221 117 298 93"); offset-distance: 56%; offset-rotate: 0deg; }
+.echo { opacity: 0; }
+.dial { transition: stroke-dashoffset 1.8s ease; }
+.sending .light { animation: relay 4.85s ease-in-out; }
+.sending .echo { animation: answer 4.85s; }
+@keyframes relay {
+  0% { opacity: 0; offset-distance: 3%; }
+  9% { opacity: 1; }
+  34%, 44% { offset-distance: 98%; }
+  76%, 80% { offset-distance: 3%; }
+}
+@keyframes answer {
+  35%, 89% { opacity: 0; }
+  45%, 78% { opacity: 1; }
+}
+button { display: inline-flex; gap: .48rem; align-items: center; padding: .62rem .84rem; margin-top: 1rem; color: var(--blue); line-height: 1.5; font-size: .95rem; font-weight: 510; }
+button[hidden] { display: none; }
+button::after { content: ''; position: absolute; inset: 0; border-radius: 46%; }
+button svg { color: var(--accent); }
+figure:has(button:is(:hover,:focus-visible)) .dial { stroke-dashoffset: 45; }
+figure button:hover { color: var(--accent); }
+</style>
+
+<script>
+// The reader sees one exchange as the illustration comes into view.
+const plate = document.querySelector('figure[data-landing]')!
+const watch = new IntersectionObserver(([entry]) => {
+  if (entry.intersectionRatio < 0.65)
+    return
+  watch.disconnect()
+  plate.classList.add('sending')
+}, { threshold: 0.65 })
+watch.observe(plate.querySelector('.lens')!)
+</script>

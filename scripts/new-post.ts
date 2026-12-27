@@ -1,52 +1,28 @@
-/**
- * Create a new post with frontmatter
- * Usage: pnpm new-post <title>
- */
-
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { basename, dirname, extname, join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname, resolve, sep } from 'node:path'
 import process from 'node:process'
-import { themeConfig } from '../src/config'
 
-// Process file path
-const rawPath = process.argv[2] ?? 'new-post'
-const baseName = basename(rawPath).replace(/\.(md|mdx)$/, '')
-const targetFile = ['.md', '.mdx'].includes(extname(rawPath))
-  ? rawPath
-  : `${rawPath}.md`
-const fullPath = join('src/content/posts', targetFile)
+const slug = process.argv[2] || 'new-post'
+const root = resolve('src/content/posts')
+const path = resolve(root, /\.mdx?$/i.test(slug) ? slug : `${slug}.md`)
+if (!path.startsWith(root + sep))
+  throw new Error('请在文章目录内创建文件')
 
-// Check if file already exists
-if (existsSync(fullPath)) {
-  console.error(`❌ File already exists: ${fullPath}`)
-  process.exit(1)
-}
+const title = basename(path).replace(/\.mdx?$/i, '')
+const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
+const draft = readFileSync('templates/post.md', 'utf8')
+  .replace('{{date}}', today)
+  .replace('{{title}}', () => JSON.stringify(title))
 
-// Create directory structure
-mkdirSync(dirname(fullPath), { recursive: true })
+mkdirSync(dirname(path), { recursive: true })
 
-// Prepare file content
-const content = `---
-title: ${baseName}
-published: ${new Date().toISOString()}
-description: ''
-updated: ''
-tags:
-  - Tag
-draft: false
-pin: 0
-toc: ${themeConfig.global.toc}
-lang: ''
-abbrlink: ''
----
-`
-
-// Write to file
 try {
-  writeFileSync(fullPath, content)
-  console.log(`✅ Post created: ${fullPath}`)
+  writeFileSync(path, draft, { flag: 'wx' })
+  console.log(`已创建草稿 ${path}`)
 }
 catch (error) {
-  console.error('❌ Failed to create post:', error)
-  process.exit(1)
+  if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+    throw error
+  console.error(`文章已存在，已保留原文件 ${path}`)
+  process.exitCode = 1
 }

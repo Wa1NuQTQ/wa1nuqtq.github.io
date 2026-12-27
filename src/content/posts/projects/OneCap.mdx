@@ -1,0 +1,86 @@
+---
+title: "OneCap · 从一张照片到三维头模"
+published: 2026-12-27
+description: "从一张正脸照重建头模、皮肤材质和头发。把模型转到侧面，再换个方向打光，看看照片里的雀斑和照片外的发梢各是怎么来的。"
+tags: [人脸重建, 数字人]
+toc: true
+---
+
+import ImageComparison from '@/components/Reader/ImageComparison.astro'
+
+在 [SwiftCap](/posts/papers/swiftcap/) 里，我们需要绕着人脸拍一圈。如果只留一张正脸照，还能还原出多少？
+
+<figure>
+  <div class="figure-pair">
+    <img src="/images/OneCap/portrait.jpg" width="512" height="512" alt="输入的合成人像，红色短发遮住了两只耳朵" />
+    <img src="/images/OneCap/front.webp" width="1040" height="1040" alt="OneCap 重建的头模正面渲染" />
+  </div>
+  <figcaption>左边是输入的合成人像，右边是 OneCap 重建的头模。黑色衣领是渲染时加的。</figcaption>
+</figure>
+
+两张图摆在一起，右边的头发更偏橙，脸颊上的雀斑也淡了一些。那把发色和雀斑都调得跟原图一样，头模就算做得像了吗？
+
+光看正面有点取巧。哪怕把原图贴在一块平板上，只要相机放回原来的位置，每一颗雀斑都能对上。
+
+## 把头转到侧面
+
+先把头发和贴图都关掉。看右边的白模，鼻尖比上唇往前凸了一截。这段距离是怎么从正脸照里算出来的？
+
+<figure>
+  <div class="figure-pair">
+    <img src="/images/OneCap/mesh.webp" width="1040" height="1040" loading="lazy" alt="头模的四边形网格，眼周和嘴角的布线更密" />
+    <img src="/images/OneCap/profile.webp" width="1040" height="1040" loading="lazy" alt="去掉头发和材质后，从侧面看鼻尖、嘴唇和下巴的轮廓" />
+  </div>
+  <figcaption>同一个头模，左边看布线，右边看侧脸的轮廓。</figcaption>
+</figure>
+
+假设我们在照片上标出了鼻尖。从相机的光心出发，穿过这个像素，画一条射线。**鼻尖沿着这条射线前后移动，在照片上的位置不会变。** 哪怕这个点标得再准，单凭它也算不出深度。
+
+好在我们还知道一张人脸大致长什么样。OneCap 先用人脸模型拟合原图，得到一个粗略的头形，再用它引导图像生成模型补出左右侧脸。有了侧脸，就能对照鼻梁、嘴唇和下巴的轮廓，继续调整这张网格。
+
+那补出侧脸以后，跟 SwiftCap 拿到多张照片还有什么区别？假如一开始就把鼻尖估低了，生成的两张侧脸很可能都沿用这个偏低的鼻尖。两边倒是对上了，却没法帮我们发现最初那个错误。一张实拍的侧脸就有机会纠正它。
+
+再看左图，眼睛和嘴唇周围都有一圈圈的四边形。我们保留了 MetaHuman 头模的拓扑和 UV，拟合时主要改变顶点的位置。这样只要在模板上找出沿着上唇的那一排顶点，换一个人，取出相同编号的点，仍然能找到他的上唇。
+
+## 雀斑和阴影
+
+鼻翼旁的阴影和脸颊上的雀斑，在照片里都比周围暗。如果把它们一起画进贴图，再从另一边打光，鼻子就可能有两道阴影。一道是新打的光投下来的，另一道留在了贴图里。
+
+<figure>
+  <ImageComparison
+    label="拖动分界线，比较同一张脸在两个光照方向下的变化"
+    left={{ src: '/images/OneCap/light-left.webp', alt: '主光从左侧照入' }}
+    right={{ src: '/images/OneCap/light-right.webp', alt: '主光从右侧照入' }}
+    width={1440}
+    height={900}
+  />
+  <figcaption>拖动分界线。相机和头模都没动，只挪了主光源。</figcaption>
+</figure>
+
+盯住眼睛下方的一颗雀斑，来回拖几次。鼻梁两侧的明暗换了个方向，雀斑也会跟着变亮、变暗，但它和周围皮肤的色差还在。
+
+这部分色差应该留在皮肤的**底色贴图**里。为此，我们先估计照片里的光照，尽量去掉阴影和高光的影响，再把皮肤的颜色展开到 UV 空间。
+
+皮肤上细小的起伏也会影响明暗。我们用法线贴图记录表面朝向的变化，再用粗糙度和高光贴图控制反光有多分散、多强。
+
+原图只有 512 × 512 像素，放大头模却能看到细密的毛孔。这些细节有不少是根据不同部位的皮肤特点补出来的。我们能看出原图里哪里有雀斑，却很难指出某一个毛孔具体在哪。
+
+## 转到背后
+
+再回头看第一张图。乍一看，头发刚好到下巴。仔细想想，我们能拿来跟下巴比长度的，其实只有脸旁边那几绺头发。
+
+<figure>
+  <video aria-label="同一机位下，白模和完整头模同步旋转一周" controls playsinline muted loop preload="none" width="1760" height="880" poster="/images/OneCap/turntable.webp">
+    <source src="/images/OneCap/turntable.mp4" type="video/mp4" />
+    <a href="/images/OneCap/turntable.mp4">观看头模旋转对比</a>
+  </video>
+  <figcaption>左边是白模，右边加上了材质和头发。转到侧面时，注意看耳朵。</figcaption>
+</figure>
+
+这组结果里，头发单独存成了 60,592 条三维曲线。沿着一条曲线从发根走到发梢，能看出它是贴着脸颊垂下来，还是绕到了耳后。换个角度，哪些发丝挡住了耳朵，也就可以直接算出来了。
+
+转到背后，发尾落在了后颈。这个长度是借助生成的发型参考图估计的。后面的头发要是再长几厘米，只要还藏在肩后，正面这张照片几乎可以一模一样。
+
+所以，如果有机会再拍一张，我会请对方侧过脸，顺手把头发别到耳后。前面猜了半天的鼻尖、下巴和耳朵，一下子就看清了。
+
+<small>人像取自 <a href="https://huggingface.co/datasets/anthonyoffire/SerenitySyntheticPhotoDataset">Serenity Synthetic Photo Dataset</a>（synth_10065.jpg，AI 生成）。所有渲染均来自同一次 OneCap 重建。</small>

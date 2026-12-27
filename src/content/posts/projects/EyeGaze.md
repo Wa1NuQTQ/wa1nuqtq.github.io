@@ -1,21 +1,22 @@
 ---
-title: "基于FLAME人脸重建的双眼眼动估计"
-published: 2026-11-19
-description: "面向单目视频中的双眼眼动估计，利用人脸关键点拟合FLAME模型以估计头部姿态，再根据可见虹膜的轮廓拟合眼球转角，得到头部与相机坐标系下的眼球朝向。"
+title: "基于 FLAME 人脸重建的双眼眼动估计"
+published: 2026-11-02
+description: "从单目视频中提取人脸关键点和虹膜轮廓，结合 FLAME 估计头部姿态和眼球转角，得到双眼在头部和相机坐标系下的朝向。"
 tags: [斜视, 眼动估计]
+toc: true
 ---
 
-<nav class="project-resource-links eyegaze-resources no-heti" aria-label="EyeGaze相关论文和源码">
-  <a href="https://ai.nejm.org/doi/10.1056/AIoa2401205" target="_blank" rel="noopener noreferrer" aria-label="斜视测量论文（NEJM AI）" title="斜视测量论文（NEJM AI）">
+<nav class="project-resource-links no-heti" aria-label="EyeGaze相关论文和源码">
+  <a href="https://ai.nejm.org/doi/10.1056/AIoa2401205" target="_blank" rel="noopener noreferrer" title="斜视测量论文（NEJM AI）">
     <span class="eyegaze-journal eyegaze-nejm" aria-hidden="true"><strong>NEJM<br>AI</strong></span>
     <span>斜视测量</span>
   </a>
-  <a href="https://jamanetwork.com/journals/jamaophthalmology/fullarticle/2854458" target="_blank" rel="noopener noreferrer" aria-label="上睑下垂评估论文（JAMA Ophthalmology）" title="上睑下垂评估论文（JAMA Ophthalmology）">
+  <a href="https://jamanetwork.com/journals/jamaophthalmology/fullarticle/2854458" target="_blank" rel="noopener noreferrer" title="上睑下垂评估论文（JAMA Ophthalmology）">
     <span class="eyegaze-journal eyegaze-jama" aria-hidden="true"><strong>JAMA</strong><small>Ophthalmology</small></span>
     <span>上睑下垂评估</span>
   </a>
-  <a href="https://github.com/Wa1NuQTQ/EyeGaze" target="_blank" rel="noopener noreferrer" aria-label="EyeGaze GitHub源码" title="EyeGaze GitHub源码">
-    <img class="project-github-mark" src="/images/github-mark.svg" width="40" height="40" alt="">
+  <a href="https://github.com/Wa1NuQTQ/EyeGaze" target="_blank" rel="noopener noreferrer" title="EyeGaze GitHub源码">
+    <img class="project-github-mark" src="/images/Walnut/github-mark.svg" width="40" height="40" alt="">
     <span>项目源码</span>
   </a>
 </nav>
@@ -94,6 +95,7 @@ config:
     nodeSpacing: 20
 ---
 flowchart TD
+    accTitle: 从人脸照片估计双眼注视方向
     input@{ img: "/images/EyeGaze/flow/input.webp", label: "输入", h: 100, constraint: "on" }
     box@{ img: "/images/EyeGaze/flow/face-box.webp", label: "人脸框", h: 100, constraint: "on" }
     face@{ img: "/images/EyeGaze/flow/face-landmarks.webp", label: "人脸关键点", h: 100, constraint: "on" }
@@ -121,9 +123,9 @@ flowchart TD
 
 ### 示例结果
 <figure id="eyegaze-demo">
-  <video aria-label="交替遮盖原片与估计眼位同步对照" controls playsinline preload="metadata" width="1448" height="880" poster="/images/EyeGaze/comparison-poster.jpg" style="display:block;width:100%;height:auto">
-    <source src="/videos/EyeGaze/comparison.mp4" type="video/mp4">
-    <a href="/videos/EyeGaze/comparison.mp4">打开同步对照视频</a>
+  <video aria-label="交替遮盖原片与估计眼位同步对照" controls playsinline preload="none" width="1448" height="880" poster="/images/EyeGaze/comparison-poster.jpg">
+    <source src="/images/EyeGaze/comparison.mp4" type="video/mp4">
+    <a href="/images/EyeGaze/comparison.mp4">打开同步对照视频</a>
   </video>
   <figcaption>左为原片，右为同一时刻的眼位</figcaption>
 </figure>
@@ -202,16 +204,6 @@ GPU慢在哪里？我们先试着提前把虹膜点放进显存，单眼拟合�
   flex: 1;
   border-top: 1px solid currentColor;
   opacity: 0.35;
-}
-
-.eyegaze-resources a {
-  width: auto;
-  min-width: 4.5rem;
-  height: auto;
-  grid-template-rows: 42px auto;
-  gap: 0.3rem;
-  padding: 0.3rem;
-  font-size: 0.875rem;
 }
 
 .eyegaze-pair {

@@ -1,0 +1,199 @@
+---
+import { base } from '@/config'
+
+interface Props {
+  manual?: boolean
+}
+const { manual = false } = Astro.props
+---
+
+<dialog
+  id="opening"
+  aria-label="遥远的挥手"
+  aria-describedby="film-description"
+  data-manual={manual}
+  data-art={`${base}/images/Walnut/`}
+>
+  <p id="film-description" hidden>一段三十秒的无声短片。两颗星球上的人隔着漫长的时光，互相挥了挥手。</p>
+  <svg class="prelude" aria-hidden="true" viewBox="0 0 126 126" width="126" fill="none">
+    <g transform="rotate(-31 63 62)">
+      <ellipse cx="63" cy="62" rx="56" ry="15" stroke="#ffd99c" stroke-dasharray="1 6" stroke-linecap="round" />
+      <circle cx="119" cy="62" r="2.7" fill="#ffd99c" />
+    </g>
+    <path d="M63 38Q64 60 82 62Q64 63 63 86Q62 63 44 62Q62 60 63 38Z" fill="#ffe1af" />
+  </svg>
+  <canvas aria-hidden="true"></canvas>
+  <div class="credits" aria-hidden="true">Walnut<span>.</span></div>
+  <form method="dialog">
+    <button class="skip" value="skip" title="跳过短片（Esc）" aria-keyshortcuts="Escape" autofocus>
+      跳过
+      <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m4 4 6.5 5L4 14ZM14 4v10" />
+      </svg>
+    </button>
+  </form>
+  <div class="caption" aria-live="polite" aria-atomic="true"></div>
+  <div class="controls">
+    <button class="pause" aria-label="暂停" title="暂停或继续（空格）" aria-keyshortcuts="Space" type="button">
+      <svg viewBox="0 0 20 20" width="19" height="19" fill="currentColor" aria-hidden="true">
+        <path class="bars" d="M4 3h4v14H4zM12 3h4v14h-4z" />
+        <path class="triangle" d="M5 2.5 17 10 5 17.5Z" />
+      </svg>
+    </button>
+    <div class="timeline">
+      <input aria-label="短片进度" type="range" min="0" max="30" value="0" step="0.05" />
+      <div class="ticks" aria-hidden="true"></div>
+    </div>
+    <span class="remaining" aria-hidden="true">0:30</span>
+  </div>
+</dialog>
+
+<!-- Cover the home page before first paint. The native skip button works during loading. -->
+<script is:inline>
+(() => {
+  const box = document.getElementById('opening')
+  // Reserve the real scrollbar width without creating a second scroll container.
+  document.documentElement.style.setProperty('--film-gutter', `${innerWidth - document.body.offsetWidth}px`)
+  if (!box?.showModal || !document.documentElement.hasAttribute('data-premiere'))
+    return
+  delete document.documentElement.dataset.premiere
+
+  try {
+    box.showModal()
+    const cancelLoad = setTimeout(() => {
+      if (box.open && !box.dataset.ready)
+        box.close()
+    }, 6000)
+    box.addEventListener('close', () => clearTimeout(cancelLoad), { once: true })
+    // A quick skip or a refresh can happen before the player module loads.
+    localStorage.setItem('walnut:wave-seen', '1')
+  }
+  catch {
+    // Playback is still available on the About page.
+  }
+})()
+</script>
+
+<style>
+@font-face {
+  font-family: 'Walnut Captions';
+  src: url('/fonts/noto-serif-sc-film.woff2') format('woff2');
+  font-weight: 490;
+  font-display: swap;
+}
+
+/* Keep the home illustration in place while letting the film cover the scrollbar. */
+:global(html:has(#opening[open])) { overflow: hidden; scrollbar-gutter: auto; scrollbar-width: none; }
+:global(html:has(#opening[open]) body) { padding-right: calc(var(--film-gutter, 0px) + env(safe-area-inset-right)); }
+#opening {
+  --gutter: clamp(min(1.25rem, 6.5vw), 4vw, 4.5rem);
+  --left: max(var(--gutter), env(safe-area-inset-left));
+  --right: max(var(--gutter), env(safe-area-inset-right));
+  --cap: calc(clamp(1rem, 3.4dvh, 2.75rem) + env(safe-area-inset-top));
+  --foot: calc(clamp(.8rem, 2.5dvh, 2rem) + env(safe-area-inset-bottom));
+  --button: clamp(44px, 2.7rem, min(14vw, 8dvh));
+  position: fixed;
+  margin: 0;
+  inset: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  width: 100vw;
+  max-width: none;
+  height: 100%;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  background: radial-gradient(ellipse at 50% 45%, #1c3052, #0b1326 60%, #070f20);
+  color: #fff8e8;
+  user-select: none;
+  color-scheme: dark;
+}
+#opening::backdrop { background: transparent; }
+#opening[data-ready] { background: #0b1326; }
+.prelude { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.prelude path { filter: drop-shadow(0 0 9px #f9a76d); transform-origin: center; animation: pulse 2.25s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .56; transform: scale(.72); } }
+#opening[data-ready] .prelude { display: none; }
+#opening:not([data-ready]) .controls { visibility: hidden; }
+canvas { display: block; width: 100%; height: 100%; opacity: 0; }
+#opening[data-ready] canvas { opacity: 1; transition: opacity .3s; will-change: transform; }
+.credits, form { position: absolute; top: var(--cap); }
+.credits { left: var(--left); font: italic 520 1.7rem/var(--button) var(--wordmark); letter-spacing: -.035em; padding-top: .14em; opacity: var(--titles, 1); }
+.credits span { color: #ffae69; }
+form { display: flex; right: var(--right); opacity: var(--interface, 1); }
+button { color: #fffcf1dd; border: 0; display: inline-flex; align-items: center; justify-content: center; min-height: var(--button); gap: .5rem; line-height: 1.25; }
+button:hover { color: #ffca8c; }
+button:focus-visible, input:focus-visible { outline-color: #ffbb74; outline-offset: 2px; }
+.skip { font-family: 'Walnut Captions', var(--sans); letter-spacing: .1em; font-size: .93rem; min-width: min(4.2rem, 24vw); border-radius: 999px; }
+.skip:focus-visible { outline-width: 1px; outline-color: #fff3c89c; outline-offset: .08em; }
+.caption {
+  position: absolute;
+  width: max-content;
+  max-width: min(90%, 54rem);
+  left: 50%;
+  /* Keep the last line above the slider even when captions wrap at larger text sizes. */
+  --baseline: 16.7%;
+  bottom: max(var(--baseline) - .8em, var(--foot) + var(--button) + 4px);
+  transform: translateX(-50%);
+  font: 490 clamp(1.15rem, 2.52vh, 1.74rem)/1.6 'Walnut Captions', var(--display);
+  text-shadow: 0 1px 3px #020718c9, 0 1px .65em #020718bd;
+  text-align: center;
+  letter-spacing: .11em;
+  text-wrap: balance;
+  pointer-events: none;
+}
+.caption.last { font-size: clamp(1.45rem, 3.8vh, 2.7rem); letter-spacing: .15em; }
+.controls {
+  position: absolute;
+  inset: auto var(--right) var(--foot) var(--left);
+  display: flex;
+  gap: 1.05rem;
+  align-items: center;
+  opacity: calc(.77 * var(--interface, 1));
+  transition: opacity .21s;
+}
+.controls:hover, .controls:focus-within, .controls:has(.paused) { opacity: var(--interface, 1); }
+#opening[data-idle] .controls:not(:has(:focus-visible)) { opacity: 0; transition-duration: .54s; pointer-events: none; }
+#opening[data-idle] canvas { cursor: none; }
+.controls button { width: var(--button); flex: none; margin-left: -12px; }
+.remaining { font: 450 .83rem/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: .055em; min-width: 2.3rem; text-align: end; }
+.triangle, .paused .bars { display: none; }
+.paused .triangle { display: initial; }
+.timeline { position: relative; flex: 1; min-width: 0; }
+.ticks { position: absolute; inset: 50% 3.5px auto; pointer-events: none; }
+.ticks :global(i) { position: absolute; width: 3px; height: 3px; background: #fff1d5a6; transform: translate(-50%, -50%); border-radius: 50%; }
+input {
+  --played: 0%;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: var(--button);
+  border: 0;
+  background: linear-gradient(to right, #ffd599 var(--played), #fffdfa52 var(--played)) center / 100% 1px no-repeat;
+  cursor: pointer;
+  touch-action: none;
+}
+input::-webkit-slider-thumb { appearance: none; width: 7px; height: 7px; background: #ffd69e; box-shadow: 0 0 .7rem #ff9519; border-radius: 50%; }
+input::-moz-range-thumb { width: 7px; height: 7px; background: #ffd69e; box-shadow: 0 0 .7rem #ff9519; border-radius: 50%; border: 0; }
+@media (max-width: 650px) {
+  .credits { font-size: min(1.38rem, 9vw); }
+  .skip { font-size: min(.875rem, 6vw); gap: min(.5rem, 2vw); }
+  .caption { font-size: clamp(1rem, 4.26vw, 1.27rem); letter-spacing: .052em; --baseline: 19%; }
+  .caption.last { font-size: min(6.85vw, clamp(1.1rem, 5vw, 1.8rem)); }
+  .controls { gap: min(.6rem, 3vw); }
+  .remaining { font-size: min(.83rem, 5vw); min-width: 2.75em; }
+}
+@media (max-height: 550px) {
+  #opening { --cap: max(5px, env(safe-area-inset-top)); --foot: max(3px, env(safe-area-inset-bottom)); }
+  .credits { font-size: min(1.25rem, 7.5dvh); }
+  .skip { font-size: min(.875rem, 5.3dvh); min-width: min(4.2rem, 16vw); }
+  .caption, .caption.last { font-size: min(6dvh, clamp(.86rem, 4.25dvh, 1.23rem)); --baseline: 19.5%; }
+}
+@media (max-width: 690px), (max-height: 680px) {
+  .caption.last { top: 16.5%; bottom: auto; transform: translate(-50%, -50%); }
+}
+@media (max-width: 520px) {
+  .caption.last { top: max(16.5%, var(--cap) + var(--button) + 1.15em); }
+}
+</style>

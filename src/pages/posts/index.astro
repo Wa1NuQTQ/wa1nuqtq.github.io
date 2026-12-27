@@ -1,0 +1,37 @@
+---
+import PostList from '@/components/PostList.astro'
+import { base } from '@/config'
+import Layout from '@/layouts/Layout.astro'
+import { getArchive } from '@/utils/content'
+
+const { pinned, years } = await getArchive()
+---
+
+<Layout postTitle="文章">
+  <header class="page-heading">
+    <h1>文章</h1>
+    <a href={`${base}/tags/`} class="text-link">全部标签</a>
+  </header>
+  {pinned.length > 0 && (
+    <section>
+      <h2>置顶</h2>
+      <PostList posts={pinned} />
+    </section>
+  )}
+  {Array.from(years.entries(), ([year, posts]) => (
+    <section>
+      <h2>{year}</h2>
+      <PostList {posts} groupedByYear />
+    </section>
+  ))}
+</Layout>
+
+<style>
+section { display: grid; grid-template-columns: 14% minmax(0, 1fr); }
+section + section { margin-top: 2.5rem; }
+h2 { font: 510 1.76rem/1.4 var(--display); font-variant-numeric: lining-nums; padding-top: 1.72rem; color: var(--blue); }
+@container (max-width: 36.5rem) {
+  section { display: block; }
+  h2 { font-size: 1.36rem; padding-top: .2rem; }
+}
+</style>

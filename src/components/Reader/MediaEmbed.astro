@@ -1,0 +1,108 @@
+---
+import VideoFile from './VideoFile.astro'
+---
+
+<VideoFile />
+
+<script>
+// Render each diagram once. Its arrows and labels inherit the reader's palette in CSS.
+async function setupMermaidEmbeds() {
+  const diagrams = document.querySelectorAll<HTMLElement>('pre.mermaid:not([data-processed])')
+  if (!diagrams.length)
+    return
+
+  const images = new Map(
+    Array.from(document.querySelectorAll<HTMLImageElement>('img[data-mermaid-image]'), image => [
+      image.dataset.mermaidImage,
+      image.src,
+    ]),
+  )
+  for (const el of diagrams) {
+    el.setAttribute('aria-busy', 'true')
+    const code = el.textContent?.trim() ?? ''
+    el.textContent = code.replace(/\bimg:\s*["'](\.\.?\/[^"'\r\n]+)["']/g, (match, path) => {
+      const image = images.get(path)
+      return image ? `img: "${image}"` : match
+    })
+  }
+
+  try {
+    const { default: mermaid } = await import('mermaid')
+    if (!diagrams[0].isConnected)
+      return
+    await document.fonts.ready
+    mermaid.initialize({ startOnLoad: false, theme: 'neutral', fontFamily: getComputedStyle(document.body).fontFamily })
+    await mermaid.run({ nodes: diagrams })
+    document.dispatchEvent(new Event('diagrams-ready'))
+  }
+  catch (error) {
+    for (const el of diagrams)
+      el.classList.add('source')
+    console.error('[MediaEmbed] Failed to render a diagram:', error)
+  }
+  finally {
+    for (const el of diagrams)
+      el.removeAttribute('aria-busy')
+  }
+}
+
+// Handle horizontal scrolling for gallery
+function handleGalleryWheel(e: WheelEvent) {
+  const container = (e.target as Element)?.closest('.gallery-container') as HTMLElement
+  if (!container) {
+    return
+  }
+
+  // Convert vertical scroll to horizontal
+  const previousScrollLeft = container.scrollLeft
+  container.scrollLeft += e.deltaY
+  if (container.scrollLeft === previousScrollLeft) {
+    return
+  }
+
+  // Prevent default scroll only if horizontal scroll occurred
+  e.preventDefault()
+}
+
+// Only wide equations and tables need their own keyboard stop. Measure near the
+// viewport so that a long note can defer layout of its other math sections.
+function setupHorizontalScroll() {
+  const blocks = document.querySelectorAll('#post-content :is(.katex-display, .table-scroll)')
+  if (!blocks.length)
+    return
+
+  function measure(entries: ResizeObserverEntry[]) {
+    for (const { target: box } of entries) {
+      const wide = box.scrollWidth > box.clientWidth + 1
+      if (wide === box.hasAttribute('tabindex'))
+        continue
+      if (wide) {
+        const name = box.classList.contains('katex-display') ? '公式' : '表格'
+        box.setAttribute('tabindex', '0')
+        box.setAttribute('role', 'group')
+        box.setAttribute('aria-label', `${name}，可横向滚动`)
+      }
+      else {
+        box.removeAttribute('tabindex')
+        box.removeAttribute('role')
+        box.removeAttribute('aria-label')
+      }
+    }
+  }
+  const size = new ResizeObserver(entries => requestAnimationFrame(() => measure(entries)))
+  const nearby = new IntersectionObserver((entries) => {
+    for (const { isIntersecting, target } of entries) {
+      if (isIntersecting)
+        size.observe(target)
+      else
+        size.unobserve(target)
+    }
+  }, { rootMargin: '320px' })
+  blocks.forEach(block => nearby.observe(block))
+}
+
+setupHorizontalScroll()
+void setupMermaidEmbeds()
+if (document.querySelector('.gallery-container'))
+  document.addEventListener('wheel', handleGalleryWheel, { passive: false })
+</script>

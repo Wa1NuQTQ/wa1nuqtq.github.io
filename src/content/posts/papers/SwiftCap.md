@@ -1,14 +1,14 @@
 ---
 title: "多视角图像快速生成可重光照的人脸资产"
-published: 2026-11-23
+published: 2026-04-11
 description: "从日常拍摄的多视角照片中重建三维人脸，重建结果可在不同光照下重新渲染，用作个人数字人的面部资产。"
 tags: [人脸重建, 数字人]
 toc: true
 ---
 
-<nav class="project-resource-links swiftcap-resources no-heti" aria-label="SwiftCap项目源码">
-  <a href="https://github.com/Wa1NuQTQ/SwiftCap" target="_blank" rel="noopener noreferrer" aria-label="SwiftCap GitHub源码" title="SwiftCap GitHub源码">
-    <img class="project-github-mark" src="/images/github-mark.svg" width="40" height="40" alt="">
+<nav class="project-resource-links no-heti" aria-label="SwiftCap项目源码">
+  <a href="https://github.com/Wa1NuQTQ/SwiftCap" target="_blank" rel="noopener noreferrer" title="SwiftCap GitHub源码">
+    <img class="project-github-mark" src="/images/Walnut/github-mark.svg" width="40" height="40" alt="">
     <span>项目源码</span>
   </a>
 </nav>
@@ -72,7 +72,7 @@ flowchart TB
 类似漫反射贴图，我们会在UV空间的每个像素里存RGB，那几何也类似可以存储XYZ。这样一来，几何和颜色都能用二维图像来表示，网络要做的就是**给UV图上的每个有效像素填入对应的 RGB 和 XYZ**。
 
 <figure>
-  <img src="/images/SwiftCap/uv-valid.png" width="384" alt="FLAME 模板在 UV 空间的二值掩码" />
+  <img src="/images/SwiftCap/uv-valid.png" width="384" height="384" alt="FLAME 模板在 UV 空间的二值掩码" />
   <figcaption>UV空间二值图</figcaption>
 </figure>
 
@@ -156,15 +156,15 @@ flowchart TB
 
 <div class="swiftcap-channels" role="group" aria-label="Q 的 6 个 UV 输入通道">
   <figure style="--channels: 2">
-    <img src="/images/SwiftCap/channels/uv.webp" alt="UV 模板的 U 和 V 坐标" />
+    <img src="/images/SwiftCap/channels/uv.webp" width="2128" height="1184" loading="lazy" alt="UV 模板的 U 和 V 坐标" />
     <figcaption>UV坐标（U、V）</figcaption>
   </figure>
   <figure style="--channels: 3">
-    <img src="/images/SwiftCap/channels/flame-xyz.webp" alt="标准 FLAME 人脸在 UV 空间的三维坐标" />
+    <img src="/images/SwiftCap/channels/flame-xyz.webp" width="3192" height="1184" loading="lazy" alt="标准 FLAME 人脸在 UV 空间的三维坐标" />
     <figcaption>FLAME坐标（X、Y、Z）</figcaption>
   </figure>
   <figure style="--channels: 1">
-    <img src="/images/SwiftCap/channels/uv-parts.webp" alt="UV 模板的部位编号" />
+    <img src="/images/SwiftCap/channels/uv-parts.webp" width="1064" height="1184" loading="lazy" alt="UV 模板的部位编号" />
     <figcaption>部位解析</figcaption>
   </figure>
 </div>
@@ -173,19 +173,19 @@ flowchart TB
 
 <div class="swiftcap-channels" role="group" aria-label="K 和 V 共用的 10 个照片输入通道">
   <figure style="--channels: 3">
-    <img src="/images/SwiftCap/channels/diffuse-rgb.webp" alt="去光照图的红、绿、蓝三个通道" />
+    <img src="/images/SwiftCap/channels/diffuse-rgb.webp" width="1596" height="592" loading="lazy" alt="去光照图的红、绿、蓝三个通道" />
     <figcaption>去光照图（R、G、B）</figcaption>
   </figure>
   <figure style="--channels: 3">
-    <img src="/images/SwiftCap/channels/vggt-xyz.webp" alt="VGGT 点云对齐到 FLAME 后的三维坐标" />
+    <img src="/images/SwiftCap/channels/vggt-xyz.webp" width="1596" height="592" loading="lazy" alt="VGGT 点云对齐到 FLAME 后的三维坐标" />
     <figcaption>VGGT 坐标（X、Y、Z）</figcaption>
   </figure>
   <figure style="--channels: 3">
-    <img src="/images/SwiftCap/channels/ray.webp" alt="相机射线方向在三个坐标轴上的分量" />
+    <img src="/images/SwiftCap/channels/ray.webp" width="1596" height="592" loading="lazy" alt="相机射线方向在三个坐标轴上的分量" />
     <figcaption>射线方向（x、y、z）</figcaption>
   </figure>
   <figure style="--channels: 1">
-    <img src="/images/SwiftCap/channels/photo-parts.webp" alt="照片中每个像素的部位编号" />
+    <img src="/images/SwiftCap/channels/photo-parts.webp" width="532" height="592" loading="lazy" alt="照片中每个像素的部位编号" />
     <figcaption>部位解析</figcaption>
   </figure>
 </div>
@@ -217,7 +217,6 @@ flowchart TB
 <div class="network-stage">
   <div class="stage-title">
     <b>特征编码</b><span>Q、K、V 各为 512 × 512 × 32</span>
-    <input type="checkbox" aria-label="放大特征编码图" title="放大或还原" />
   </div>
 
 ```mermaid
@@ -246,7 +245,6 @@ flowchart LR
 <div class="network-stage">
   <div class="stage-title">
     <b>局部匹配与视角融合</b><span>仅展示 16 个视角中的 3 个</span>
-    <input type="checkbox" aria-label="放大局部匹配与视角融合图" title="放大或还原" />
   </div>
 
 ```mermaid
@@ -277,7 +275,6 @@ flowchart LR
 <div class="network-stage">
   <div class="stage-title">
     <b>几何与漫反射解码</b><span>XYZ、RGB 各为 1024 × 1024 × 3</span>
-    <input type="checkbox" aria-label="放大几何与漫反射解码图" title="放大或还原" />
   </div>
 
 ```mermaid
@@ -304,6 +301,21 @@ flowchart LR
     mesh -.-> face
     rgb -..-> face
 ```
+
+</div>
+</figure>
+
+## 为什么让解码器预测残差？
+
+假设我们已经从 16 张照片里找到了鼻尖的位置，融合出来的鼻尖只比真实位置低了 2 毫米。能不能让网络只学会把鼻尖抬高这 2 毫米？
+
+解码之前，光靠这些点云能把脸型恢复到什么程度？我们随机选了 64 个人，每人取一帧，按 RealDenseFace 给出的初始坐标融合 16 个视角的 VGGT 点云，再和配准网格比较。直接用标准 FLAME 模板，脸部的平均顶点误差是 **6.56 mm**。换成融合后的几何，误差是 **3.56 mm**。这里统计的脸部不含耳朵和眼球。
+
+所以我们保留融合出来的脸型，让几何解码器给每个 UV 点预测一个三维偏移，再把偏移加到这个点的初始位置上。网络要学的是每个位置还差多少，这个差值就是**残差**。漫反射贴图也一样，先从去光照照片里取回颜色，再预测每个位置的 RGB 需要调整多少。
+
+我们把两个解码器最后一层的权重和偏置都初始化为 0。这样，在第一次更新参数之前，网络输出的就是融合出来的人脸。已经对准的地方，预测 0 就能保留原来的结果。
+
+上面的实验只测了初值。残差能让网络更快收敛，还是也能提高最终精度？要回答这个问题，还得固定输入和训练设置，分别训练直接预测和残差预测两版，比较它们达到相同误差需要多少步，以及收敛后的误差。
 
 <style>
 .swiftcap-network .network-stage {
@@ -338,35 +350,10 @@ flowchart LR
   opacity: 0.78;
 }
 
-.swiftcap-network .stage-title input {
-  appearance: none;
-  cursor: zoom-in;
-  width: 1.75rem;
-  height: 1.75rem;
-  color: inherit;
-  background: linear-gradient(currentColor 0 0) center / 12px 1.5px no-repeat,
-    linear-gradient(currentColor 0 0) center / 1.5px 12px no-repeat;
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 50%;
-}
-
-.swiftcap-network .stage-title input:checked {
-  cursor: zoom-out;
-  background-size: 12px 1.5px, 0 0;
-}
-
-.swiftcap-network .network-stage:has(input:checked) pre svg {
-  min-width: 960px;
-}
-
 @media (max-width: 540px) {
   .swiftcap-network .stage-title span {
     order: 1;
     width: 100%;
-  }
-
-  .swiftcap-network .stage-title input {
-    margin-left: auto;
   }
 }
 
@@ -390,27 +377,12 @@ flowchart LR
   stroke-width: 1.4px !important;
 }
 
-.swiftcap-resources a {
-  width: auto;
-  min-width: 4.5rem;
-  height: auto;
-  grid-template-rows: 42px auto;
-  gap: 0.3rem;
-  padding: 0.3rem;
-  font-size: 0.875rem;
-}
-
 .swiftcap-flow pre.mermaid {
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent !important;
   letter-spacing: normal;
-}
-
-.swiftcap-flow .image-shape path {
-  fill: none;
-  stroke: none;
 }
 
 .swiftcap-channels {

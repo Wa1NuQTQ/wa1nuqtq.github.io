@@ -1,0 +1,66 @@
+---
+import Contact from '@/components/Contact.astro'
+import Desk from '@/components/Sky/Desk.astro'
+import Opening from '@/components/Sky/Opening.astro'
+import StoryPlate from '@/components/Sky/StoryPlate.astro'
+import { themeConfig } from '@/config'
+import { Content } from '@/content/about.md'
+import Layout from '@/layouts/Layout.astro'
+---
+
+<Layout postTitle="关于" postDescription={`关于 ${themeConfig.site.title} 和两颗星球之间的一次挥手。`}>
+  <Opening manual />
+  <div class="about">
+    <Content />
+    <div class="desk"><Desk /></div>
+    <Contact />
+    <div class="divider" aria-hidden="true">
+      <svg viewBox="0 0 18 24" width="14" fill="var(--sun)"><path d="M9 0Q10 11 18 12Q10 13 9 24Q8 13 0 12Q8 11 9 0" /></svg>
+    </div>
+    <div class="plate"><StoryPlate /></div>
+  </div>
+</Layout>
+
+<style>
+.about {
+  display: grid;
+  grid-template-columns: 44% 48%;
+  justify-content: space-between;
+  grid-template-areas: "intro desk" "contact desk" "rule rule" "plate story";
+  font-size: 1.055rem;
+  line-height: 1.98;
+}
+.about :global(.intro) { grid-area: intro; align-self: end; }
+.about :global(.contact) { grid-area: contact; align-self: start; }
+.about :global(h1) { color: var(--ink); font: 600 clamp(2rem, 4vw, 2.85rem)/1.4 var(--display); margin-bottom: 1.55rem; }
+.about :global(p) { margin-bottom: 1rem; text-wrap: pretty; }
+.about :global(.intro p) { text-wrap: balance; }
+.about :global(.intro a) { color: var(--blue); text-decoration: underline .075em; text-decoration-color: var(--sun); text-underline-offset: .3em; }
+.about :global(.intro a:hover) { color: var(--accent); }
+.desk { grid-area: desk; position: relative; width: min(100%, 29rem); place-self: center; }
+.divider { grid-area: rule; display: flex; align-items: center; gap: 1.6rem; margin: clamp(3.15rem, 6vw, 5rem) 0; }
+.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.about :global(#story) { grid-area: story; scroll-margin-top: 3.6rem; }
+.plate { grid-area: plate; align-self: start; position: sticky; top: max(2rem, 50vh - 14rem); margin-top: 2.7rem; }
+.about :global(#story h2) { font: 610 1.83rem/1.5 var(--display); color: var(--ink); margin-bottom: 1.95rem; letter-spacing: .035em; }
+.about :global(#story p) {
+  font: 490 1.12rem/2.05 var(--display);
+  letter-spacing: .028em;
+  margin-bottom: 1.44em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.about :global(#story p:last-child) { margin-bottom: 0; color: var(--blue); font-size: 1.35rem; font-weight: 610; }
+@container (max-width: 44rem) {
+  .about { grid-template-areas: "intro" "contact" "desk" "rule" "story" "plate"; grid-template-columns: 1fr; max-width: 33rem; margin: auto; font-size: 1rem; }
+  .about :global(h1) { margin-bottom: 1.18rem; }
+  .desk { width: min(100%, 23rem); margin: 1.4rem auto 0; }
+  .divider { margin-block: 2.5rem; }
+  .about :global(#story h2) { font-size: 1.58rem; margin-bottom: 1.45rem; }
+  .about :global(#story p) { font-size: 1.025rem; margin-bottom: 1.35em; }
+  .about :global(#story p:last-child) { font-size: 1.2rem; }
+  .plate { position: relative; top: auto; width: min(82%, 19rem); margin: 2rem auto 0; }
+}
+@media (max-height: 575px) { .plate { position: static; max-width: 65vh; margin-inline: auto; } }
+</style>

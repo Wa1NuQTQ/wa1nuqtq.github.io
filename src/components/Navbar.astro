@@ -1,57 +1,50 @@
 ---
-import { ui } from '@/i18n/ui'
+import { base } from '@/config'
 import { getPageInfo } from '@/utils/page'
 
-const { currentLang, isHome, isPost, isTag, isAbout, getLocalizedPath } = getPageInfo(Astro.url.pathname)
-const currentUI = ui[currentLang as keyof typeof ui] ?? {}
-
-const isPostActive = isHome || isPost
-const isTagActive = isTag
-const isAboutActive = isAbout
-
-function getNavItemClass(isActive: boolean) {
-  return isActive
-    ? 'highlight-static c-primary font-bold after:bottom-0.7em'
-    : 'highlight-hover transition-[colors,font-weight] after:bottom-0.7em hover:(c-primary font-bold)'
-}
-
+const { isHome, isPost, isDemos, isAbout } = getPageInfo(Astro.url.pathname)
 const navItems = [
-  {
-    href: '/',
-    label: currentUI.posts,
-    className: getNavItemClass(isPostActive),
-  },
-  {
-    href: '/tags/',
-    label: currentUI.tags,
-    className: getNavItemClass(isTagActive),
-  },
-  {
-    href: '/about/',
-    label: currentUI.about,
-    className: getNavItemClass(isAboutActive),
-  },
+  { href: `${base}/`, label: '首页', active: isHome },
+  { href: `${base}/posts/`, label: '文章', active: isPost },
+  { href: `${base}/demos/`, label: '演示', active: isDemos },
+  { href: `${base}/about/`, label: '关于', active: isAbout },
 ]
 ---
 
-<nav
-  aria-label="Site Navigation"
-  class:list={[
-    'mb-10.5 text-3.6 font-semibold leading-2.45em font-navbar',
-    'lg:(uno-desktop-column text-4 bottom-[min(9.04rem+3.85vw,12.5rem)]) cjk:tracking-wide',
-    isPost ? 'hidden lg:block' : '',
-  ]}
->
-  <ul>
-    {navItems.map(item => (
-      <li>
-        <a
-          href={getLocalizedPath(item.href)}
-          class={item.className}
-        >
-          {item.label}
-        </a>
-      </li>
-    ))}
-  </ul>
+<nav aria-label="主导航">
+  {navItems.map(item => (
+    <a
+      href={item.href}
+      aria-current={item.active ? item.href === Astro.url.pathname ? 'page' : 'location' : undefined}
+    >
+      {item.label}
+      <svg viewBox="0 0 44 9" width="38" aria-hidden="true" fill="none" stroke="var(--sun)" stroke-width="1.5" stroke-linecap="round">
+        <path d="M3 6Q20 1 41 5" pathLength="1" />
+        <circle cx="30" cy="3.55" r="2.2" fill="var(--sun)" />
+      </svg>
+    </a>
+  ))}
 </nav>
+
+<style>
+nav { display: flex; gap: clamp(1rem, 3.3vw, 2.6rem); align-items: center; }
+a { position: relative; color: var(--muted); padding-block: .72rem; font-size: .95rem; letter-spacing: .045em; font-weight: 500; white-space: nowrap; }
+a:hover, a[aria-current] { color: var(--ink); }
+a::after { content: ''; position: absolute; inset: 0 -.35rem; }
+a svg { position: absolute; bottom: .17rem; left: -10%; width: 120%; pointer-events: none; }
+a:not([aria-current]) svg { opacity: 0; transition: opacity .18s; }
+a:not([aria-current]) path { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .28s ease-out; }
+a:not([aria-current]) circle { transform: translate(-24px, 2px); transition: transform .29s ease-out; }
+@media (hover: hover) {
+  a:not([aria-current]):hover svg { opacity: .68; }
+  a:not([aria-current]):hover path { stroke-dashoffset: 0; }
+  a:not([aria-current]):hover circle { transform: none; }
+}
+@container (max-width: 30rem) {
+  nav { gap: clamp(.76rem, 4.5cqi, 1.25rem); }
+  a { font-size: .855rem; letter-spacing: 0; }
+}
+@container (max-width: 15.5rem) {
+  nav { order: 1; width: 100%; justify-content: space-between; gap: 0; }
+}
+</style>

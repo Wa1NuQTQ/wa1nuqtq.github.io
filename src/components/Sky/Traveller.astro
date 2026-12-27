@@ -1,0 +1,79 @@
+---
+interface Props {
+  far?: boolean
+}
+const { far = false } = Astro.props
+---
+<g
+  class={far ? 'far' : 'near'}
+  stroke="var(--pen)"
+  fill="var(--suit)"
+  stroke-width="1.35"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <ellipse rx="14" ry="2" fill="var(--pen)" stroke="none" opacity=".28" />
+  <path d="m-7-13-1.4 9-1.8 1.5Q-11 .1-9 0l6.1-.2 2.6-10L3-1q4 1 8-.1.3-2.1-3-3l-2-10z" />
+  <path d="M-8.2-4h6.1M2-4l6-.6M-8-2h5m6-.4h6M-6-8h2m7 0h3" stroke-width="1" />
+  <rect x="-12.6" y="-24" width="8" height="13.8" rx="2.5" fill="#a3b8cb" />
+  <path d="M-10.6-21v7m3-9q6-6 13-1L7-11.7Q0-10-8-11.4Z" />
+  <path d="M-5.5-22.4Q-10-21-10.4-13q2.9 4.1 5 .2l1.2-6M-10-16l4 1.5M-4-12l10-1" />
+  <path d="M.8-20h4v3h-4z" fill="#94b8ce" stroke-width=".8" />
+  <path d="M-8.4-18.6l2.4 1.1" stroke="var(--scarf)" stroke-width="1.65" />
+  <g class="arm">
+    <path d="M5-24q6 1 9-6l4 2q-3 10-12 9" />
+    <path d="M14-29q-3-6 0-5l1 1 2-4q2-.8 1.7 1.8 3.8 1.5-.7 7.2z" />
+    <path d="m13.2-28 4.4 2.1" />
+  </g>
+  <g class="scarf">
+    <path d="M-5-24q-7 7-19 11l3-3-5-1q11-1 19-10Z" fill="var(--fold)" stroke="none" />
+    <path d="M-4-26c-12-8-16 1-28-4l4 5-7 1c12 6 19-5 28 2Z" stroke="none" fill="var(--scarf)" />
+    <path d="M-27-26c7 1 10-4 16-2" stroke="#ffefc4" stroke-opacity=".55" fill="none" stroke-width=".8" />
+  </g>
+  <rect x="-8.2" y="-27" width="16" height="4.75" fill="var(--scarf)" rx="2.4" stroke-width="1.15" />
+  <g class="helmet">
+    <path d="M-9-27.7q-6-4-3.5-12.3c4-12 22-12 25.5 0q2.9 10-5.5 13c-6 2-12.5 2-16.5-.7Z" />
+    <path d="M-10-41Q-9-28-2-27q-14-1-8-14" fill="#98b8d1" stroke="none" />
+    <path d="M0-43c9-2 13 3 12.1 9C11-28 .6-27-2-30.9c-2-3-2.3-9.1 2-12.1Z" fill="#162f51" stroke-width="1" />
+    <path d="M-1-35.1q7-2.5 12 1.1c-1 5.5-11 6-12-1.1Z" fill="#376288" stroke="none" />
+    <path d="M-.3-38q.5-2.7 4.3-2.8m2.6.1h.4" stroke="#fff" stroke-width="1.55" fill="none" />
+    <path d="M4-29.7q5 0 7-4" fill="none" stroke="#ffb55a" stroke-width=".9" />
+    <path class="reflection" d="m7-39 .8 2.5 2.7.6-2.7.6L7-33l-.7-2.3-2.6-.6 2.6-.6Z" fill="#fff4a5" stroke="none" />
+    <rect x="-12.7" y="-38.8" width="5.9" height="7.6" rx="2.4" stroke-width="1.15" />
+    <path d="m-10.4-36.6.3 3.2M-7.5-41l2-2" stroke-width=".94" />
+  </g>
+</g>
+
+<style>
+.near { --scarf: #ec712c; --fold: #ab4323; }
+.far { --scarf: #2ea6ad; --fold: #166380; }
+.scarf { transform-origin: -4px -24px; }
+.helmet { transform-origin: 0 -25px; }
+.reflection { opacity: 0; }
+.near .reflection { fill: #8afff8; }
+@media (hover: hover) {
+  :global(walnut-sky:not(.sending) button:hover) .near .helmet { animation: look 1.36s ease; }
+  :global(walnut-sky:not(.sending) button:hover) .near .scarf { animation: billow 1.48s ease-out; }
+}
+:global([data-landing].sending) .arm { transform-origin: 5px -22px; animation: hello .43s ease-in-out 3; }
+:global([data-landing].sending) .far .arm { animation-delay: 1.68s; }
+:global([data-landing].sending) .scarf { animation: billow 1.3s ease-in-out 3; }
+:global([data-landing].sending) .helmet { animation: look 1.62s ease-in-out; }
+:global([data-landing].sending) .far .helmet { animation-delay: 1.45s; }
+:global([data-landing].sending) .far .reflection { animation: twinkle .95s 1.34s ease; }
+:global([data-landing].sending) .near .reflection { animation: twinkle .86s 3.14s ease; }
+@keyframes twinkle {
+  35%, 60% { opacity: 1; }
+}
+@keyframes hello {
+  25% { transform: rotate(-27deg); }
+  75% { transform: rotate(16deg); }
+}
+@keyframes billow {
+  45% { transform: rotate(10deg); }
+  80% { transform: rotate(-6deg); }
+}
+@keyframes look {
+  25%, 65% { transform: rotate(-9deg); }
+}
+</style>

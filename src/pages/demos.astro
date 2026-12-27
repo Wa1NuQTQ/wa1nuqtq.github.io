@@ -1,0 +1,25 @@
+---
+import Demo from '@/components/Demo.astro'
+import ImageZoom from '@/components/Reader/ImageZoom.astro'
+import VideoFile from '@/components/Reader/VideoFile.astro'
+import Telescope from '@/components/Sky/Telescope.astro'
+import { themeConfig } from '@/config'
+import { demos } from '@/demos'
+import Layout from '@/layouts/Layout.astro'
+---
+
+<Layout postTitle="演示" postDescription={`${themeConfig.site.title} 的项目效果展示。`}>
+  <header class="page-heading">
+    <h1>演示</h1>
+  </header>
+  {demos.length
+    ? demos.map(demo => <Demo {demo} />)
+    : (
+        <div class="empty-state">
+          <Telescope />
+          <p>暂无演示</p>
+        </div>
+      )}
+  {demos.some(({ media }) => 'image' in media) && <ImageZoom />}
+  {demos.some(({ media }) => 'video' in media) && <VideoFile />}
+</Layout>

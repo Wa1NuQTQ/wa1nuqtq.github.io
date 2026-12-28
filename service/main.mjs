@@ -18,11 +18,12 @@ function describe(row) {
   return {
     编号: row.id,
     项目: catalog[row.project].name,
-    总次数: row.used + row.remaining,
+    单位: row.project === 'onecap' ? '积分' : '次',
+    总额: row.used + row.remaining,
     剩余: row.remaining,
     占用: row.held,
-    成功: row.used,
-    状态: row.pause === 'review' ? '待核账' : row.pause ? '已暂停' : row.expires && row.expires <= Date.now() ? '已过期' : row.pending ? '待开通' : row.remaining ? '有效' : '已用完',
+    已用: row.used,
+    状态: row.pause === 'review' ? '待核账' : row.pause ? '已暂停' : row.expires && row.expires <= Date.now() ? '已过期' : row.pending ? '待充值' : row.remaining ? '有效' : '已用完',
     到期: row.expires ? new Date(row.expires).toLocaleString('zh-CN') : '长期',
     备注: row.label,
   }
@@ -56,7 +57,7 @@ async function main() {
   try {
     if (command === 'issue') {
       const issued = store.issue(key, Number(amount), Number(days ?? 0), label)
-      log(`${catalog[key].name} · ${amount} 次 · 编号 ${issued.id} · ${Number(days) ? `${days} 天` : '长期有效'}`)
+      log(`${catalog[key].name} · ${amount} ${key === 'onecap' ? '积分' : '次'} · 编号 ${issued.id} · ${Number(days) ? `${days} 天` : '长期有效'}`)
       log('完整使用码只显示一次，请现在复制。')
       log(issued.code)
     }
@@ -68,13 +69,14 @@ async function main() {
       table([describe(row)])
     }
     else {
-      log(`corepack pnpm demo start
+      log(`OneCap 的额度以积分计算，其他项目以次数计算。
+corepack pnpm demo start
 corepack pnpm demo admin
-corepack pnpm demo issue <onecap|swiftcap|eyegaze> <次数> [天数，0 表示长期] [备注]
+corepack pnpm demo issue <onecap|swiftcap|eyegaze> <额度> [天数，0 表示长期] [备注]
 corepack pnpm demo list
-corepack pnpm demo total <编号> <总次数，含已用>
-corepack pnpm demo set <编号> <剩余次数>
-corepack pnpm demo add <编号> <增减次数>
+corepack pnpm demo total <编号> <总额度，含已用>
+corepack pnpm demo set <编号> <剩余额度>
+corepack pnpm demo add <编号> <增减额度>
 corepack pnpm demo pause <编号>
 corepack pnpm demo resume <编号>`)
       process.exitCode = command === 'help' ? 0 : 1

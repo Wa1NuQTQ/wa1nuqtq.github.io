@@ -3,21 +3,54 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>使用码管理 · Walnut</title>
+    <title>积分管理 · OneCap</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/admin.css">
     <script type="module" src="/admin.js"></script>
   </head>
   <body>
     <header>
-      <strong>Walnut</strong><span>本机管理</span>
+      <strong>OneCap</strong>
+      <span>本机管理</span>
       <button id="lock" type="button">锁定</button>
     </header>
     <main>
-      <h1>使用码</h1>
       <p id="alert" role="alert" hidden></p>
       <div id="desk" hidden>
-        <p>核对到账后，刷新列表，按访客提供的 8 位编号查找并开通次数。无需索取完整使用码。</p>
+        <div class="heading">
+          <h1>积分管理</h1>
+          <p id="rates"></p>
+        </div>
+        <form id="find" autocomplete="off" role="search">
+          <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="7"></circle>
+            <path d="m15 15 6 6"></path>
+          </svg>
+          <input id="query" type="search" spellcheck="false" placeholder="输入 8 位编号，回车充值" aria-label="查找编号、项目、备注或任务号">
+          <button class="primary" id="quick" type="submit">去充值</button>
+        </form>
+        <p id="inactive" role="status" hidden>当前没有可用项目，暂时无法发码或充值。</p>
+        <div id="notice" hidden>
+          <p id="feedback" role="status"></p>
+          <button id="copy-receipt" type="button" hidden>复制回执</button>
+        </div>
+        <div class="bar">
+          <h2>使用码 <small id="total"></small></h2>
+          <label><input id="pending" type="checkbox">只看待充值</label>
+          <button type="button" id="refresh">刷新</button>
+        </div>
+        <div id="list"></div>
+        <template id="row">
+          <article>
+            <div><h3></h3><p class="label"></p></div>
+            <div><b></b><p class="stats"></p></div>
+            <div><span class="state"></span><p class="expiry"></p></div>
+            <div class="actions">
+              <button type="button" data-action="edit">充值</button>
+              <button type="button" data-action="toggle"></button>
+            </div>
+          </article>
+        </template>
         <details id="manual">
           <summary>手动发码</summary>
           <form id="issue" autocomplete="off">
@@ -28,17 +61,15 @@
                 <option value="eyegaze">EyeGaze</option>
               </select>
             </label>
-            <label>使用次数<input type="number" inputmode="numeric" min="1" max="100000" name="count" required value="1"></label>
+            <label><span id="issue-unit">初始积分</span><input type="number" inputmode="numeric" min="1" name="count" required></label>
             <label>有效天数<input type="number" inputmode="numeric" min="0" max="3650" placeholder="长期" name="days"></label>
             <label>备注（可选）<input name="label" type="text" placeholder="便于查找的代号" maxlength="40"></label>
             <button class="primary" type="submit">生成使用码</button>
           </form>
-          <p class="note">访客还没领码时，可在核对到账后手动生成。已有使用码可直接增加次数。</p>
         </details>
-        <p id="inactive" role="status" hidden>当前没有可用项目，暂时无法发码或开通次数。</p>
         <section id="new" hidden aria-live="polite">
           <h2 id="created"></h2>
-          <p>请复制后通过 QQ 私聊发给对方。请勿发到群里，关闭后无法找回完整使用码。</p>
+          <p>只显示一次，请复制后通过 QQ 私聊发给对方。</p>
           <div class="send">
             <code id="code" tabindex="0"></code>
             <button class="primary" type="button" id="copy">复制使用码</button>
@@ -46,54 +77,52 @@
             <button type="button" id="dismiss">收起</button>
           </div>
         </section>
-        <div class="bar">
-          <h2>使用码列表 <small id="total"></small></h2>
-          <label><input id="pending" type="checkbox">只看待开通</label>
-          <input id="query" type="search" placeholder="8 位编号、项目、备注或任务号" aria-label="搜索使用码" autocomplete="off">
-          <button type="button" id="refresh">刷新</button>
-        </div>
-        <p class="note">每成功完成一个任务扣 1 次。剩余次数包含正在使用的名额，暂停会阻止新任务。</p>
-        <p id="feedback" role="status"></p>
-        <div id="list"></div>
-        <template id="row">
-          <article>
-            <div><h3></h3><span class="label"></span></div>
-            <div><b></b><p class="stats"></p></div>
-            <div><span class="state"></span><p class="expiry"></p></div>
-            <div class="actions">
-              <button type="button" data-action="edit">改次数</button>
-              <button type="button" data-action="toggle"></button>
+        <dialog id="editor" aria-labelledby="title">
+          <form id="change" autocomplete="off">
+            <div class="heading">
+              <h2 id="title"></h2>
+              <button id="cancel" type="button" aria-label="关闭">×</button>
             </div>
-          </article>
-        </template>
-        <dialog aria-labelledby="title">
-          <form id="change">
-            <h2 id="title"></h2>
             <p id="summary"></p>
-            <label id="method">修改方式
-              <select name="action">
-                <option value="set">将剩余次数设为</option>
-                <option value="total">将总次数设为（含已用）</option>
-                <option value="add">增加次数</option>
-                <option value="minus">减少次数</option>
-              </select>
-            </label>
-            <label id="amount">次数<input type="number" name="value" required min="0" max="100000" inputmode="numeric"></label>
-            <p id="after" role="status"></p>
-            <div class="actions">
-              <button id="cancel" type="button">取消</button>
-              <button id="save" class="primary" type="submit">保存</button>
-            </div>
+            <fieldset id="fields">
+              <div id="tabs" role="group" aria-label="积分操作">
+                <button type="button" data-mode="recharge">积分充值</button>
+                <button type="button" data-mode="gift">赠送积分</button>
+                <button type="button" data-mode="adjust">调账</button>
+              </div>
+              <label id="method">修改方式
+                <select name="action">
+                  <option value="set">将余额设为</option>
+                  <option value="total">将总额设为（含已用）</option>
+                  <option value="add">增加</option>
+                  <option value="minus">减少</option>
+                </select>
+              </label>
+              <div id="amount">
+                <label for="points"><span id="unit"></span><span id="rate"></span></label>
+                <input id="points" type="number" name="value" required inputmode="numeric" placeholder="输入整数">
+                <div id="presets"></div>
+              </div>
+              <label id="proof">收款单号（可选）
+                <input id="reference" spellcheck="false" maxlength="40" pattern="[0-9a-zA-Z_\-]{1,40}" title="仅限字母、数字、下划线和短横线" placeholder="填入单号，防止重复入账">
+              </label>
+              <div id="preview" aria-live="polite">
+                <span id="before"></span><span id="delta"></span><strong id="result"></strong>
+              </div>
+              <button id="save" class="primary" type="submit">核对充值</button>
+            </fieldset>
+            <p id="after" role="alert" hidden></p>
             <details id="activity">
-              <summary>最近记录</summary>
+              <summary>最近流水</summary>
               <div id="events"></div>
             </details>
           </form>
         </dialog>
-        <dialog id="confirm" aria-labelledby="confirm-text">
+        <dialog id="confirm" aria-labelledby="confirm-title">
+          <h2 id="confirm-title">确认操作</h2>
           <p id="confirm-text"></p>
           <div class="actions">
-            <button id="no" type="button">取消</button>
+            <button id="no" type="button" autofocus>取消</button>
             <button id="yes" class="primary" type="button">确认</button>
           </div>
         </dialog>

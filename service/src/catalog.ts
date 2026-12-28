@@ -3,7 +3,7 @@ export const catalog = {
   onecap: {
     name: 'OneCap',
     post: 'projects/onecap',
-    title: '单张照片重建头模',
+    title: '三维头模重建',
     input: '1 张照片',
     output: '带头发和材质的三维头模',
     hint: '正面看向相机，头发和下巴都留在画面里。光线均匀，眼睛不要被遮住。',

@@ -1,97 +1,97 @@
-import type { Balance } from './request'
-import { button, claim, element, errorText, forgetCode, note, verify } from './request'
+import type { Account, Balance } from './request'
+import { account, button, element, errorText, input, note } from './request'
 
-export function accessPanel(start: (raw: string, balance: Balance) => void) {
-  const panel = element('claimed')
-  const details = element<HTMLDetailsElement>('secret')
-  const form = element('enter')
-  const request = element('request-code')
-  let secret = ''
+export function accessPanel(changed: (switched: boolean) => void) {
+  const dialog = element<HTMLDialogElement>('account')
+  const secret = element<HTMLDetailsElement>('secret')
+  const remove = element<HTMLDialogElement>('forget-confirm')
+  const credential = input('credential')
+  const controls = [button('wallet'), button('top-up'), button('history')]
+  let user: Account = { code: '', balance: null }
+  let busy = false
 
-  function close() {
-    secret = ''
-    panel.hidden = true
-    form.hidden = false
-    details.open = false
-    note('full-code')
-    button('copy-code').textContent = '复制完整使用码'
-    button('copy-id').textContent = '复制编号'
+  function set(next: Account) {
+    const switched = next.code !== user.code
+    user = next
+    const { balance } = user
+    element('signed-in').hidden = !balance
+    element('signed-out').hidden = !!balance
+    if (switched) {
+      secret.open = false
+      note('full-code')
+      credential.value = ''
+    }
+    note('short-id', balance?.id)
+    const credit = balance ? `${balance.remaining - balance.held} 积分` : ''
+    note('balance', credit || '我的积分')
+    note('credit', credit)
+    changed(switched)
   }
 
-  function show(raw: string, account: Balance, remembered: boolean) {
-    secret = raw
-    request.hidden = form.hidden = true
-    panel.hidden = false
-    button('forget-code').hidden = !remembered
-    note('short-id', account.id)
-    const blocked = account.paused || account.expired || account.held || !account.available
-    const state = account.paused ? '已暂停' : account.expired ? '已过期' : account.held ? '任务处理中' : !account.available ? '暂未开放' : account.pending ? '待开通' : `剩余 ${account.remaining} 次`
-    note('claim-state', state)
-    button('use-claimed').hidden = !!blocked || !account.remaining
-    if (blocked)
-      note('claim-guide', account.held ? '请用取件码查看任务进度。' : '暂时无法提交任务，请联系我核对。')
-    else if (!account.remaining)
-      note('claim-guide', '请通过个人 QQ 私聊发我这 8 位编号和需要的次数。确认到账并开通后，点「刷新次数」即可。请勿发送完整使用码。')
-    else
-      note('claim-guide', '如需增加次数，请通过个人 QQ 私发开通编号。')
+  function show() {
+    note('account-error')
+    note('refresh-balance', '刷新余额')
+    dialog.showModal()
   }
 
-  async function action(fn: () => Promise<void>) {
-    const desk = panel.parentElement!
-    if (desk.inert)
+  async function load(action: Parameters<typeof account>[0] = 'current') {
+    if (busy)
       return
-    desk.inert = true
-    note('entry-message')
+    busy = true
+    for (const control of controls)
+      control.disabled = true
+    dialog.inert = true
+    note('account-error')
     try {
-      await fn()
+      const raw = action === 'use' ? credential.value.trim().replace(/\s/g, '') : action === 'forget' ? user.code : ''
+      const next = await account(action, raw)
+      set(next)
+      if (action === 'claim')
+        secret.open = dialog.open
+      if (action === 'use' || action === 'forget')
+        dialog.close()
+      if (action === 'current' && dialog.open)
+        note('refresh-balance', '已刷新')
+      return true
     }
     catch (error) {
-      note('entry-message', errorText(error))
+      note(dialog.open ? 'account-error' : 'entry-message', errorText(error))
+      return false
     }
     finally {
-      desk.inert = false
+      busy = false
+      dialog.inert = false
+      for (const control of controls)
+        control.disabled = false
     }
   }
 
-  const retrieve = button('claim-code')
-  retrieve.onclick = () => action(async () => {
-    const label = retrieve.textContent
-    retrieve.textContent = '正在查询…'
-    try {
-      const { code, balance } = await claim()
-      show(code, balance, true)
-    }
-    finally {
-      retrieve.textContent = label
-    }
-  })
-  button('refresh-code').onclick = () => action(async () => {
-    show(secret, await verify(secret), !button('forget-code').hidden)
-  })
-  button('use-claimed').onclick = () => action(async () => {
-    const account = await verify(secret)
-    show(secret, account, !button('forget-code').hidden)
-    if (!button('use-claimed').hidden)
-      start(secret, account)
-  })
-  details.ontoggle = () => note('full-code', details.open ? secret : '')
-  const confirm = element<HTMLDialogElement>('forget-confirm')
-  button('forget-code').onclick = () => confirm.showModal()
-  button('keep-code').onclick = () => confirm.close()
-  button('remove-code').onclick = () => action(async () => {
-    confirm.close()
-    await forgetCode(secret)
-    close()
-    request.hidden = false
-    note('entry-message', '已从此浏览器移除。仍可粘贴原码使用。')
-  })
-  for (const [id, source] of [['copy-id', 'short-id'], ['copy-code', 'full-code']]) {
+  button('wallet').onclick = show
+  button('top-up').onclick = show
+  button('claim-code').onclick = () => load('claim')
+  button('refresh-balance').onclick = () => load()
+  element<HTMLFormElement>('enter').onsubmit = (event) => {
+    event.preventDefault()
+    void load('use')
+  }
+  button('forget-code').onclick = () => remove.showModal()
+  button('remove-code').onclick = () => {
+    remove.close()
+    void load('forget')
+  }
+  dialog.onclose = () => {
+    credential.value = ''
+    secret.open = false
+    note('full-code')
+  }
+  secret.ontoggle = () => note('full-code', secret.open ? user.code : '')
+  for (const [id, target] of [['copy-id', 'short-id'], ['copy-code', 'full-code']]) {
     const copy = button(id)
-    const label = copy.textContent
+    const original = copy.textContent
     let timer: number
     copy.onclick = async () => {
-      const node = element(source)
-      window.clearTimeout(timer)
+      const node = element(target)
+      clearTimeout(timer)
       try {
         await navigator.clipboard.writeText(node.textContent!.trim())
         copy.textContent = '已复制'
@@ -99,15 +99,23 @@ export function accessPanel(start: (raw: string, balance: Balance) => void) {
       catch {
         const range = document.createRange()
         range.selectNodeContents(node)
-        const selection = window.getSelection()
-        selection?.removeAllRanges()
-        selection?.addRange(range)
+        window.getSelection()?.removeAllRanges()
+        window.getSelection()?.addRange(range)
         copy.textContent = '请手动复制'
       }
       timer = window.setTimeout(() => {
-        copy.textContent = label
+        copy.textContent = original
       }, 2200)
     }
   }
-  return { close, show }
+  return {
+    show,
+    load,
+    code: () => user.code,
+    balance: () => user.balance,
+    sync: (balance: Balance) => {
+      if (balance.id === user.balance?.id)
+        set({ code: user.code, balance: { ...balance, available: user.balance.available } })
+    },
+  }
 }

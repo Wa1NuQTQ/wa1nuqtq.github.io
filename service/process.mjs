@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process'
 import process from 'node:process'
+import { createInterface } from 'node:readline'
 import { MiB } from './common.mjs'
 
 // Each job has its own process group. Stop descendants (GNM, hair, etc.) as well.
-export function run(program, args, { cwd, env, signal, seconds = 120 } = {}) {
+export function run(program, args, { cwd, env, signal, seconds = 120, onLine } = {}) {
   signal?.throwIfAborted()
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, {
@@ -27,9 +28,15 @@ export function run(program, args, { cwd, env, signal, seconds = 120 } = {}) {
     }
     const timer = setTimeout(stop, seconds * 1000)
     signal?.addEventListener('abort', stop, { once: true })
-    child.stdout.setEncoding('utf8').on('data', (chunk) => {
-      output = (output + chunk).slice(-MiB)
-    })
+    if (onLine) {
+      // Stream complete lines across chunk boundaries without saving the log.
+      createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', onLine)
+    }
+    else {
+      child.stdout.setEncoding('utf8').on('data', (chunk) => {
+        output = (output + chunk).slice(-MiB)
+      })
+    }
     child.stderr.setEncoding('utf8').on('data', (chunk) => {
       diagnostic = (diagnostic + chunk).slice(-4096)
     })

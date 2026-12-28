@@ -4,16 +4,25 @@ import sharp from 'sharp'
 import { DemoError, MiB, requireThat } from './common.mjs'
 import { run } from './process.mjs'
 import { catalog, photoMP, videoSeconds } from './src/catalog.ts'
+import { views } from './src/pricing.ts'
 
 // These tools need the system libraries even when started inside a conda shell.
 const mediaEnv = { PATH: '/usr/bin:/bin', LD_LIBRARY_PATH: '/usr/lib/x86_64-linux-gnu', LC_ALL: 'C' }
 const movieFlags = ['-v', 'error', '-protocol_whitelist', 'file', '-f', 'mov', '-enable_drefs', '0', '-use_absolute_path', '0']
 
-export function fileSizes(project, headers) {
+function fileCount(project, mode) {
+  if (project !== 'onecap')
+    return catalog[project].count
+  requireThat(Object.hasOwn(views, mode), 400, '请选择有效的照片组合。')
+  return views[mode].count
+}
+
+export function fileSizes(project, headers, mode = 'front') {
   const spec = catalog[project]
+  const count = fileCount(project, mode)
   const sizes = (headers['x-file-sizes'] || '').split(',')
   requireThat(headers['content-type'] === 'application/octet-stream', 415, '请使用演示页上传。')
-  requireThat(sizes.length === spec.count, 400, `请选择${spec.input}。`)
+  requireThat(sizes.length === count, 400, project === 'onecap' ? `当前组合需要 ${count} 张图片。` : `请选择${spec.input}。`)
   requireThat(sizes.every(n => /^[1-9]\d{0,8}$/.test(n) && +n <= spec.fileMiB * MiB), 413, `文件不能为空，每个文件最多 ${spec.fileMiB} MB。`)
   const total = sizes.reduce((sum, n) => sum + Number(n), 0)
   const declared = headers['content-length']
@@ -63,7 +72,7 @@ async function photo(input, output, index) {
     requireThat(['jpeg', 'png'].includes(meta.format) && (!meta.pages || meta.pages === 1)
       && Math.min(meta.width, meta.height) >= 256 && Math.max(meta.width, meta.height) <= 10000, 422, invalid)
     // Apply camera orientation before removing location and other metadata.
-    await image.rotate().resize(4096, 4096, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).png().toFile(output)
+    return await image.rotate().resize(4096, 4096, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).png().toFile(output)
   }
   catch {
     throw new DemoError(422, invalid)
@@ -111,7 +120,7 @@ export async function transcode(input, output, filter, signal) {
   if (!filter) {
     const before = await probe(input, signal)
     const after = await probe(output, signal)
-    requireThat(+before.nb_frames > 0 && +before.nb_frames === +after.nb_frames, 422, '标注视频导出不完整，未扣次数。')
+    requireThat(+before.nb_frames > 0 && +before.nb_frames === +after.nb_frames, 422, '标注视频导出不完整，未扣积分。')
   }
 }
 
@@ -154,14 +163,19 @@ async function video(input, output, signal) {
   }
 }
 
-export async function prepareInputs(project, folder, signal) {
-  for (let i = 0; i < catalog[project].count; i++) {
+export async function prepareInputs(project, folder, signal, mode = 'front') {
+  const count = fileCount(project, mode)
+  for (let i = 0; i < count; i++) {
     signal?.throwIfAborted()
     const raw = join(folder, `upload-${i}`)
-    if (project === 'eyegaze')
+    if (project === 'eyegaze') {
       await video(raw, join(folder, 'clip.mp4'), signal)
-    else
-      await photo(raw, join(folder, `${i}.png`), i)
+    }
+    else {
+      const { width, height } = await photo(raw, join(folder, `${i}.png`), i)
+      if (project === 'onecap' && mode.startsWith('sheet-'))
+        requireThat(width > height && width >= 768 && height >= 256, 422, '请上传横向等宽三联图，每格至少 256 × 256 像素。')
+    }
     await rm(raw)
   }
 }

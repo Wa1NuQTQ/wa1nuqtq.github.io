@@ -9,7 +9,7 @@ const previews = {
   onecap: [['head.glb', '三维头模']],
 } as const
 
-export function delivery(project: Project, ticket: string, ref: string) {
+export function delivery(project: Project, code: string, id: string, ref: string) {
   const files = new Map<string, Promise<Blob>>()
   const control = new AbortController()
   const display = element('display')
@@ -81,7 +81,7 @@ export function delivery(project: Project, ticket: string, ref: string) {
     const pending = files.get(name)
     if (pending)
       return pending
-    const next = artifact(ticket, name, control.signal).catch((error) => {
+    const next = artifact(code, id, name, control.signal).catch((error) => {
       files.delete(name)
       throw error
     })

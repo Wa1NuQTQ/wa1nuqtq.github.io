@@ -81,7 +81,7 @@ export async function imageReceipts(folder) {
   const path = join(folder, 'work/output/input/records')
   let attempts = 0
   let complete = 0
-  for (const name of ['head.json', 'front.json', 'profiles.json']) {
+  for (const name of ['head.json', 'head_left.json', 'head_right.json', 'front.json', 'profiles.json', 'profile_left.json', 'profile_right.json']) {
     const body = await readFile(join(path, name), 'utf8').catch(() => null)
     if (body === null)
       continue
@@ -128,7 +128,31 @@ async function checkFile(path) {
     throw new Error('任务没有生成完整的文件。')
 }
 
-export async function execute(config, project, folder, signal) {
+function onecapInputs(work, mode) {
+  // Separate files always arrive front first, then the selected sides in order.
+  const second = join(work, '1.png')
+  const flags = {
+    'front': [],
+    'front-left': ['--left', second],
+    'front-right': ['--right', second],
+    'front-left-right': ['--left', second, '--right', join(work, '2.png')],
+    'sheet-left-front-right': ['--triptych', 'left-front-right'],
+    'sheet-front-left-right': ['--triptych', 'front-left-right'],
+  }
+  if (!Object.hasOwn(flags, mode))
+    throw new DemoError(400, '请选择有效的照片组合。')
+  return [join(work, '0.png'), ...flags[mode]]
+}
+
+// Match only OneCap's own stage markers. Never expose output from its tools.
+const milestones = [
+  ['Same-view head completion', 'references'],
+  ['1/3  Head geometry', 'geometry'],
+  ['2/3  Skin and lighting', 'material'],
+  ['3/3  Eyes, lids, lashes and hair', 'hair'],
+]
+
+export async function execute(config, project, folder, signal, mode = 'front', report) {
   const work = join(folder, 'work')
   const output = join(work, 'output')
   const result = join(folder, 'result')
@@ -153,8 +177,26 @@ export async function execute(config, project, folder, signal) {
       await rename(join(output, file), join(result, file))
   }
   else if (project === 'onecap' && config.enabled.includes('onecap')) {
-    // One photo, no optional profiles. Never retry a failed or interrupted call.
-    await run(join(config.one, 'onecap'), ['run', join(work, '0.png'), '-o', output], { cwd: config.one, env, signal, seconds: 3600 })
+    let last = -1
+    const progress = (stage) => {
+      try {
+        report?.(stage)
+      }
+      catch {
+        // A transient progress update must not interrupt a paid reconstruction.
+        console.warn('OneCap 进度更新失败，任务继续执行。')
+      }
+    }
+    const onLine = (line) => {
+      const index = milestones.findIndex(([marker]) => marker === line)
+      if (index > last) {
+        last = index
+        progress(milestones[index][1])
+      }
+    }
+    // Never retry a failed or interrupted paid request.
+    await run(join(config.one, 'onecap'), ['run', ...onecapInputs(work, mode), '-o', output], { cwd: config.one, env, signal, seconds: 3600, onLine })
+    progress('export')
     await rename(join(output, 'head.glb'), join(result, 'head.glb'))
   }
   else {

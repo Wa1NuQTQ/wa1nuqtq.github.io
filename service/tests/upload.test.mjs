@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import sharp from 'sharp'
 import { hex, settings } from '../common.mjs'
 import { serve } from '../server.mjs'
+import { pricing, views } from '../src/pricing.ts'
 import { gazeFrames } from '../src/review.ts'
 import { Store } from '../store.mjs'
 
@@ -50,12 +51,16 @@ async function start(t, runner) {
     })
   }
   function submit(code, ticket, input = photo, headers) {
+    const quote = !headers?.['x-project'] || headers['x-project'] === 'onecap'
+      ? { 'x-mode': 'front', 'x-points': String(pricing.front) }
+      : {}
     return api('jobs', code, {
       'x-ticket': ticket,
       'x-project': 'onecap',
       'x-consent': 'authorized,openai-images',
       'x-file-sizes': String(input.length),
       'content-type': 'application/octet-stream',
+      ...quote,
       ...headers,
     }, input)
   }
@@ -76,7 +81,7 @@ test('拒绝未授权请求、跨站提交、错误类型、超大文件与未�
   const { api, base, state, store, submit } = await start(t, async () => {
     calls++
   })
-  const { code, id } = store.issue('onecap', 1)
+  const { code, id } = store.issue('onecap', pricing.front)
   const ticket = hex(24)
   assert.equal((await api('code', code)).status, 200)
   assert.equal((await api('code', code, { origin: 'https://third.example' })).status, 403)
@@ -97,11 +102,109 @@ test('拒绝未授权请求、跨站提交、错误类型、超大文件与未�
     assert.equal(r.status, route === '/demos/' ? 302 : 404)
   }
   assert.equal(calls, 0)
-  assert.equal(store.balance(id).remaining, 1)
+  assert.equal(store.balance(id).remaining, pricing.front)
   assert.deepEqual(await readdir(join(state, 'jobs')), [])
 })
 
-test('并发提交和断线重发只执行一次。只有取件码能读取结果，删除不返次', async (t) => {
+test('缺少报价、低报积分、文件数不符和余额不足均不能入队', async (t) => {
+  const runner = t.mock.fn(async () => {})
+  const { store, api, submit, state } = await start(t, runner)
+  const { code, id } = store.issue('onecap', pricing.triple)
+  const ticket = hex(24)
+  const headers = {
+    'x-ticket': ticket,
+    'x-project': 'onecap',
+    'x-consent': 'authorized,openai-images',
+    'x-file-sizes': String(photo.length),
+    'content-type': 'application/octet-stream',
+  }
+  assert.equal((await api('jobs', code, headers, photo)).status, 409)
+  assert.equal((await submit(code, ticket, photo, { 'x-mode': 'constructor' })).status, 400)
+  assert.equal((await submit(code, ticket, photo, { 'x-points': '1' })).status, 409)
+  const three = Buffer.concat([photo, photo, photo])
+  const triple = {
+    'x-mode': 'front-left-right',
+    'x-points': String(pricing.triple),
+    'x-file-sizes': [photo.length, photo.length, photo.length].join(','),
+  }
+  assert.equal((await submit(code, ticket, three, { ...triple, 'x-points': String(pricing.front) })).status, 409)
+  assert.equal((await submit(code, ticket, three, { 'x-file-sizes': triple['x-file-sizes'] })).status, 400)
+  store.edit(id, 'set', pricing.triple - 1)
+  assert.equal((await submit(code, ticket, three, triple)).status, 409)
+  assert.equal(runner.mock.callCount(), 0)
+  assert.equal(store.balance(id).held, 0)
+  assert.equal(store.balance(id).remaining, pricing.triple - 1)
+  assert.deepEqual(await readdir(join(state, 'jobs')), [])
+})
+
+test('按视角计费，单个三联图与三张独立照片同价，任务按所选模式执行', async (t) => {
+  const executed = []
+  const { store, submit, finish } = await start(t, async (_, __, folder, signal, mode) => {
+    executed.push(mode)
+    await mkdir(join(folder, 'result'))
+    await writeFile(join(folder, 'result', 'head.glb'), 'sample')
+  })
+  const sheet = await sharp({ create: { width: 900, height: 300, channels: 3, background: 'white' } }).png().toBuffer()
+  const cases = [
+    ['front', pricing.front],
+    ['front-left', pricing.pair],
+    ['front-right', pricing.pair],
+    ['front-left-right', pricing.triple],
+    ['sheet-left-front-right', pricing.triple],
+    ['sheet-front-left-right', pricing.triple],
+  ]
+  const total = cases.reduce((sum, [, cost]) => sum + cost, 0)
+  const { code } = store.issue('onecap', total)
+  let remaining = total
+  for (const [mode, cost] of cases) {
+    const ticket = hex(24)
+    const images = mode.startsWith('sheet-') ? [sheet] : Array.from({ length: views[mode].count }).fill(photo)
+    const response = await submit(code, ticket, Buffer.concat(images), {
+      'x-mode': mode,
+      'x-points': String(cost),
+      'x-file-sizes': images.map(item => item.length).join(','),
+    })
+    assert.equal(response.status, 202)
+    const job = await finish(ticket)
+    remaining -= cost
+    assert.partialDeepStrictEqual(job, { mode, cost, state: 'done', balance: { remaining, held: 0 } })
+  }
+  assert.deepEqual(executed, cases.map(([mode]) => mode))
+  assert.equal(store.list()[0].used, total)
+})
+
+test('完整使用码只列出自己的有效任务，授权查看、下载和删除，编号不能代替使用码', async (t) => {
+  const { store, api, submit, finish } = await start(t, async (_, __, folder) => {
+    await mkdir(join(folder, 'result'))
+    await writeFile(join(folder, 'result', 'head.glb'), 'only mine')
+  })
+  const first = store.issue('onecap', pricing.front)
+  const second = store.issue('onecap', pricing.front)
+  const ticket = hex(24)
+  assert.equal((await submit(first.code, ticket)).status, 202)
+  const done = await finish(ticket)
+  const history = async code => (await (await api('history', code)).json()).jobs
+  const jobs = await history(first.code)
+  assert.equal(jobs.length, 1)
+  const [job] = jobs
+  assert.equal(job.ref, done.ref)
+  assert.match(job.id, /^[0-9a-f]{32}$/)
+  assert.ok(!JSON.stringify(job).includes(ticket))
+  assert.ok(!JSON.stringify(job).includes(first.code))
+  assert.deepEqual(await history(second.code), [])
+  assert.equal((await api('history', first.id)).status, 403)
+  const headers = { 'x-job': job.id }
+  for (const endpoint of ['status', 'files/head.glb', 'remove'])
+    assert.equal((await api(endpoint, second.code, headers)).status, 404)
+  assert.equal((await api('status', first.code, headers)).status, 200)
+  assert.equal(await (await api('files/head.glb', first.code, headers)).text(), 'only mine')
+  assert.equal((await api('remove', first.code, headers)).status, 200)
+  assert.deepEqual(await history(first.code), [])
+  assert.equal((await api('status', ticket)).status, 410)
+  assert.equal(store.balance(first.id).remaining, 0)
+})
+
+test('并发提交和断线重发只执行一次，旧取件码仍能读取结果，删除不返分', async (t) => {
   const permit = Promise.withResolvers()
   let count = 0
   let metadata
@@ -114,8 +217,8 @@ test('并发提交和断线重发只执行一次。只有取件码能读取结�
     await writeFile(join(folder, 'result', 'head.glb'), 'private result')
     await writeFile(join(folder, 'result', 'head.npz'), 'not for download')
   })
-  const first = store.issue('onecap', 1)
-  const second = store.issue('onecap', 3)
+  const first = store.issue('onecap', pricing.front)
+  const second = store.issue('onecap', 3 * pricing.front)
   const tickets = [hex(24), hex(24)]
   const attempts = await Promise.all(tickets.map(ticket => submit(first.code, ticket)))
   const idx = attempts.findIndex(response => response.status === 202)
@@ -153,7 +256,7 @@ test('失败自动释放，外部服务失败还会暂停码，响应不暴露�
   const { store, submit, finish, state } = await start(t, async () => {
     throw new Error('internal diagnostic only')
   })
-  const one = store.issue('onecap', 3)
+  const one = store.issue('onecap', 3 * pricing.front)
   const swift = store.issue('swiftcap', 1)
   const a = hex(24)
   const b = hex(24)
@@ -161,7 +264,7 @@ test('失败自动释放，外部服务失败还会暂停码，响应不暴露�
   const result = await finish(a)
   assert.equal(result.state, 'failed')
   assert.doesNotMatch(result.message, /internal/)
-  assert.equal(result.balance.remaining, 3)
+  assert.equal(result.balance.remaining, 3 * pricing.front)
   assert.equal(result.balance.held, 0)
   assert.equal(result.balance.paused, true)
   assert.equal((await submit(one.code, hex(24))).status, 403)
@@ -200,13 +303,13 @@ test('八张图精确拆包，按访客选择的顺序交付给算法', async (t
   assert.deepEqual(received, [256, 257, 258, 259, 260, 261, 262, 263])
 })
 
-test('一张码可以连续处理多次，改次数即时生效，每次的结果和删除操作互不影响', async (t) => {
+test('一张码可以连续处理多次，改积分即时生效，每次的结果和删除操作互不影响', async (t) => {
   let runs = 0
   const { api, store, submit, finish } = await start(t, async (_, __, folder) => {
     await mkdir(join(folder, 'result'))
     await writeFile(join(folder, 'result', 'head.glb'), `delivery ${++runs}`)
   })
-  const { code, id } = store.issue('onecap', 2)
+  const { code, id } = store.issue('onecap', 2 * pricing.front)
   const tickets = [hex(24), hex(24), hex(24)]
   const balance = async () => (await api('code', code)).json()
   const deliver = async (ticket) => {
@@ -215,14 +318,14 @@ test('一张码可以连续处理多次，改次数即时生效，每次的结�
   }
   assert.equal((await balance()).available, true)
   await deliver(tickets[0])
-  assert.equal((await balance()).remaining, 1)
+  assert.equal((await balance()).remaining, pricing.front)
   await deliver(tickets[1])
   assert.equal((await balance()).remaining, 0)
   assert.equal((await submit(code, tickets[2])).status, 409)
-  store.edit(id, 'add', 3)
+  store.edit(id, 'add', 3 * pricing.front)
   await deliver(tickets[2])
-  assert.equal((await balance()).remaining, 2)
-  store.edit(id, 'set', 9)
+  assert.equal((await balance()).remaining, 2 * pricing.front)
+  store.edit(id, 'set', 9 * pricing.front)
   store.edit(id, 'pause')
   assert.equal((await submit(code, hex(24))).status, 403)
   for (const [i, ticket] of tickets.entries()) {
@@ -232,8 +335,8 @@ test('一张码可以连续处理多次，改次数即时生效，每次的结�
     assert.equal((await api('status', ticket)).status, 410)
   }
   assert.equal(runs, 3)
-  assert.equal(store.list()[0].used, 3)
-  assert.equal((await balance()).remaining, 9)
+  assert.equal(store.list()[0].used, 3 * pricing.front)
+  assert.equal((await balance()).remaining, 9 * pricing.front)
 })
 
 test('滥用验证入口会被限速，错误不包含完整凭据或文件位置', async (t) => {

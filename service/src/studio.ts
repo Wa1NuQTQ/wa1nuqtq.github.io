@@ -1,399 +1,329 @@
-import type { Balance, Task } from './request'
+import type { Task } from './request'
 import { accessPanel } from './access'
-import { catalog } from './catalog'
-import { receipts, remember } from './receipts'
-import { button, element, errorText, input, makeTicket, note, remove, RequestError, status, submit, verify } from './request'
+import { views } from './pricing'
+import { button, element, errorText, history, input, note, remove, RequestError, status, submit, verify } from './request'
 import { delivery } from './results'
 import { uploader } from './upload'
 
-function checkBalance(balance: Balance) {
-  if (balance.paused)
-    return '这个码已暂停，请联系我核对。'
-  if (balance.expired)
-    return '这个码已过期，请联系我。'
-  if (!balance.remaining)
-    return '剩余 0 次。需要加次数，请通过个人 QQ 私聊联系我。'
-  if (balance.held)
-    return '这个码已有任务在运行。可用取件码查看进度。'
-  if (balance.available === false)
-    return `${catalog[balance.project].name} 暂停接收新任务，请稍后再试。`
-  return ''
-}
+const stages = ['references', 'geometry', 'material', 'hair', 'export']
+const labels = { queued: '排队中', running: '重建中', failed: '未完成', done: '查看模型' }
 
 export function init() {
-  const entry = element('studio-entry')
-  const enabled = document.documentElement.dataset.workbench?.split(',').includes('onecap')
-  const access = accessPanel(openUpload)
-  const back = button('exit-studio')
-  const workspace = element('workspace')
-  const codeForm = element<HTMLFormElement>('enter')
-  const credential = input('credential')
-  const controls = [button('use-code'), button('take-result'), button('enter-button'), credential, button('claim-code')]
-  const refresh = button('refresh-balance')
+  const desk = element('desk')
+  const task = element('task')
+  const records = element<HTMLDialogElement>('records')
+  const order = element<HTMLDialogElement>('confirm-job')
+  const deletion = element<HTMLDialogElement>('confirm-removal')
   const progress = element<HTMLProgressElement>('progress')
-  const confirmRemoval = element<HTMLDialogElement>('confirm-removal')
-  const upload = uploader(start)
-  const recent = receipts((value) => {
-    credential.value = value
-    codeForm.requestSubmit()
+  const start = button('submit-job')
+  const active = button('in-progress')
+  const steps = Array.from(document.querySelectorAll('#steps li'))
+  const nav = element('wallet').parentElement!
+  const online = document.documentElement.dataset.workbench?.split(',').includes('onecap')
+  const upload = uploader(update)
+  const access = accessPanel((switched) => {
+    if (switched) {
+      if (!task.hidden)
+        exit()
+      if (!access.code())
+        upload.clear()
+      records.close()
+      element('jobs').replaceChildren()
+    }
+    update()
   })
-  let timer: number
-  let ticket = ''
-  let code = ''
-  let balance: Balance | undefined
-  let restoring = false
+  let timer = 0
+  let selected = ''
   let dispose: (() => void) | undefined
+  let uploading = false
+  let checking = false
 
-  function mode(pickup: boolean) {
-    access.close()
-    restoring = pickup
-    button('use-code').setAttribute('aria-pressed', String(!pickup))
-    button('take-result').setAttribute('aria-pressed', String(pickup))
-    note('entry-message')
-    note('entry-label', pickup ? '取件码' : '已有使用码')
-    credential.value = ''
-    credential.placeholder = pickup ? '粘贴这次任务的取件码' : '粘贴收到的使用码'
-    button('enter-button').textContent = pickup ? '查询' : '验证'
-    element('request-code').hidden = pickup
-    element('request-ticket').hidden = !pickup
-    recent.render(pickup)
-    credential.focus()
-  }
+  for (const closer of document.querySelectorAll<HTMLButtonElement>('[data-close]'))
+    closer.onclick = () => closer.closest('dialog')?.close()
 
-  function screen(page: 'home' | 'upload' | 'task', title: string) {
-    entry.hidden = page !== 'home'
-    workspace.hidden = page === 'home'
-    element('upload').hidden = page !== 'upload'
-    element('task').hidden = page !== 'task'
-    back.hidden = page === 'home'
-    back.disabled = false
-    note('studio-title', title)
-    element('studio-title').focus({ preventScroll: true })
-    window.scrollTo(0, 0)
-  }
-
-  function clearTask() {
-    window.clearTimeout(timer)
-    ticket = ''
-    remember('')
-    dispose?.()
-    dispose = undefined
-    element('ticket').textContent = ''
-    for (const id of ['pickup', 'retry', 'another', 'remove', 'task-warning', 'reference', 'deadline', 'result', 'progress', 'elapsed'])
-      element(id).hidden = true
-    element('waiting').hidden = false
-    element('waiting').classList.remove('still')
-    button('copy-ticket').textContent = '复制取件码'
+  function update() {
+    const balance = access.balance()
+    const cost = views[upload.mode()].cost
+    const available = balance ? balance.remaining - balance.held : 0
+    const stopped = !online || balance?.available === false || balance?.paused || balance?.expired
+    note('price', `${cost} 积分`)
+    note('credit-label', balance ? `可用 ${available} 积分` : '专属使用码')
+    note('top-up', balance ? '充值积分' : '领取或导入')
+    active.hidden = !balance?.held
+    if (balance?.held)
+      active.textContent = `有一项重建正在进行，已预留 ${balance.held} 积分 · 查看进度 →`
+    start.disabled = stopped || (!balance?.held && !upload.ready()) || uploading
+    start.textContent = stopped ? '暂停提交' : balance?.held ? '查看进行中的任务' : !balance && upload.ready() ? '使用专属码重建' : balance && available < cost ? '充值积分' : '开始重建'
+    let hint = '成功扣分 · 结果保留 24 小时'
+    if (stopped)
+      hint = balance?.paused ? '使用码已暂停，请私聊核对。' : balance?.expired ? '使用码已过期。' : '暂停接收新任务，已有结果仍可查看。'
+    else if (balance && !balance.held)
+      hint = available < cost ? `还差 ${cost - available} 积分 · 私聊 QQ 充值` : `成功后剩余 ${available - cost} 积分 · 结果保留 24 小时`
+    note('estimate', hint)
   }
 
   function exit() {
-    clearTask()
-    code = ''
-    balance = undefined
-    upload.clear()
-    mode(false)
-    screen('home', 'OneCap')
+    clearTimeout(timer)
+    selected = ''
+    dispose?.()
+    dispose = undefined
+    desk.hidden = false
+    task.hidden = true
+    for (const key of ['steps', 'elapsed', 'reference', 'result', 'retry', 'download', 'another', 'remove', 'deadline', 'progress', 'task-warning'])
+      element(key).hidden = true
+    element('waiting').hidden = false
+    note('entry-message')
+    update()
+    window.scrollTo(0, 0)
   }
 
-  function showTicket(value: string) {
-    ticket = value
-    remember(ticket)
-    note('ticket', ticket)
-    element('pickup').hidden = false
-  }
-
-  function phase(title: string, message: string, spinning = true) {
+  function phase(title: string, hint = '', spinning = true) {
     element('waiting').classList.toggle('still', !spinning)
-    if (!spinning)
-      note('elapsed')
     note('phase', title)
-    note('phase-note', message)
+    note('phase-note', hint)
   }
 
-  function waitForTask(job: Task) {
-    const { project, state, ref } = job
-    recent.record(ticket, job)
-    const name = catalog[project].name
-    note('studio-title', name)
-    balance = job.balance
-    element('pickup').hidden = false
-    element('retry').hidden = true
-    back.disabled = false
-    note('task-warning')
-    note('reference', `任务编号 ${ref}`)
-    if (state === 'queued' || state === 'running') {
-      phase(state === 'queued' ? '等待处理' : '正在处理', state === 'queued' && job.ahead ? `前面还有 ${job.ahead} 个任务。` : '可以保存取件码，稍后回来查看。')
-      const minutes = Math.floor(job.elapsed / 60)
-      note('elapsed', job.elapsed >= 10 ? `已用时 ${minutes ? `${minutes} 分 ` : ''}${job.elapsed % 60} 秒` : '')
-      note('task-head', catalog[project].title)
-      note('task-note', '已暂留 1 次，成功后才扣除。')
-      timer = window.setTimeout(poll, document.hidden ? 15000 : 3500)
+  function render(job: Task) {
+    clearTimeout(timer)
+    access.sync(job.balance)
+    button('retry').hidden = true
+    note('reference', `任务 ${job.ref}`)
+    note('task-head', views[job.mode].label)
+    const running = job.state === 'running'
+    element('steps').hidden = !running
+    if (running || job.state === 'queued') {
+      const index = stages.indexOf(job.stage ?? '')
+      steps.forEach((step, i) => {
+        step.className = i === index ? 'current' : i < index ? 'complete' : ''
+      })
+      const title = !running ? '等待处理' : index < 0 ? '启动重建' : steps[index].textContent!
+      const extra = job.stage === 'references' ? `已完成 ${job.complete ?? 0} 张参考图` : ''
+      phase(title, !running && job.ahead ? `前面还有 ${job.ahead} 个任务` : extra)
+      note('elapsed', `已用时 ${Math.floor(job.elapsed / 60)} 分 ${job.elapsed % 60} 秒`)
+      note('task-note', `已预留 ${job.cost} 积分。可关闭页面，稍后在「我的任务」查看。`)
+      timer = window.setTimeout(poll, document.hidden ? 12000 : 2000)
       return
     }
-    const canRepeat = code && !checkBalance(job.balance)
-    button('another').hidden = !canRepeat
-    button('another').textContent = state === 'done' ? '再做一次' : '重新选择'
-    if (state === 'failed') {
-      phase('这次没有完成', '没有扣除次数。', false)
-      note('task-head', '任务未完成')
+    button('another').hidden = false
+    note('elapsed')
+    if (job.state === 'failed') {
+      phase('重建未完成', '未扣积分', false)
       note('task-note', job.message)
-      element('pickup').hidden = true
-      remember('')
       return
     }
     element('waiting').hidden = true
     element('result').hidden = false
-    note('task-head', '结果已就绪')
-    note('task-note', `${catalog[project].output}。本次已扣 1 次，当前剩余 ${job.balance.remaining} 次。`)
     button('remove').hidden = false
+    note('task-note', `已扣 ${job.cost} 积分，余额 ${job.balance.remaining} 积分。`)
     if (job.expires) {
-      const time = new Date(job.expires).toLocaleString('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-      note('deadline', `请在 ${time} 前下载，过期后文件会自动清理。`)
+      const time = new Date(job.expires).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+      note('deadline', `${time} 前可下载，过期自动清理。`)
       timer = window.setTimeout(() => {
-        recent.record(ticket)
         exit()
         note('entry-message', '结果已到期。')
       }, Math.max(0, job.expires - Date.now()))
     }
-    dispose = delivery(project, ticket, ref)
+    dispose = delivery(job.project, access.code(), selected, job.ref)
   }
 
   async function poll() {
-    const current = ticket
-    if (!current)
-      return
     clearTimeout(timer)
+    const id = selected
+    if (!id)
+      return
     button('retry').disabled = true
     try {
-      const job = await status(current)
-      if (current === ticket)
-        waitForTask(job)
+      const job = await status(access.code(), id)
+      if (id === selected)
+        render(job)
     }
     catch (error) {
-      if (current !== ticket)
+      if (id !== selected)
         return
-      if (error instanceof RequestError && [400, 404, 410].includes(error.status)) {
-        if (error.status === 410)
-          recent.record(current)
+      if (error instanceof RequestError && [400, 403, 404, 410].includes(error.status)) {
         exit()
-        mode(true)
-        credential.value = current
         note('entry-message', error.message)
         return
       }
-      phase('连接暂时中断', '任务可能仍在处理，请保留取件码。', false)
-      note('task-head', '查询任务')
-      note('task-note', '稍后会重新查询，不会重复提交。')
+      phase('等待重新连接', '正在重查进度，不会重复提交。', false)
       button('retry').hidden = false
-      timer = window.setTimeout(poll, 15000)
+      timer = window.setTimeout(poll, 8000)
     }
     finally {
       button('retry').disabled = false
     }
   }
 
-  async function unlock(raw: string) {
-    const current = ticket
-    const account = await verify(raw)
-    if (current !== ticket)
-      return
-    if (account.project === 'onecap' && !account.remaining && !ticket) {
-      credential.value = ''
-      access.show(raw, account, false)
-      return
+  function open(job: Task) {
+    records.close()
+    exit()
+    selected = job.id
+    desk.hidden = true
+    task.hidden = false
+    render(job)
+    if (job.state === 'running')
+      void poll()
+  }
+
+  async function showJobs(resume = false) {
+    const code = access.code()
+    if (!code)
+      return access.show()
+    const list = element('jobs')
+    if (!resume) {
+      records.showModal()
+      list.textContent = '正在查询…'
     }
-    const problem = checkBalance(account)
-    if (problem)
-      throw new RequestError(403, problem)
-    openUpload(raw, account)
-  }
-
-  function openUpload(raw: string, account: Balance) {
-    access.close()
-    clearTask()
-    code = raw
-    balance = account
-    credential.value = ''
-    upload.show(account)
-    screen('upload', catalog[account.project].name)
-  }
-
-  async function refreshBalance() {
-    if (!code || !balance || ticket || refresh.disabled)
-      return
-    const previous = balance
-    refresh.disabled = true
     try {
-      const updated = await verify(code)
-      if (balance !== previous || ticket)
+      const jobs = await history(code)
+      if (access.code() !== code || (!resume && !records.open))
         return
-      balance = updated
-      upload.updateBalance(updated, checkBalance(updated))
+      if (resume) {
+        if (!selected && !uploading && !desk.hidden && jobs.length)
+          open(jobs[0])
+        else if (!jobs.length)
+          await access.load()
+        return
+      }
+      if (!jobs.length) {
+        list.textContent = '暂无任务'
+        return
+      }
+      list.replaceChildren()
+      for (const job of jobs) {
+        const row = document.createElement('button')
+        const when = new Date(job.created).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+        for (const text of [views[job.mode].label, when, labels[job.state]]) {
+          const col = document.createElement('span')
+          col.textContent = text
+          row.append(col)
+        }
+        row.onclick = () => open(job)
+        list.append(row)
+      }
     }
     catch (error) {
-      if (balance === previous && !ticket)
-        note('usage-note', errorText(error))
-    }
-    finally {
-      refresh.disabled = false
+      if (resume)
+        note('entry-message', errorText(error))
+      else
+        list.textContent = errorText(error)
     }
   }
 
-  async function start(files: File[]) {
-    if (!balance || !code || ticket)
+  start.onclick = () => {
+    const balance = access.balance()
+    const mode = upload.mode()
+    const { cost, label } = views[mode]
+    if (balance?.held)
+      return showJobs(true)
+    if (!balance || balance.remaining < cost)
+      return access.show()
+    note('order-mode', label)
+    note('order-price', `${cost} 积分`)
+    note('after', `本次成功后将剩余 ${balance.remaining - cost} 积分。`)
+    note('requests', views[mode].count === 2 ? '通常 3 次付费生图请求，最多 4 次，积分固定。' : '会发起 3 次付费生图请求。')
+    input('authorized').checked = input('paid').checked = false
+    button('confirm-submit').disabled = true
+    order.showModal()
+  }
+  order.onchange = () => {
+    button('confirm-submit').disabled = !input('authorized').checked || !input('paid').checked
+  }
+  button('confirm-submit').onclick = async () => {
+    if (!order.open || uploading || !upload.ready() || !input('authorized').checked || !input('paid').checked)
       return
-    const project = balance.project
-    clearTask()
-    ticket = makeTicket()
-    remember(ticket)
-    screen('task', catalog[project].name)
-    back.disabled = true
-    note('task-head', '提交任务')
-    note('task-note', '请先留在本页，上传完成后会生成取件码。')
-    phase('上传中', '0%')
+    order.close()
+    exit()
+    uploading = true
+    nav.inert = true
+    desk.hidden = true
+    task.hidden = false
+    button('exit-studio').disabled = true
+    phase('上传照片', '0%')
+    note('task-head', views[upload.mode()].label)
+    note('task-note', '请先保持页面打开。')
     progress.hidden = false
     progress.value = 0
     try {
-      const job = await submit(code, project, ticket, files, (percent) => {
+      const job = await submit(access.code(), upload.mode(), upload.files(), (percent) => {
         progress.value = percent
-        if (percent < 100)
-          note('phase-note', `${percent}%`)
-        else
-          phase('检查文件', '正在检查格式和大小。')
+        phase(percent < 100 ? '上传照片' : '检查照片', `${percent}%`)
       })
       upload.clear()
-      showTicket(ticket)
-      waitForTask(job)
+      open(job)
     }
     catch (error) {
-      if (error instanceof RequestError && error.status >= 400 && (error.status < 500 || error.status === 503)) {
-        clearTask()
-        screen('upload', catalog[project].name)
-        if ([403, 409, 503].includes(error.status))
-          await refreshBalance()
-        if (balance && !ticket && !checkBalance(balance))
-          note('upload-warning', error.message)
-      }
-      else {
-        showTicket(ticket)
-        phase('未收到提交回执', '请先查询进度，避免重复提交。', false)
-        note('task-note', '如果仍在上传或校验，可能需要稍后才能查到。')
-        button('retry').hidden = false
-      }
+      exit()
+      await access.load()
+      note('entry-message', error instanceof RequestError && error.status ? error.message : '连接中断，请先查看「我的任务」，避免重复提交。')
     }
     finally {
-      progress.hidden = true
-      back.disabled = false
+      uploading = false
+      nav.inert = false
+      button('exit-studio').disabled = false
+      update()
     }
   }
 
-  button('another-code').onclick = () => mode(false)
-  button('use-code').onclick = () => mode(false)
-  button('take-result').onclick = () => mode(true)
-  refresh.onclick = refreshBalance
-  back.onclick = exit
+  button('history').onclick = () => showJobs()
+  active.onclick = () => showJobs(true)
   button('retry').onclick = poll
-  button('another').onclick = async () => {
-    button('another').disabled = true
-    try {
-      await unlock(code)
-    }
-    catch (error) {
-      note('task-warning', errorText(error))
-    }
-    finally {
-      button('another').disabled = false
-    }
-  }
-  button('remove').onclick = () => confirmRemoval.showModal()
-  button('cancel-removal').onclick = () => confirmRemoval.close()
+  button('exit-studio').onclick = exit
+  button('another').onclick = exit
+  button('remove').onclick = () => deletion.showModal()
+  button('cancel-removal').onclick = () => deletion.close()
   button('confirm-delete').onclick = async () => {
-    confirmRemoval.close()
+    deletion.close()
+    const id = selected
     button('remove').disabled = true
     try {
-      const current = ticket
-      await remove(current)
-      recent.record(current)
-      if (ticket !== current)
-        return
-      exit()
-      note('entry-message', '已删除这次任务的文件，取件码已失效。')
+      await remove(access.code(), id)
+      if (selected === id) {
+        exit()
+        note('entry-message', '结果已删除。')
+      }
     }
     catch (error) {
-      note('task-warning', errorText(error))
+      if (selected === id)
+        note('task-warning', errorText(error))
     }
     finally {
       button('remove').disabled = false
     }
   }
-  button('copy-ticket').onclick = async () => {
+  // A top-up often arrives while the visitor is in QQ. Recheck on return
+  // without resetting the selected images or sending anything for inference.
+  async function refresh() {
+    const balance = access.balance()
+    if (checking || !balance || !deskIsActive() || document.hidden)
+      return
+    checking = true
     try {
-      await navigator.clipboard.writeText(ticket)
-      button('copy-ticket').textContent = '已复制'
+      const refreshed = await verify(access.code())
+      if (balance === access.balance() && deskIsActive())
+        access.sync(refreshed)
     }
     catch {
-      const range = document.createRange()
-      range.selectNodeContents(element('ticket'))
-      window.getSelection()?.removeAllRanges()
-      window.getSelection()?.addRange(range)
-      button('copy-ticket').textContent = '请手动复制'
-    }
-  }
-
-  codeForm.onsubmit = async (event) => {
-    event.preventDefault()
-    if (credential.disabled)
-      return
-    const raw = credential.value.trim().replace(/\s/g, '')
-    if (!raw || !/^[a-z0-9-]+$/i.test(raw)) {
-      note('entry-message', '请粘贴完整的使用码或取件码。')
-      return
-    }
-    note('entry-message')
-    for (const item of controls)
-      item.disabled = true
-    try {
-      if (restoring) {
-        const job = await status(raw.toLowerCase())
-        credential.value = ''
-        clearTask()
-        showTicket(raw.toLowerCase())
-        screen('task', catalog[job.project].name)
-        waitForTask(job)
-      }
-      else {
-        await unlock(raw)
-      }
-    }
-    catch (error) {
-      if (restoring && error instanceof RequestError && [404, 410].includes(error.status)) {
-        recent.record(raw.toLowerCase())
-        recent.render(true)
-      }
-      note('entry-message', errorText(error))
+      // Keep the last known balance until the next refresh. Submission
+      // always checks the live ledger before accepting any files.
     }
     finally {
-      for (const item of controls)
-        item.disabled = false
+      checking = false
     }
   }
+  function deskIsActive() {
+    return !uploading && !desk.hidden && !order.open
+  }
+  document.addEventListener('visibilitychange', refresh)
+  window.addEventListener('focus', refresh)
+  window.setInterval(() => {
+    if (element<HTMLDialogElement>('account').open || access.balance()?.held)
+      void refresh()
+  }, 8000)
 
-  // Do not let the browser submit the form while the module is still loading.
-  credential.placeholder = '粘贴收到的使用码'
-  for (const item of controls)
-    item.disabled = false
-  if (!enabled) {
-    button('claim-code').textContent = '查看已领专属码'
-    note('claim-hint', 'OneCap 暂停领取和提交，仍可保存原码和取回结果。')
-  }
-  const saved = remember()
-  if (saved) {
-    showTicket(saved)
-    phase('正在查询', '读取上一次的任务状态。')
-    screen('task', '我的任务')
-    void poll()
-  }
-  else {
-    recent.render(false)
-  }
+  upload.draw()
+  void access.load().then((ok) => {
+    if (ok && access.balance()?.held)
+      void showJobs(true)
+  })
 }

@@ -2,10 +2,18 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { day, digest, hex, requireThat } from './common.mjs'
 import { projects, retentionHours } from './src/catalog.ts'
+import { pricing, views } from './src/pricing.ts'
 
-const maxUses = 100000
+const limit = project => project === 'onecap' ? 10000000 : 100000
 const maxPending = 6
-const blocked = '使用码无效，请核对收到的完整使用码。'
+
+export function jobPrice(project, mode) {
+  if (project !== 'onecap')
+    return 1
+  requireThat(Object.hasOwn(views, mode), 400, '请选择有效的照片组合。')
+  return views[mode].cost
+}
+const blocked = '使用码无效，请核对保存的完整使用码。'
 // A code stays pending through a pause/resume. Once funded, zero means used up.
 const accountQuery = `SELECT balances.*,
     remaining = 0 AND used = 0
@@ -20,7 +28,7 @@ function codeHash(value) {
 }
 
 export function ticketHash(ticket) {
-  requireThat(/^[0-9a-f]{48}$/.test(ticket), 400, '请粘贴完整的取件码。')
+  requireThat(/^[0-9a-f]{48}$/.test(ticket), 400, '任务凭据无效，请在「我的任务」中重新选择。')
   return digest(ticket)
 }
 
@@ -70,11 +78,33 @@ export class Store {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS code_edits ON edits(code,at DESC);
       CREATE INDEX IF NOT EXISTS claim_time ON edits(at) WHERE action='claim';
-      CREATE VIEW IF NOT EXISTS balances AS
-        SELECT id, project, label, created, expires, remaining, used, pause,
-          (SELECT count(*) FROM jobs WHERE code=codes.id AND state IN ('queued','running')) AS held
-        FROM codes;
     `)
+    // Every prior OneCap use keeps its purchasing power for one front view.
+    // The version check runs inside the same write transaction as the conversion.
+    this.atomic(() => {
+      if (this.db.prepare('PRAGMA user_version').get().user_version !== 0)
+        return
+      const rate = pricing.front
+      this.db.exec(`
+        ALTER TABLE jobs ADD COLUMN cost INTEGER NOT NULL DEFAULT 1 CHECK(cost > 0);
+        ALTER TABLE jobs ADD COLUMN mode TEXT NOT NULL DEFAULT 'front';
+        ALTER TABLE edits ADD COLUMN request_id TEXT;
+        ALTER TABLE edits ADD COLUMN amount_jiao INTEGER;
+        ALTER TABLE edits ADD COLUMN reference TEXT;
+        CREATE UNIQUE INDEX edit_request ON edits(request_id);
+        CREATE UNIQUE INDEX edit_reference ON edits(reference);
+        UPDATE codes SET remaining=remaining*${rate},used=used*${rate} WHERE project='onecap';
+        UPDATE jobs SET cost=${rate},balance_after=balance_after*${rate} WHERE project='onecap';
+        UPDATE edits SET value=value*${rate},previous=previous*${rate}
+          WHERE code IN (SELECT id FROM codes WHERE project='onecap');
+        DROP VIEW IF EXISTS balances;
+        CREATE VIEW balances AS
+          SELECT id, project, label, created, expires, remaining, used, pause,
+            COALESCE((SELECT cost FROM jobs WHERE code=codes.id AND state IN ('queued','running')),0) AS held
+          FROM codes;
+        PRAGMA user_version = 1;
+      `)
+    })
   }
 
   atomic(fn) {
@@ -92,7 +122,7 @@ export class Store {
 
   issue(project, count, days = 0, label = '') {
     requireThat(projects.includes(project), 400, '请选择一个项目。')
-    requireThat(Number.isInteger(count) && count > 0 && count <= maxUses, 400, '使用次数应为 1 到 100000 的整数。')
+    requireThat(Number.isInteger(count) && count > 0 && count <= limit(project), 400, `初始额度应为 1 到 ${limit(project)} 的整数。`)
     requireThat(Number.isInteger(days) && days >= 0 && days <= 3650, 400, '有效期可填 0 到 3650 天，0 表示长期有效。')
     requireThat(typeof label === 'string' && label.length <= 40 && !/\p{C}/u.test(label), 400, '备注最多 40 个字符，请勿填写敏感信息。')
     return this.#create(project, count, days, label.trim(), 'issue')
@@ -115,7 +145,7 @@ export class Store {
         id = parts[0]
         code = `WC-${parts.join('-')}`
       } while (!insert.run(id, codeHash(code), project, label, now, days ? now + day * days : null, count).changes)
-      this.db.prepare('INSERT INTO edits VALUES(?,?,?,?,?)').run(id, now, action, count, 0)
+      this.db.prepare('INSERT INTO edits(code,at,action,value,previous) VALUES(?,?,?,?,?)').run(id, now, action, count, 0)
       return { id, code }
     })
   }
@@ -134,16 +164,43 @@ export class Store {
     // A cleared file can belong to either a successful or a failed job.
     // Keep its debit visible until the job metadata itself expires.
     return this.db.prepare(`
-      SELECT at,action,value,previous,ref,attempts,complete FROM (
-        SELECT at,action,value,previous,NULL AS ref,NULL AS attempts,NULL AS complete,rowid AS seq FROM edits WHERE code=?
+      SELECT at,action,value,previous,ref,attempts,complete,cost,amount_jiao AS amountJiao,reference FROM (
+        SELECT at,action,value,previous,NULL AS ref,NULL AS attempts,NULL AS complete,NULL AS cost,amount_jiao,reference,rowid AS seq FROM edits WHERE code=?
         UNION ALL
-        SELECT coalesce(finished,created),state,balance_after,NULL,substr(id,1,10),attempts,complete,jobs.rowid
+        SELECT coalesce(finished,created),state,balance_after,NULL,substr(id,1,10),attempts,complete,cost,NULL,NULL,jobs.rowid
           FROM jobs LEFT JOIN images ON images.job=jobs.id WHERE code=?
       ) ORDER BY at DESC,ref IS NOT NULL DESC,seq DESC LIMIT 30`).all(id, id)
   }
 
   recordImages(id, { attempts, complete }) {
     this.db.prepare('INSERT OR IGNORE INTO images VALUES(?,?,?)').run(id, attempts, complete)
+  }
+
+  recharge({ id, value, amountJiao, reference = '', requestId, expected }) {
+    requireThat(typeof requestId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requestId), 400, '充值请求编号无效。')
+    requireThat(typeof id === 'string' && /^[0-9A-F]{8}$/.test(id), 400, '请输入 8 位编号。')
+    requireThat(typeof reference === 'string' && /^[\w-]{0,40}$/.test(reference), 400, '请核对收款单号。')
+    requireThat(Number.isSafeInteger(value) && value > 0 && value <= limit('onecap'), 400, '请填写要增加的正整数积分。')
+    requireThat(Number.isSafeInteger(amountJiao) && (amountJiao === 0 || amountJiao * pricing.pointsPerYuan === value * 10), 400, '金额与积分不符。')
+    const ref = reference.toUpperCase() || null
+    return this.atomic(() => {
+      const prior = this.db.prepare('SELECT * FROM edits WHERE request_id=?').get(requestId)
+      if (prior) {
+        requireThat(prior.code === id && prior.value - prior.previous === value && prior.amount_jiao === amountJiao && prior.reference === ref, 409, '本次请求已使用，请核对历史记录。')
+        return
+      }
+      if (ref)
+        requireThat(!this.db.prepare('SELECT 1 FROM edits WHERE reference=?').get(ref), 409, '此单号已入账，请核对历史记录。')
+      const row = this.db.prepare('SELECT * FROM balances WHERE id=?').get(id)
+      requireThat(row?.project === 'onecap', 404, '未找到 OneCap 编号。')
+      requireThat(!row.pause && (!row.expires || row.expires > Date.now()), 409, '该码已暂停或过期。')
+      requireThat(expected && ['remaining', 'held', 'used', 'pause'].every(k => row[k] === expected[k]), 409, '余额或状态已变化，请刷新后核对。')
+      const after = row.remaining + value
+      requireThat(after <= limit(row.project), 409, '超过余额上限。')
+      this.db.prepare('UPDATE codes SET remaining=? WHERE id=?').run(after, id)
+      this.db.prepare(`INSERT INTO edits(code,at,action,value,previous,request_id,amount_jiao,reference)
+        VALUES(?,?,'recharge',?,?,?,?,?)`).run(id, Date.now(), after, row.remaining, requestId, amountJiao, ref)
+    })
   }
 
   edit(id, action, value, expected) {
@@ -155,17 +212,17 @@ export class Store {
       if (action === 'set' || action === 'total' || action === 'add') {
         if (expected) {
           requireThat(!Object.hasOwn(expected, 'pause') || expected.pause === row.pause, 409, '使用码状态已变化。请刷新列表，核对后再操作。')
-          requireThat(expected.remaining === row.remaining && expected.held === row.held && expected.used === row.used, 409, '编辑期间次数发生了变化。请关闭窗口并刷新列表，再确认次数。')
+          requireThat(expected.remaining === row.remaining && expected.held === row.held && expected.used === row.used, 409, '编辑期间余额已变化。请刷新列表后重新核对。')
         }
-        requireThat(Number.isSafeInteger(value), 400, '次数必须是整数。')
+        requireThat(Number.isSafeInteger(value), 400, '额度必须是整数。')
         if (action === 'total') {
-          requireThat(value >= row.used + row.held, 409, `总次数不能少于已用和占用的 ${row.used + row.held} 次。`)
+          requireThat(value >= row.used + row.held, 409, `总额不能少于已用和占用的 ${row.used + row.held}。`)
           count = value - row.used
         }
         else {
           count = action === 'set' ? value : count + value
         }
-        requireThat(count >= row.held && count <= maxUses, 409, `剩余次数需在 ${row.held} 到 ${maxUses} 之间，含任务占用的次数。`)
+        requireThat(count >= row.held && count <= limit(row.project), 409, `余额需在 ${row.held} 到 ${limit(row.project)} 之间，包含占用额度。`)
       }
       else if (action === 'pause' || action === 'resume') {
         // A job may have failed after the owner opened this page. In that case
@@ -178,7 +235,7 @@ export class Store {
         requireThat(false, 400, '未知的操作。')
       }
       this.db.prepare('UPDATE codes SET remaining=?,pause=? WHERE id=?').run(count, pause, id)
-      this.db.prepare('INSERT INTO edits VALUES(?,?,?,?,?)').run(id, Date.now(), action, count, row.remaining)
+      this.db.prepare('INSERT INTO edits(code,at,action,value,previous) VALUES(?,?,?,?,?)').run(id, Date.now(), action, count, row.remaining)
       return this.db.prepare(`${accountQuery} WHERE id=?`).get(id)
     })
   }
@@ -204,22 +261,36 @@ export class Store {
   }
 
   // Check before reading any bytes, then again in the transaction after decoding.
-  canSubmit(code) {
+  canSubmit(code, mode = 'front') {
     requireThat(!code.paused, 403, '这个码已暂停，请联系我核对。')
     requireThat(!code.expired, 403, '这个码已过期，请联系我。')
     requireThat(!code.held, 409, '这个码已有一个任务在处理，请稍后再提交。')
-    requireThat(!code.pending, 409, '这个码还未开通，请私下联系我并提供开通编号。')
-    requireThat(code.remaining > 0, 409, '次数已用完，若需增加请通过个人 QQ 私聊联系我。')
+    const cost = jobPrice(code.project, mode)
+    requireThat(!code.pending, 409, '这个码还未充值，请私聊发送 8 位编号。')
+    requireThat(code.remaining >= cost, 409, code.project === 'onecap' ? `积分不足，本次需要 ${cost} 积分。` : '次数已用完。')
     const { n } = this.db.prepare('SELECT count(*) AS n FROM jobs WHERE state IN (\'queued\',\'running\')').get()
     requireThat(n < maxPending, 503, '队列暂时已满，请稍后再试。')
+    return cost
   }
 
-  reserve(id, receipt, code) {
+  reserve(id, receipt, code, mode = 'front') {
     this.atomic(() => {
-      this.canSubmit(this.balance(code))
-      this.db.prepare('INSERT INTO jobs(id,receipt,code,project,state,created) SELECT ?,?,id,project,\'queued\',? FROM codes WHERE id=?')
-        .run(id, receipt, Date.now(), code)
+      const cost = this.canSubmit(this.balance(code), mode)
+      this.db.prepare(`INSERT INTO jobs(id,receipt,code,project,state,created,mode,cost)
+        SELECT ?,?,id,project,'queued',?,?,? FROM codes WHERE id=?`)
+        .run(id, receipt, Date.now(), mode, cost, code)
     })
+  }
+
+  history(code) {
+    const jobs = this.db.prepare(`SELECT * FROM jobs WHERE code=? AND state!='removed'
+      AND (expires IS NULL OR expires > ?) ORDER BY created DESC, rowid DESC`).all(code, Date.now())
+    return jobs.map(job => ({ ...this.status(job), id: job.id }))
+  }
+
+  ownedJob(code, id) {
+    requireThat(/^[0-9a-f]{32}$/.test(id), 400, '任务编号不正确。')
+    return this.db.prepare('SELECT * FROM jobs WHERE id=? AND code=?').get(id, code)
   }
 
   byReceipt(receipt) {
@@ -238,11 +309,11 @@ export class Store {
   settle(id, message = '', review = false) {
     const now = Date.now()
     this.atomic(() => {
-      const job = this.db.prepare('SELECT code FROM jobs WHERE id=? AND state=\'running\'').get(id)
+      const job = this.db.prepare('SELECT code,cost FROM jobs WHERE id=? AND state=\'running\'').get(id)
       requireThat(job, 409, '该任务已经结束。')
       let remaining = null
       if (!message) {
-        remaining = this.db.prepare('UPDATE codes SET remaining=remaining-1, used=used+1 WHERE id=? RETURNING remaining').get(job.code).remaining
+        remaining = this.db.prepare('UPDATE codes SET remaining=remaining-?, used=used+? WHERE id=? RETURNING remaining').get(job.cost, job.cost, job.code).remaining
       }
       else if (review) {
         // A failed external call may already have cost money. No automatic retry.
@@ -260,7 +331,7 @@ export class Store {
       ? this.db.prepare('SELECT count(*) AS n FROM jobs WHERE state=\'running\' OR (state=\'queued\' AND created < ?)').get(created).n
       : 0
     const elapsed = Math.max(0, Math.floor(((job.finished ?? Date.now()) - created) / 1000))
-    return { ref: id.slice(0, 10), project, state, created, expires, message, ahead, elapsed, balance: this.balance(code) }
+    return { ref: id.slice(0, 10), mode: job.mode, cost: job.cost, project, state, created, expires, message, ahead, elapsed, balance: this.balance(code) }
   }
 
   forget(id) {

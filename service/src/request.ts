@@ -1,4 +1,6 @@
 import type { Project } from './catalog'
+import type { Mode } from './pricing'
+import { views } from './pricing'
 
 export interface Balance {
   id: string
@@ -13,6 +15,11 @@ export interface Balance {
 }
 
 export interface Task {
+  id: string
+  mode: Mode
+  cost: number
+  stage?: string
+  complete?: number
   ref: string
   created: number
   project: Project
@@ -52,11 +59,11 @@ export function makeTicket() {
   return Array.from(crypto.getRandomValues(new Uint8Array(24)), n => n.toString(16).padStart(2, '0')).join('')
 }
 
-async function request(path: string, credential: string, signal?: AbortSignal) {
+async function request(path: string, credential: string, jobId?: string, signal?: AbortSignal) {
   const response = await fetch(`/api/${path}`, {
     method: 'POST',
-    headers: credential ? { Authorization: `Bearer ${credential}` } : {},
-    credentials: path === 'claim' || path === 'claim/forget' ? 'same-origin' : 'omit',
+    headers: credential ? { Authorization: `Bearer ${credential}`, ...(jobId && { 'X-Job': jobId }) } : {},
+    credentials: path.startsWith('claim') ? 'same-origin' : 'omit',
     cache: 'no-store',
     redirect: 'error',
     signal: signal || AbortSignal.timeout(20000),
@@ -68,40 +75,50 @@ async function request(path: string, credential: string, signal?: AbortSignal) {
   return response
 }
 
-export async function claim(): Promise<{ code: string, balance: Balance }> {
-  const load = async () => (await request('claim', '')).json()
-  // Let the first tab save its cookie before the second asks for a code.
-  return navigator.locks ? navigator.locks.request('onecap-claim', load) : load()
+export interface Account {
+  code: string
+  balance: Balance | null
 }
 
-export async function forgetCode(code: string) {
-  await request('claim/forget', code)
+export function account(action: 'current' | 'claim' | 'use' | 'forget', raw = ''): Promise<Account> {
+  const path = action === 'claim' ? 'claim' : `claim/${action}`
+  const load = async () => {
+    const data = await (await request(path, raw)).json()
+    return action === 'forget' ? { code: '', balance: null } : data
+  }
+  return navigator.locks ? navigator.locks.request('onecap-claim', load) : load()
 }
 
 export async function verify(code: string): Promise<Balance> {
   return (await request('code', code)).json()
 }
-export async function status(ticket: string): Promise<Task> {
-  return (await request('status', ticket)).json()
+
+export async function history(code: string): Promise<Task[]> {
+  return (await (await request('history', code)).json()).jobs
 }
-export async function remove(ticket: string) {
-  await request('remove', ticket)
+export async function status(code: string, id: string): Promise<Task> {
+  return (await request('status', code, id)).json()
 }
-export async function artifact(ticket: string, name: string, signal: AbortSignal) {
-  return (await request(`files/${name}`, ticket, signal)).blob()
+export async function remove(code: string, id: string) {
+  return request('remove', code, id)
+}
+export async function artifact(code: string, id: string, name: string, signal: AbortSignal) {
+  return (await request(`files/${name}`, code, id, signal)).blob()
 }
 
-export function submit(code: string, project: Project, ticket: string, files: File[], progress: (percent: number) => void) {
+export function submit(code: string, mode: Mode, files: File[], progress: (percent: number) => void) {
   return new Promise<Task>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', '/api/jobs')
     xhr.responseType = 'json'
     xhr.timeout = 420000
     xhr.setRequestHeader('Authorization', `Bearer ${code}`)
-    xhr.setRequestHeader('X-Project', project)
-    xhr.setRequestHeader('X-Ticket', ticket)
+    xhr.setRequestHeader('X-Project', 'onecap')
+    xhr.setRequestHeader('X-Mode', mode)
+    xhr.setRequestHeader('X-Points', String(views[mode].cost))
+    xhr.setRequestHeader('X-Ticket', makeTicket())
     xhr.setRequestHeader('X-File-Sizes', files.map(file => file.size).join(','))
-    xhr.setRequestHeader('X-Consent', project === 'onecap' ? 'authorized,openai-images' : 'authorized')
+    xhr.setRequestHeader('X-Consent', 'authorized,openai-images')
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable)
         progress(Math.floor(event.loaded * 100 / event.total))
@@ -111,7 +128,7 @@ export function submit(code: string, project: Project, ticket: string, files: Fi
         resolve(xhr.response)
       else
         // A proxy error can arrive after the server has already accepted
-        // the task. Keep the same receipt until its status is known.
+        // the task. Check the user's task history instead of resubmitting.
         reject(new RequestError(xhr.response?.error ? xhr.status : 0, xhr.response?.error))
     }
     xhr.onerror = xhr.ontimeout = xhr.onabort = () => reject(new RequestError(0))

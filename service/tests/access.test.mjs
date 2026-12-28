@@ -9,6 +9,7 @@ import { execute, imageReceipts, results } from '../algorithms.mjs'
 import { day, hex, privateState, repo, settings } from '../common.mjs'
 import { Queue } from '../queue.mjs'
 import { serve } from '../server.mjs'
+import { pricing } from '../src/pricing.ts'
 import { ownQueue, Store, ticketHash } from '../store.mjs'
 
 async function setup(t) {
@@ -106,7 +107,7 @@ test('总次数含已用，修改时保留占用和到期日，不能覆盖刚�
 
 test('管理员暂停后付费任务失败，旧页面不能跳过待核账状态', async (t) => {
   const { store } = await setup(t)
-  const { id } = store.issue('onecap', 2)
+  const { id } = store.issue('onecap', 2 * pricing.front)
   store.reserve(hex(16), ticketHash(hex(24)), id)
   const job = store.next()
   const before = store.edit(id, 'pause')
@@ -114,7 +115,7 @@ test('管理员暂停后付费任务失败，旧页面不能跳过待核账状�
   assert.throws(() => store.edit(id, 'resume', undefined, before), { status: 409 })
   const current = store.list()[0]
   assert.equal(current.pause, 'review')
-  assert.equal(current.remaining, 2)
+  assert.equal(current.remaining, 2 * pricing.front)
   assert.equal(store.edit(id, 'resume', undefined, current).pause, null)
 })
 
@@ -135,7 +136,7 @@ test('只允许指定项目和独占队列，拒绝仓库中的数据目录，�
 
 test('端口被占用时不启动排队的付费任务', async (t) => {
   const { state, store } = await setup(t)
-  const { id } = store.issue('onecap', 1)
+  const { id } = store.issue('onecap', pricing.front)
   const job = hex(16)
   const receipt = ticketHash(hex(24))
   store.reserve(job, receipt, id)
@@ -146,7 +147,7 @@ test('端口被占用时不启动排队的付费任务', async (t) => {
     await assert.rejects(serve({ state, port, enabled: ['onecap'] }, async () => runs++), { code: 'EADDRINUSE' })
     assert.equal(runs, 0)
     assert.equal(store.byReceipt(receipt).state, 'queued')
-    assert.equal(store.balance(id).remaining, 1)
+    assert.equal(store.balance(id).remaining, pricing.front)
   }
   finally {
     await listener.stop()
@@ -186,7 +187,7 @@ printf 'model for download' > "$4/head.glb"
 
 test('重启不重放中断的付费任务，正常排队任务继续，清理过期结果和意外残留的上传', async (t) => {
   const { state, store } = await setup(t)
-  const first = store.issue('onecap', 2)
+  const first = store.issue('onecap', 2 * pricing.front)
   const second = store.issue('eyegaze', 1)
   const paid = hex(16)
   const waiting = hex(16)
@@ -218,7 +219,7 @@ test('重启不重放中断的付费任务，正常排队任务继续，清理�
     await queue.active
     assert.deepEqual(started, ['eyegaze'])
     assert.equal(store.status(store.byReceipt(ticket)).state, 'failed')
-    assert.equal(store.balance(first.id).remaining, 2)
+    assert.equal(store.balance(first.id).remaining, 2 * pricing.front)
     assert.equal(store.balance(first.id).paused, true)
     const events = store.activity(first.id)
     assert.deepEqual([events[0].attempts, events[0].complete], [3, 1])
@@ -244,7 +245,7 @@ test('重启不重放中断的付费任务，正常排队任务继续，清理�
   }
 })
 
-test('仅本机管理链接可修改次数，列表从不回传完整码或摘要', async (t) => {
+test('仅本机管理链接可修改积分，列表从不回传完整码或摘要', async (t) => {
   const { state, store } = await setup(t)
   const listener = await admin({ state, adminPort: 0 })
   const url = new URL(listener.url)
@@ -254,16 +255,17 @@ test('仅本机管理链接可修改次数，列表从不回传完整码或摘�
     body: JSON.stringify(body),
   })
   try {
-    const command = { action: 'issue', project: 'onecap', count: 3 }
+    const command = { action: 'issue', project: 'onecap', count: pricing.front }
     assert.equal((await request(command, hex(24))).status, 401)
     assert.equal((await request(command, undefined, 'https://invalid.test')).status, 403)
     assert.equal(store.list().length, 0)
     const { issued } = await (await request(command)).json()
-    const { codes } = await (await request({ action: 'set', id: issued.id, value: 9 })).json()
-    assert.equal(store.verify(issued.code).remaining, 9)
+    const value = pricing.front + 9
+    const { codes } = await (await request({ action: 'set', id: issued.id, value })).json()
+    assert.equal(store.verify(issued.code).remaining, value)
     assert.ok(!('hash' in codes[0]) && !('code' in codes[0]))
-    assert.equal((await request({ action: 'set', id: issued.id, value: 20, expected: { remaining: 3, held: 0, used: 0 } })).status, 409)
-    assert.equal(store.balance(issued.id).remaining, 9)
+    assert.equal((await request({ action: 'set', id: issued.id, value: 20, expected: { remaining: pricing.front, held: 0, used: 0 } })).status, 409)
+    assert.equal(store.balance(issued.id).remaining, value)
     const receipt = ticketHash(hex(24))
     const id = hex(16)
     store.reserve(id, receipt, issued.id)
@@ -273,7 +275,7 @@ test('仅本机管理链接可修改次数，列表从不回传完整码或摘�
     assert.deepEqual(listed.refs, [{ ref: id.slice(0, 10), code: issued.id }])
     const log = await (await request({ action: 'activity', id: issued.id })).json()
     assert.ok(log.events.some(event => event.action === 'done' && event.ref === id.slice(0, 10)))
-    assert.ok(log.events.some(event => event.action === 'set' && event.value === 9))
+    assert.ok(log.events.some(event => event.action === 'set' && event.value === value))
     for (const secret of [issued.code, receipt, id])
       assert.ok(!JSON.stringify([listed, log]).includes(secret))
     assert.equal((await request({ action: 'add', id: issued.id, value: -10 })).status, 409)

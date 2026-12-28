@@ -4,8 +4,8 @@ import { imageReceipts } from './algorithms.mjs'
 import { day, DemoError, privateState } from './common.mjs'
 
 const rmTree = path => rm(path, { recursive: true, force: true, maxRetries: 2 })
-const failed = '这次处理没有完成，未扣次数。请检查输入，或将任务编号发给我。'
-const review = '处理已中断，未扣次数。由于生成服务可能已计费，这个码已暂停，请将任务编号发给我核对。'
+const failed = '这次处理没有完成，未扣费。请检查输入，或将任务编号发给我。'
+const review = '处理已中断，未扣费。由于生成服务可能已计费，这个码已暂停，请将任务编号发给我核对。'
 
 export class Queue {
   constructor(config, store, runner) {
@@ -15,6 +15,15 @@ export class Queue {
     this.runner = runner
     this.control = new AbortController()
     this.active = null
+  }
+
+  async progress(job) {
+    const stage = this.current?.id === job.id ? this.current.stage : 'starting'
+    if (stage === 'references') {
+      const { complete } = await imageReceipts(join(this.root, job.id))
+      return { stage, complete }
+    }
+    return { stage }
   }
 
   async recover() {
@@ -72,12 +81,14 @@ export class Queue {
       const folder = join(this.root, job.id)
       const paid = job.project === 'onecap'
       const enabled = this.config.enabled.includes(job.project) && !this.store.balance(job.code).paused
+      const current = { id: job.id, stage: 'starting' }
+      this.current = current
       let message = ''
       try {
         if (enabled)
-          await this.runner(this.config, job.project, folder, signal)
+          await this.runner(this.config, job.project, folder, signal, job.mode, (stage) => { current.stage = stage })
         else
-          message = '当前项目或使用码已暂停，未扣次数。'
+          message = '当前项目或使用码已暂停，未扣费。'
       }
       catch (error) {
         message = paid ? review : error instanceof DemoError ? error.message : failed
@@ -91,6 +102,7 @@ export class Queue {
       else
         await rmTree(join(folder, 'work'))
       this.store.settle(job.id, message, enabled && paid && !!message)
+      this.current = null
     }
   }
 

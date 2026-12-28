@@ -7,7 +7,7 @@ import { DemoError, hex, privateState, requireThat } from './common.mjs'
 import { bearer, html, listen, noBody, send } from './http.mjs'
 import { fileSizes, prepareInputs, receive } from './media.mjs'
 import { Queue } from './queue.mjs'
-import { ownQueue, Store, ticketHash } from './store.mjs'
+import { jobPrice, ownQueue, Store, ticketHash } from './store.mjs'
 
 const types = {
   '.js': 'text/javascript; charset=utf-8',
@@ -76,6 +76,14 @@ function routes(config, store, queue) {
     }
     const available = config.enabled.includes('onecap') && !queue.control.signal.aborted
     let code = saved
+    if (req.url === '/api/claim/current' && !saved)
+      return send(res, { code: '', balance: null })
+    if (req.url === '/api/claim/use') {
+      const key = bearer(req).toUpperCase().replace(/[\s-]/g, '')
+      requireThat(/^WC[0-9A-F]{40}$/.test(key), 403, '请粘贴完整使用码。')
+      code = `WC-${key.slice(2).match(/.{8}/g).join('-')}`
+      requireThat(!saved || saved === code, 409, '请先保存并退出当前使用码。')
+    }
     if (!code) {
       requireThat(available, 503, 'OneCap 暂停领取，请稍后重试。')
       const now = Date.now()
@@ -110,16 +118,21 @@ function routes(config, store, queue) {
     if (existing) {
       requireThat(existing.code === code.id, 409, '请重新开始提交。')
       res.setHeader('Connection', 'close')
-      return send(res, store.status(existing))
+      return send(res, { ...store.status(existing), id: existing.id })
     }
     const project = code.project
     requireThat(config.enabled.includes(project) && !queue.control.signal.aborted, 503, '该项目当前暂停接收任务。')
     requireThat(req.headers['x-project'] === project, 403, '使用码和所选项目不一致。')
     requireThat(req.headers['x-consent'] === (project === 'onecap' ? 'authorized,openai-images' : 'authorized'), 400, '请先确认有权使用这份数据，并同意相应处理。')
-    store.canSubmit(code)
+    const mode = project === 'onecap' ? req.headers['x-mode'] : 'front'
+    if (project === 'onecap') {
+      requireThat(mode && req.headers['x-points'], 409, '计费规则已更新，请刷新页面再提交。')
+      requireThat(req.headers['x-points'] === String(jobPrice(project, mode)), 409, '积分报价已变化，请刷新页面重新确认。')
+    }
+    store.canSubmit(code, mode)
     requireThat(!uploading.has(code.id), 409, '这个码正在上传，请勿重复提交。')
     requireThat(uploading.size < 2, 503, '有人正在上传，请稍后重试。')
-    const sizes = fileSizes(project, req.headers)
+    const sizes = fileSizes(project, req.headers, mode)
     const id = hex(16)
     const folder = join(queue.root, id)
     const work = join(folder, 'work')
@@ -132,13 +145,13 @@ function routes(config, store, queue) {
       await mkdir(work, { recursive: true, mode: 0o700 })
       await receive(req, sizes, work)
       const signal = AbortSignal.any([queue.control.signal, abort.signal])
-      await prepareInputs(project, work, signal)
+      await prepareInputs(project, work, signal, mode)
       signal.throwIfAborted()
       requireThat(!store.byReceipt(receipt), 409, '此任务已提交。')
-      store.reserve(id, receipt, code.id)
+      store.reserve(id, receipt, code.id, mode)
       accepted = true
       queue.kick()
-      send(res, store.status(store.byReceipt(receipt)), 202)
+      send(res, { ...store.status(store.byReceipt(receipt)), id }, 202)
     }
     finally {
       uploading.delete(code.id)
@@ -156,9 +169,9 @@ function routes(config, store, queue) {
       }
       return publicPage(config, req, res)
     }
-    if (req.method === 'POST' && (path === '/api/claim' || path === '/api/claim/forget'))
+    if (req.method === 'POST' && /^\/api\/claim(?:\/(?:current|use|forget))?$/.test(path))
       return claim(req, res, ip)
-    requireThat(req.method === 'POST' && /^\/api\/(?:code|jobs|status|remove|files\/[\w.-]+)$/.test(path), 404, '未找到服务。')
+    requireThat(req.method === 'POST' && /^\/api\/(?:code|jobs|history|status|remove|files\/[\w.-]+)$/.test(path), 404, '未找到服务。')
     const raw = bearer(req)
     if (path === '/api/jobs')
       return submit(req, res, store.verify(raw))
@@ -168,11 +181,24 @@ function routes(config, store, queue) {
       return send(res, { ...code, available: config.enabled.includes(code.project) && !queue.control.signal.aborted })
     }
 
-    const job = store.byReceipt(ticketHash(raw))
-    requireThat(job, 404, '未找到任务。请检查取件码，刚提交的任务可稍后再查。')
+    if (path === '/api/history') {
+      const code = store.verify(raw)
+      requireThat(code.project === 'onecap', 403, '请使用 OneCap 专属码。')
+      return send(res, { jobs: store.history(code.id) })
+    }
+
+    // Older clients can still retrieve outstanding jobs using their receipt.
+    // New clients only keep their code. A job id alone grants no access.
+    const job = req.headers['x-job']
+      ? store.ownedJob(store.verify(raw).id, req.headers['x-job'])
+      : store.byReceipt(ticketHash(raw))
+    requireThat(job, 404, '未找到任务，请在「我的任务」中刷新查看。')
     const status = store.status(job)
-    if (path === '/api/status')
+    if (path === '/api/status') {
+      if (job.state === 'running')
+        Object.assign(status, await queue.progress(job))
       return send(res, status)
+    }
     if (path === '/api/remove') {
       requireThat(['done', 'failed'].includes(job.state), 409, '任务结束后才能清理。')
       await queue.remove(job.id)

@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import sharp from 'sharp'
 import { hex } from '../common.mjs'
 import { serve } from '../server.mjs'
+import { pricing } from '../src/pricing.ts'
 import { Store } from '../store.mjs'
 
 const auth = code => ({ authorization: `Bearer ${code}` })
@@ -45,7 +46,33 @@ async function start(t, { enabled = ['onecap'], origin = '' } = {}) {
   return { api, claim, store, runner }
 }
 
-test('同一浏览器反复领取只产生一条待开通记录，另一个浏览器独立领取', async (t) => {
+test('首次访问不自动领码，跨设备恢复只需原码，不能无意覆盖本机的码', async (t) => {
+  const { api, claim, store } = await start(t)
+  const current = headers => api('/api/claim/current', headers)
+  const use = headers => api('/api/claim/use', headers)
+  const empty = await current()
+  assert.equal(empty.status, 200)
+  assert.deepEqual(empty.data, { code: '', balance: null })
+  assert.equal(empty.setCookie, undefined)
+  assert.equal(store.list().length, 0)
+  const { code, cookie, balance: { id } } = await claim()
+  assert.equal((await use(auth(id))).status, 403)
+  const restored = await use(auth(code.replaceAll('-', ' ').toLowerCase()))
+  assert.equal(restored.status, 200)
+  assert.equal(restored.data.code, code)
+  assert.equal(restored.setCookie.split(';')[0], cookie)
+  assert.equal(store.list().length, 1)
+  store.edit(id, 'add', pricing.pair)
+  const refreshed = await current({ cookie })
+  assert.partialDeepStrictEqual(refreshed.data, { code, balance: { remaining: pricing.pair, pending: false } })
+  const second = await claim()
+  const conflict = await use({ cookie: second.cookie, ...auth(code) })
+  assert.equal(conflict.status, 409)
+  assert.equal(conflict.setCookie, undefined)
+  assert.equal((await current({ cookie: second.cookie })).data.code, second.code)
+})
+
+test('同一浏览器反复领取只产生一条待充值记录，另一个浏览器独立领取', async (t) => {
   const { api, claim, store } = await start(t)
   const { code, balance, cookie, setCookie, headers, data } = await claim()
   const id = code.split('-')[1]
@@ -73,7 +100,7 @@ test('同一浏览器反复领取只产生一条待开通记录，另一个浏�
   assert.equal(store.list().length, 2)
 })
 
-test('开通前不能运行，成功交付扣一次，用尽或暂停仍返回原码', async (t) => {
+test('充值前不能运行，成功交付按单图扣分，用尽或暂停仍返回原码', async (t) => {
   const { api, claim, store, runner } = await start(t)
   const { code, cookie, balance: { id } } = await claim()
   const photo = await sharp({ create: { width: 256, height: 256, channels: 3, background: 'white' } }).png().toBuffer()
@@ -81,6 +108,8 @@ test('开通前不能运行，成功交付扣一次，用尽或暂停仍返回�
     ...auth(code),
     'x-ticket': ticket,
     'x-project': 'onecap',
+    'x-mode': 'front',
+    'x-points': String(pricing.front),
     'x-consent': 'authorized,openai-images',
     'x-file-sizes': String(photo.length),
     'content-type': 'application/octet-stream',
@@ -90,8 +119,8 @@ test('开通前不能运行，成功交付扣一次，用尽或暂停仍返回�
   store.edit(id, 'pause')
   assert.partialDeepStrictEqual(await claim({ cookie }), { code, balance: { paused: true, pending: true } })
   store.edit(id, 'resume')
-  store.edit(id, 'add', 1)
-  assert.partialDeepStrictEqual(await claim({ cookie }), { code, balance: { remaining: 1, pending: false } })
+  store.edit(id, 'add', pricing.front)
+  assert.partialDeepStrictEqual(await claim({ cookie }), { code, balance: { remaining: pricing.front, pending: false } })
   const ticket = hex(24)
   assert.equal((await submit(ticket)).status, 202)
   for (let i = 0; i < 100 && store.balance(id).held; i++)
@@ -102,10 +131,10 @@ test('开通前不能运行，成功交付扣一次，用尽或暂停仍返回�
   assert.partialDeepStrictEqual(await claim({ cookie }), { code, balance })
   assert.equal((await submit(hex(24))).status, 409)
   assert.equal(runner.mock.callCount(), 1)
-  assert.deepEqual(store.list().map(row => row.used), [1])
+  assert.deepEqual(store.list().map(row => row.used), [pricing.front])
 })
 
-test('忘记本机使用码需要匹配完整凭据，清除后原码仍可单独开通', async (t) => {
+test('忘记本机使用码需要匹配完整凭据，清除后原码仍可单独充值', async (t) => {
   const { api, claim, store } = await start(t)
   const { code, cookie, balance: { id } } = await claim()
   const forget = headers => api('/api/claim/forget', headers)

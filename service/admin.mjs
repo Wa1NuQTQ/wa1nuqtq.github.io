@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { hex, privateState, requireThat } from './common.mjs'
 import { bearer, html, listen, send } from './http.mjs'
+import { pricing } from './src/pricing.ts'
 import { Store } from './store.mjs'
 
 async function action(req) {
@@ -46,11 +47,17 @@ export async function admin(config) {
     if (input.action === 'activity')
       return send(res, { events: store.activity(input.id) })
     let issued
-    if (input.action === 'issue')
+    if (input.action === 'issue') {
       issued = store.issue(input.project, input.count, input.days, input.label)
-    else if (input.action !== 'list')
+    }
+    else if (input.action === 'recharge') {
+      requireThat(config.enabled?.includes('onecap'), 409, 'OneCap 当前未开放充值。')
+      store.recharge(input)
+    }
+    else if (input.action !== 'list') {
       store.edit(input.id, input.action, input.value, input.expected)
-    send(res, { codes: store.list(), refs: store.references(), issued, enabled: config.enabled, origin })
+    }
+    send(res, { codes: store.list(), refs: store.references(), issued, pricing, enabled: config.enabled, origin })
   })
   return {
     url: `http://127.0.0.1:${server.address().port}/#${token}`,

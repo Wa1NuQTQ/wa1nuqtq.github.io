@@ -31,7 +31,7 @@ export function html(res, page) {
 
 export function bearer(req) {
   const auth = req.headers.authorization || ''
-  requireThat(auth.startsWith('Bearer ') && auth.length <= 128, 401, '请先验证使用码或取件码。')
+  requireThat(auth.startsWith('Bearer ') && auth.length <= 128, 401, '请先验证使用码。')
   return auth.slice(7)
 }
 

@@ -2,11 +2,11 @@ import { log, table } from 'node:console'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { catalog } from '../src/demos/catalog.ts'
 import { admin } from './admin.mjs'
 import { available } from './algorithms.mjs'
 import { DemoError, privateState, repo, settings } from './common.mjs'
 import { serve } from './server.mjs'
+import { catalog } from './src/catalog.ts'
 import { Store } from './store.mjs'
 
 process.umask(0o077)
@@ -22,7 +22,7 @@ function describe(row) {
     剩余: row.remaining,
     占用: row.held,
     成功: row.used,
-    状态: row.pause === 'review' ? '待核账' : row.pause ? '已暂停' : row.expires && row.expires <= Date.now() ? '已过期' : row.remaining ? '有效' : '已用完',
+    状态: row.pause === 'review' ? '待核账' : row.pause ? '已暂停' : row.expires && row.expires <= Date.now() ? '已过期' : row.pending ? '待开通' : row.remaining ? '有效' : '已用完',
     到期: row.expires ? new Date(row.expires).toLocaleString('zh-CN') : '长期',
     备注: row.label,
   }
@@ -40,7 +40,7 @@ async function main() {
       log(instance.url)
     }
     else {
-      log('演示页', `${config.origin || `http://127.0.0.1:${instance.port}`}/demos/`)
+      log('演示页', `${config.origin || `http://127.0.0.1:${instance.port}`}/`)
       log('已启用', instance.projects.map(id => catalog[id].name).join('、') || '无')
     }
     const stop = async () => {

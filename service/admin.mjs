@@ -1,7 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { themeConfig } from '../src/config.ts'
 import { hex, privateState, requireThat } from './common.mjs'
 import { bearer, html, listen, send } from './http.mjs'
 import { Store } from './store.mjs'
@@ -26,8 +25,7 @@ async function action(req) {
 // tunnel. A new process invalidates the previous, locally printed login link.
 export async function admin(config) {
   const token = hex(24)
-  // A Quick Tunnel URL changes on restart. Link to the permanent portfolio in email.
-  const origin = config.origin?.endsWith('.trycloudflare.com') ? themeConfig.site.url : config.origin
+  const origin = config.origin
   const store = new Store(privateState(config.state))
   const server = await listen(config.adminPort, '', async (req, res) => {
     if (req.method === 'GET') {

@@ -16,7 +16,7 @@ body { margin: 0 auto; width: min(91%, 65rem); padding-block: 1.3rem 4rem; }
 header, .bar, .send, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 header { padding-bottom: 1rem; border-bottom: 1px solid var(--line); color: var(--dim); }
 strong { font: italic 600 1.65rem Georgia, serif; color: var(--ink); }
-#lock, .bar input { margin-left: auto; }
+#lock, #query { margin-left: auto; }
 h1, h2, h3, p { margin: 0; }
 h1, h2 { font-family: Georgia, "Songti SC", "Noto Serif CJK SC", serif; }
 h1 { margin: 2rem 0 1rem; font-size: 2.25rem; }
@@ -24,7 +24,7 @@ h2 { font-size: 1.34rem; }
 h3 { font-weight: 600; font-size: 1rem; }
 small { font: 500 .95rem system-ui; color: var(--dim); }
 p, .label { font-size: .88rem; color: var(--dim); overflow-wrap: anywhere; }
-label { display: grid; gap: .4rem; font-size: .9rem; }
+label:not([hidden]) { display: grid; gap: .4rem; font-size: .9rem; }
 input, select, button {
   min-width: 0;
   border: 1px solid var(--line);
@@ -42,9 +42,14 @@ button:disabled { opacity: .55; cursor: default; }
 .primary { color: var(--paper); background: var(--ink); border-color: transparent; }
 .primary:hover { color: var(--paper); background: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-#issue { display: grid; align-items: end; grid-template-columns: 1.3fr .86fr .86fr 1.58fr auto; gap: 1rem; }
+#manual { margin-top: 1.2rem; }
+summary { cursor: pointer; font-size: .92rem; }
+#issue { display: grid; align-items: end; grid-template-columns: 1.3fr .86fr .86fr 1.58fr auto; gap: 1rem; margin-top: .8rem; }
 .note { margin-block: .7rem 0; }
 .bar { margin: 2.6rem 0 .9rem; }
+.bar label { grid-auto-flow: column; align-items: center; cursor: pointer; }
+#pending { width: 1rem; height: 1rem; min-height: 0; margin: 0; accent-color: var(--accent); }
+#query { width: 18rem; }
 #new { background: var(--surface); border: 1px solid var(--line); border-radius: .9rem; padding: 1.2rem; margin: 1.6rem 0; }
 .send { margin-top: 1rem; }
 code { font: 550 1rem/1.7 ui-monospace, monospace; color: var(--accent); user-select: all; overflow-wrap: anywhere; }
@@ -58,7 +63,6 @@ dialog::backdrop { background: #06132280; }
 #change { display: grid; gap: .9rem; }
 #change .actions { justify-content: flex-end; }
 #activity { border-top: 1px solid var(--line); padding-top: .65rem; }
-#activity summary { cursor: pointer; font-size: .92rem; }
 #events { margin-top: .5rem; max-height: 10rem; overflow: auto; }
 #events p { padding-block: .32rem; font-size: .81rem; }
 #events p + p { border-top: 1px solid var(--line); }
@@ -69,12 +73,13 @@ dialog::backdrop { background: #06132280; }
   .bar { margin-top: 1.7rem; }
   .actions { gap: .5rem; }
   input, select { font-size: 1rem; width: 100%; }
-  .bar input { flex: 1; max-width: 16rem; }
+  #query { flex: 1; max-width: 18rem; }
 }
 @media (max-width: 34rem) {
-  .bar h2 { width: 100%; }
-  .bar input { margin: 0; max-width: none; }
+  .bar label { margin-left: auto; }
+  #query { flex-basis: calc(100% - 6rem); margin: 0; max-width: none; }
   article { grid-template-columns: minmax(0, 1fr) minmax(7.5rem, .8fr); gap: .8rem .5rem; }
   article button { padding-inline: .54rem; }
+  article .actions { grid-column: 1 / -1; justify-content: flex-end; }
   #issue button { grid-column: span 2; }
 }

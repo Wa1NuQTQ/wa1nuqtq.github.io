@@ -16,7 +16,6 @@ export const themeConfig = {
     links: [
       { name: 'RSS', url: '/rss.xml' },
       { name: 'GitHub', url: 'https://github.com/Wa1NuQTQ' },
-      { name: 'Email', url: '2188726251@qq.com' },
     ],
   },
   reduceMotion: false,

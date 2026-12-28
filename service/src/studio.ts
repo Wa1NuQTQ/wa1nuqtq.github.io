@@ -1,4 +1,5 @@
 import type { Balance, Task } from './request'
+import { accessPanel } from './access'
 import { catalog } from './catalog'
 import { receipts, remember } from './receipts'
 import { button, element, errorText, input, makeTicket, note, remove, RequestError, status, submit, verify } from './request'
@@ -11,7 +12,7 @@ function checkBalance(balance: Balance) {
   if (balance.expired)
     return '这个码已过期，请联系我。'
   if (!balance.remaining)
-    return '剩余 0 次。可以通过邮件联系我增加次数。'
+    return '剩余 0 次。需要加次数，请通过个人 QQ 私聊联系我。'
   if (balance.held)
     return '这个码已有任务在运行。可用取件码查看进度。'
   if (balance.available === false)
@@ -21,18 +22,14 @@ function checkBalance(balance: Balance) {
 
 export function init() {
   const entry = element('studio-entry')
-  const enabled = document.documentElement.dataset.workbench?.split(',')
-  for (const link of entry.querySelectorAll<HTMLElement>('[data-project]')) {
-    if (!enabled?.includes(link.dataset.project!))
-      link.querySelector<HTMLElement>('.unavailable')!.hidden = false
-  }
+  const enabled = document.documentElement.dataset.workbench?.split(',').includes('onecap')
+  const access = accessPanel(openUpload)
   const back = button('exit-studio')
   const workspace = element('workspace')
   const codeForm = element<HTMLFormElement>('enter')
   const credential = input('credential')
-  const controls = [button('use-code'), button('take-result'), button('enter-button'), credential]
+  const controls = [button('use-code'), button('take-result'), button('enter-button'), credential, button('claim-code')]
   const refresh = button('refresh-balance')
-  const support = element<HTMLAnchorElement>('support')
   const progress = element<HTMLProgressElement>('progress')
   const confirmRemoval = element<HTMLDialogElement>('confirm-removal')
   const upload = uploader(start)
@@ -48,13 +45,14 @@ export function init() {
   let dispose: (() => void) | undefined
 
   function mode(pickup: boolean) {
+    access.close()
     restoring = pickup
     button('use-code').setAttribute('aria-pressed', String(!pickup))
     button('take-result').setAttribute('aria-pressed', String(pickup))
     note('entry-message')
-    note('entry-label', pickup ? '取件码' : '使用码')
+    note('entry-label', pickup ? '取件码' : '已有使用码')
     credential.value = ''
-    credential.placeholder = pickup ? '粘贴这次任务的取件码' : '粘贴邮件里的使用码'
+    credential.placeholder = pickup ? '粘贴这次任务的取件码' : '粘贴收到的使用码'
     button('enter-button').textContent = pickup ? '查询' : '验证'
     element('request-code').hidden = pickup
     element('request-ticket').hidden = !pickup
@@ -86,7 +84,6 @@ export function init() {
     element('waiting').hidden = false
     element('waiting').classList.remove('still')
     button('copy-ticket').textContent = '复制取件码'
-    support.href = `mailto:${workspace.dataset.email}`
   }
 
   function exit() {
@@ -95,7 +92,7 @@ export function init() {
     balance = undefined
     upload.clear()
     mode(false)
-    screen('home', '项目演示')
+    screen('home', 'OneCap')
   }
 
   function showTicket(value: string) {
@@ -124,7 +121,6 @@ export function init() {
     back.disabled = false
     note('task-warning')
     note('reference', `任务编号 ${ref}`)
-    support.href = `mailto:${workspace.dataset.email}?subject=${encodeURIComponent(`${name} · 任务 ${ref}`)}`
     if (state === 'queued' || state === 'running') {
       phase(state === 'queued' ? '等待处理' : '正在处理', state === 'queued' && job.ahead ? `前面还有 ${job.ahead} 个任务。` : '可以保存取件码，稍后回来查看。')
       const minutes = Math.floor(job.elapsed / 60)
@@ -201,9 +197,19 @@ export function init() {
     const account = await verify(raw)
     if (current !== ticket)
       return
+    if (account.project === 'onecap' && !account.remaining && !ticket) {
+      credential.value = ''
+      access.show(raw, account, false)
+      return
+    }
     const problem = checkBalance(account)
     if (problem)
       throw new RequestError(403, problem)
+    openUpload(raw, account)
+  }
+
+  function openUpload(raw: string, account: Balance) {
+    access.close()
     clearTask()
     code = raw
     balance = account
@@ -281,6 +287,7 @@ export function init() {
     }
   }
 
+  button('another-code').onclick = () => mode(false)
   button('use-code').onclick = () => mode(false)
   button('take-result').onclick = () => mode(true)
   refresh.onclick = refreshBalance
@@ -339,7 +346,7 @@ export function init() {
       return
     const raw = credential.value.trim().replace(/\s/g, '')
     if (!raw || !/^[a-z0-9-]+$/i.test(raw)) {
-      note('entry-message', '请粘贴邮件或任务页中的完整字符。')
+      note('entry-message', '请粘贴完整的使用码或取件码。')
       return
     }
     note('entry-message')
@@ -372,9 +379,13 @@ export function init() {
   }
 
   // Do not let the browser submit the form while the module is still loading.
-  credential.placeholder = '粘贴邮件里的使用码'
+  credential.placeholder = '粘贴收到的使用码'
   for (const item of controls)
     item.disabled = false
+  if (!enabled) {
+    button('claim-code').textContent = '查看已领专属码'
+    note('claim-hint', 'OneCap 暂停领取和提交，仍可保存原码和取回结果。')
+  }
   const saved = remember()
   if (saved) {
     showTicket(saved)

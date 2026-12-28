@@ -8,7 +8,7 @@ const year = new Date().getFullYear()
 const period = Number(startYear) === year ? year : `${startYear}–${year}`
 const { isHome: home, isAbout } = getPageInfo(Astro.url.pathname)
 const contactShown = home || isAbout
-const footerLinks = links.filter(({ name }) => !contactShown || (name !== 'GitHub' && name !== 'Email'))
+const footerLinks = links.filter(({ name }) => !contactShown || name !== 'GitHub')
 ---
 
 <footer>
@@ -21,7 +21,7 @@ const footerLinks = links.filter(({ name }) => !contactShown || (name !== 'GitHu
   <p>© {period} {author}</p>
   <nav aria-label="站点链接">
     {footerLinks.map(({ name, url }) => {
-      const href = url.startsWith('/') ? base + url : name === 'Email' ? `mailto:${url}` : url
+      const href = url.startsWith('/') ? base + url : url
       return (
         <a href={href}>
           {name === 'RSS' && (
@@ -30,7 +30,7 @@ const footerLinks = links.filter(({ name }) => !contactShown || (name !== 'GitHu
               <path d="M3 9a8 8 0 0 1 8 8M3 3a14 14 0 0 1 14 14" />
             </svg>
           )}
-          {name === 'Email' ? '写邮件' : name}
+          {name}
         </a>
       )
     })}

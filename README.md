@@ -18,7 +18,7 @@ corepack pnpm new-post study/example
 所有文章使用[同一个模板](templates/post.md)，新建文件默认是草稿。完成后把 `draft` 改成 `false`，再构建发布。`toc` 控制目录，长笔记会自动提供查找和续读。文章默认用文件路径作为网址，移动已发布的文件时用 `slug` 保留原地址。
 
 - [文章](src/content/posts/)分为 `study`、`papers`、`projects` 和 `games`。配图和视频按文章放在 [public/images/](public/images/) 下，正文用 `/images/项目名/文件名` 引用。`public/` 内的文件会随站点发布。
-- [演示页](src/pages/demos.astro)列出三个项目和联系邮箱。可公开的成片另在 [src/demos/index.ts](src/demos/index.ts) 登记。访客上传和使用码管理由[独立的本机服务](service/README.md)处理。
+- [演示页](src/pages/demos.astro)只展示 [OneCap 成片](src/demos/index.ts)。构建时设置 `PUBLIC_DEMO_URL` 即可显示「使用 OneCap」外链。领码、上传、预览和取件在[独立服务](service/README.md)完成，用 `corepack pnpm demo:build` 单独构建。
 - 课程作业和运行说明保存在本地的 `assignments/` 和 `docs/assignments.md`，构建网站时无需下载。
 
 ### 插图和视频

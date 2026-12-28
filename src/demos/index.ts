@@ -8,4 +8,10 @@ interface Demo {
     | { before: string, after: string, alt: string }
 }
 
-export const demos: Demo[] = []
+export const demos: Demo[] = [
+  {
+    id: 'onecap',
+    title: '单张照片重建三维头模',
+    media: { video: '/images/OneCap/gnm-turntable.mp4', poster: '/images/OneCap/gnm-turntable.webp' },
+  },
+]

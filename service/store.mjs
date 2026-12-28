@@ -1,11 +1,17 @@
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { projects, retentionHours } from '../src/demos/catalog.ts'
 import { day, digest, hex, requireThat } from './common.mjs'
+import { projects, retentionHours } from './src/catalog.ts'
 
 const maxUses = 100000
 const maxPending = 6
-const blocked = '使用码无效，请核对邮件里的完整使用码。'
+const blocked = '使用码无效，请核对收到的完整使用码。'
+// A code stays pending through a pause/resume. Once funded, zero means used up.
+const accountQuery = `SELECT balances.*,
+    remaining = 0 AND used = 0
+    AND EXISTS (SELECT 1 FROM edits WHERE code=balances.id AND action='claim')
+    AND NOT EXISTS (SELECT 1 FROM edits WHERE code=balances.id AND value>0) AS pending
+  FROM balances`
 
 function codeHash(value) {
   const compact = value.toUpperCase().replace(/[\s-]/g, '')
@@ -63,6 +69,7 @@ export class Store {
         action TEXT NOT NULL, value INTEGER NOT NULL, previous INTEGER NOT NULL
       ) STRICT;
       CREATE INDEX IF NOT EXISTS code_edits ON edits(code,at DESC);
+      CREATE INDEX IF NOT EXISTS claim_time ON edits(at) WHERE action='claim';
       CREATE VIEW IF NOT EXISTS balances AS
         SELECT id, project, label, created, expires, remaining, used, pause,
           (SELECT count(*) FROM jobs WHERE code=codes.id AND state IN ('queued','running')) AS held
@@ -88,20 +95,33 @@ export class Store {
     requireThat(Number.isInteger(count) && count > 0 && count <= maxUses, 400, '使用次数应为 1 到 100000 的整数。')
     requireThat(Number.isInteger(days) && days >= 0 && days <= 3650, 400, '有效期可填 0 到 3650 天，0 表示长期有效。')
     requireThat(typeof label === 'string' && label.length <= 40 && !/\p{C}/u.test(label), 400, '备注最多 40 个字符，请勿填写敏感信息。')
-    const parts = hex(20).toUpperCase().match(/.{8}/g)
-    const id = parts[0]
-    const code = `WC-${parts.join('-')}`
+    return this.#create(project, count, days, label.trim(), 'issue')
+  }
+
+  claim() {
+    // Public requests never choose the product, credit, validity or label.
+    const { n } = this.db.prepare('SELECT count(*) AS n FROM edits WHERE action=\'claim\' AND at>?').get(Date.now() - 3600000)
+    requireThat(n < 150, 429, '当前领取人数较多，请稍后重试或联系我。')
+    return this.#create('onecap', 0, 0, '自助领取', 'claim')
+  }
+
+  #create(project, count, days, label, action) {
     const now = Date.now()
     return this.atomic(() => {
-      this.db.prepare('INSERT INTO codes(id,hash,project,label,created,expires,remaining) VALUES(?,?,?,?,?,?,?)')
-        .run(id, codeHash(code), project, label.trim(), now, days ? now + day * days : null, count)
-      this.db.prepare('INSERT INTO edits VALUES(?,?,?,?,?)').run(id, now, 'issue', count, 0)
+      const insert = this.db.prepare('INSERT INTO codes(id,hash,project,label,created,expires,remaining) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+      let id, code
+      do {
+        const parts = hex(20).toUpperCase().match(/.{8}/g)
+        id = parts[0]
+        code = `WC-${parts.join('-')}`
+      } while (!insert.run(id, codeHash(code), project, label, now, days ? now + day * days : null, count).changes)
+      this.db.prepare('INSERT INTO edits VALUES(?,?,?,?,?)').run(id, now, action, count, 0)
       return { id, code }
     })
   }
 
   list() {
-    return this.db.prepare('SELECT * FROM balances ORDER BY created DESC, id').all()
+    return this.db.prepare(`${accountQuery} ORDER BY created DESC, id`).all()
   }
 
   // Support requests quote the public task number. Leave receipts, inputs and
@@ -133,8 +153,10 @@ export class Store {
       let count = row.remaining
       let pause = row.pause
       if (action === 'set' || action === 'total' || action === 'add') {
-        if (expected)
+        if (expected) {
+          requireThat(!Object.hasOwn(expected, 'pause') || expected.pause === row.pause, 409, '使用码状态已变化。请刷新列表，核对后再操作。')
           requireThat(expected.remaining === row.remaining && expected.held === row.held && expected.used === row.used, 409, '编辑期间次数发生了变化。请关闭窗口并刷新列表，再确认次数。')
+        }
         requireThat(Number.isSafeInteger(value), 400, '次数必须是整数。')
         if (action === 'total') {
           requireThat(value >= row.used + row.held, 409, `总次数不能少于已用和占用的 ${row.used + row.held} 次。`)
@@ -157,7 +179,7 @@ export class Store {
       }
       this.db.prepare('UPDATE codes SET remaining=?,pause=? WHERE id=?').run(count, pause, id)
       this.db.prepare('INSERT INTO edits VALUES(?,?,?,?,?)').run(id, Date.now(), action, count, row.remaining)
-      return { ...row, remaining: count, pause }
+      return this.db.prepare(`${accountQuery} WHERE id=?`).get(id)
     })
   }
 
@@ -168,12 +190,13 @@ export class Store {
   }
 
   balance(id) {
-    const row = this.db.prepare('SELECT * FROM balances WHERE id=?').get(id)
+    const row = this.db.prepare(`${accountQuery} WHERE id=?`).get(id)
     return {
       project: row.project,
       remaining: row.remaining,
       held: row.held,
       paused: !!row.pause,
+      pending: !!row.pending,
       expires: row.expires,
       expired: row.expires !== null && row.expires <= Date.now(),
       id,
@@ -185,7 +208,8 @@ export class Store {
     requireThat(!code.paused, 403, '这个码已暂停，请联系我核对。')
     requireThat(!code.expired, 403, '这个码已过期，请联系我。')
     requireThat(!code.held, 409, '这个码已有一个任务在处理，请稍后再提交。')
-    requireThat(code.remaining > 0, 409, '次数已用完，可以通过邮件联系我增加次数。')
+    requireThat(!code.pending, 409, '这个码还未开通，请私下联系我并提供开通编号。')
+    requireThat(code.remaining > 0, 409, '次数已用完，若需增加请通过个人 QQ 私聊联系我。')
     const { n } = this.db.prepare('SELECT count(*) AS n FROM jobs WHERE state IN (\'queued\',\'running\')').get()
     requireThat(n < maxPending, 503, '队列暂时已满，请稍后再试。')
   }

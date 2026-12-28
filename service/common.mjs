@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { projects } from '../src/demos/catalog.ts'
+import { projects } from './src/catalog.ts'
 
 export const repo = dirname(dirname(fileURLToPath(import.meta.url)))
 export const day = 86400000
@@ -30,7 +30,7 @@ export function settings(env = process.env) {
   const home = join(repo, '..', '.walnut-demos')
   const privatePython = join(home, 'eyegaze', 'bin', 'python')
   const state = env.WALNUT_STATE || home
-  const enabled = (env.WALNUT_PROJECTS ?? 'eyegaze,swiftcap').split(',').map(s => s.trim()).filter(Boolean)
+  const enabled = (env.WALNUT_PROJECTS ?? '').split(',').map(s => s.trim()).filter(Boolean)
   requireThat(enabled.every(id => projects.includes(id)), 400, 'WALNUT_PROJECTS 有未知项目。')
   requireThat(!enabled.includes('onecap') || env.WALNUT_PAID_IMAGES === 'yes', 400, 'OneCap 需要明确设置 WALNUT_PAID_IMAGES=yes 才会发起付费请求。')
   requireThat(isAbsolute(state), 400, 'WALNUT_STATE 需要填写绝对路径。')
@@ -53,7 +53,7 @@ export function settings(env = process.env) {
     swiftPython: env.WALNUT_SWIFTCAP_PYTHON || conda('SwiftCap'),
     checkpoint: env.WALNUT_CHECKPOINT || join(swift, 'checkpoints', 'train.pt'),
     one: root('OneCap'),
-    dist: env.WALNUT_DIST ? resolve(env.WALNUT_DIST) : join(repo, 'dist'),
+    dist: env.WALNUT_DIST ? resolve(env.WALNUT_DIST) : join(repo, 'service', 'dist'),
   }
 }
 

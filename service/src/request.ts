@@ -7,6 +7,7 @@ export interface Balance {
   remaining: number
   held: number
   paused: boolean
+  pending: boolean
   expired: boolean
   expires: number | null
 }
@@ -54,8 +55,8 @@ export function makeTicket() {
 async function request(path: string, credential: string, signal?: AbortSignal) {
   const response = await fetch(`/api/${path}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${credential}` },
-    credentials: 'omit',
+    headers: credential ? { Authorization: `Bearer ${credential}` } : {},
+    credentials: path === 'claim' || path === 'claim/forget' ? 'same-origin' : 'omit',
     cache: 'no-store',
     redirect: 'error',
     signal: signal || AbortSignal.timeout(20000),
@@ -65,6 +66,16 @@ async function request(path: string, credential: string, signal?: AbortSignal) {
     throw new RequestError(response.status, data?.error)
   }
   return response
+}
+
+export async function claim(): Promise<{ code: string, balance: Balance }> {
+  const load = async () => (await request('claim', '')).json()
+  // Let the first tab save its cookie before the second asks for a code.
+  return navigator.locks ? navigator.locks.request('onecap-claim', load) : load()
+}
+
+export async function forgetCode(code: string) {
+  await request('claim/forget', code)
 }
 
 export async function verify(code: string): Promise<Balance> {

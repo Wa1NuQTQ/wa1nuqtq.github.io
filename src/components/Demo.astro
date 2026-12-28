@@ -13,7 +13,7 @@ const { id, title, media } = Astro.props.demo
   <figcaption>{title}</figcaption>
   {'video' in media
     ? (
-        <video controls playsinline preload="none" poster={media.poster} aria-label={title}>
+        <video controls playsinline muted loop preload="none" poster={media.poster} aria-label={title}>
           <source src={media.video} type={/\.mp4(?:$|[?#])/i.test(media.video) ? 'video/mp4' : undefined} />
           {media.captions && <track default kind="captions" src={media.captions} label="中文" srclang="zh" />}
           <a href={media.video} download>下载视频</a>
@@ -31,7 +31,7 @@ const { id, title, media } = Astro.props.demo
 </figure>
 
 <style>
-.result { max-width: 52rem; margin: 3rem auto; scroll-margin: 2rem; }
+.result { max-width: clamp(42rem, 112svh, 65rem); margin: 1.8rem auto; scroll-margin: 2rem; }
 .result figcaption { font-family: var(--display); font-size: 1.4rem; font-weight: 600; margin-bottom: 1rem; }
 .result :is(video, img) { display: block; width: 100%; height: auto; border-radius: .55rem; }
 .result > img { cursor: zoom-in; }

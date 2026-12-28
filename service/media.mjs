@@ -1,9 +1,9 @@
 import { open, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { catalog, photoMP, videoSeconds } from '../src/demos/catalog.ts'
 import { DemoError, MiB, requireThat } from './common.mjs'
 import { run } from './process.mjs'
+import { catalog, photoMP, videoSeconds } from './src/catalog.ts'
 
 // These tools need the system libraries even when started inside a conda shell.
 const mediaEnv = { PATH: '/usr/bin:/bin', LD_LIBRARY_PATH: '/usr/lib/x86_64-linux-gnu', LC_ALL: 'C' }

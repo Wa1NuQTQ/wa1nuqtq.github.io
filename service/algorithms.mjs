@@ -2,10 +2,10 @@ import { constants } from 'node:fs'
 import { access, lstat, mkdir, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
-import { catalog } from '../src/demos/catalog.ts'
 import { DemoError } from './common.mjs'
 import { transcode } from './media.mjs'
 import { run } from './process.mjs'
+import { catalog } from './src/catalog.ts'
 
 // Only named deliverables are reachable from HTTP. In particular, the OneCap
 // dataset, API records, fitted parameters and model weights never leave work/.

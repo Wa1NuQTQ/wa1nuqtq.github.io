@@ -1,0 +1,100 @@
+---
+import QQContact from '../QQContact.astro'
+import Workbench from '../Workbench.astro'
+import '../studio.css'
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>OneCap · 三维头模重建</title>
+    <link rel="icon" href="/onecap.svg" />
+  </head>
+  <body>
+    <main id="studio">
+      <header class="page-heading">
+        <h1 id="studio-title" tabindex="-1">OneCap</h1>
+        <button type="button" class="plain" id="exit-studio" hidden>返回首页</button>
+      </header>
+      <div class="studio-entry" id="studio-entry">
+        <section class="intro">
+          <img src="/onecap.svg" width="198" height="158" alt="" />
+          <h2>从一张正面照<br />到三维头模</h2>
+          <p>重建面部、材质和头发，可在线预览并下载 GLB 模型。</p>
+          <p class="note">处理成功扣 1 次，结果保留 24 小时。请直接在本站上传照片，勿发到 QQ。</p>
+        </section>
+        <section class="invitation" aria-label="使用 OneCap">
+          <div class="switch" role="group" aria-label="选择操作">
+            <button type="button" id="use-code" aria-pressed="true" disabled>开始使用</button>
+            <button type="button" id="take-result" aria-pressed="false" disabled>取回结果</button>
+          </div>
+          <div id="request-code">
+            <button type="button" id="claim-code" class="primary" disabled>领取或查看专属码</button>
+            <p id="claim-hint" class="note">免注册，领码后请通过个人 QQ 私聊开通次数。浏览器会记住你的码，请另存一份。</p>
+          </div>
+          <form id="enter" method="post" autocomplete="off">
+            <label id="entry-label" for="credential">已有使用码</label>
+            <div class="credential">
+              <input id="credential" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" required maxlength="90" disabled placeholder="正在连接…" />
+              <button class="secondary" type="submit" id="enter-button" disabled>验证</button>
+            </div>
+          </form>
+          <section id="claimed" aria-label="我的专属码" hidden>
+            <div class="row">
+              <span id="claim-state" role="status"></span>
+              <button type="button" class="plain" id="refresh-code">刷新次数</button>
+            </div>
+            <div class="claim-id">
+              <span>开通编号</span><code id="short-id"></code>
+              <button type="button" class="plain" id="copy-id">复制编号</button>
+            </div>
+            <p id="claim-guide"></p>
+            <button type="button" id="use-claimed" class="primary" hidden>开始重建</button>
+            <details id="secret">
+              <summary>查看并保存完整使用码</summary>
+              <code id="full-code" tabindex="0"></code>
+              <button class="plain" type="button" id="copy-code">复制完整使用码</button>
+              <p class="note">请自己保存。换设备、网址变更或清理浏览器后，粘贴完整码即可使用。不要把它发给任何人。</p>
+              <button type="button" id="forget-code" class="plain">从此浏览器移除</button>
+            </details>
+            <button type="button" class="plain" id="another-code">返回输入使用码</button>
+          </section>
+          <p id="entry-message" role="alert" hidden></p>
+          <p id="request-ticket" hidden>每个任务各有一个取件码。查看进度和下载结果不扣次数。</p>
+          <section id="recent" aria-label="最近的任务" hidden>
+            <div class="row">
+              <span>本页最近的任务</span>
+              <button type="button" class="plain" id="forget-recent">清空记录</button>
+            </div>
+            <div id="recent-list"></div>
+            <p class="note">仅保存在当前标签页，清空记录不会删除服务器上的结果。</p>
+          </section>
+          <div class="demo-contacts">
+            <QQContact />
+            <QQContact chat />
+            <p class="note">群里只交流技术，请勿在群内发送编号、使用码或照片。</p>
+          </div>
+          <noscript>请启用 JavaScript 后再使用 OneCap。</noscript>
+          <dialog id="forget-confirm" aria-labelledby="forget-title">
+            <h2 id="forget-title">已保存完整使用码？</h2>
+            <p>移除后此浏览器将不再记住它。原码和次数仍然有效，之后需要手动粘贴完整码。</p>
+            <div class="actions">
+              <button type="button" class="secondary" id="keep-code">取消</button>
+              <button type="button" class="primary" id="remove-code">确认移除</button>
+            </div>
+          </dialog>
+        </section>
+      </div>
+      <Workbench />
+    </main>
+  </body>
+</html>
+
+<script>
+import { init } from '../studio'
+
+init()
+</script>

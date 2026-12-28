@@ -2,7 +2,6 @@ import { constants } from 'node:fs'
 import { mkdir, open, readFile, rm } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { themeConfig } from '../src/config.ts'
 import { available, execute, results } from './algorithms.mjs'
 import { DemoError, hex, privateState, requireThat } from './common.mjs'
 import { bearer, html, listen, noBody, send } from './http.mjs'
@@ -42,18 +41,16 @@ async function serveFile(res, path, download) {
 // Publish only the demo document and its compiled static assets, never the
 // checkout, result directories, raw Markdown or an Astro development server.
 async function publicPage(config, req, res) {
-  const path = req.url
-  if (['/', '/demos'].includes(path)) {
-    res.writeHead(302, { Location: '/demos/' })
+  const path = req.url.split('?', 1)[0]
+  if (['/demos', '/demos/'].includes(path)) {
+    res.writeHead(302, { Location: '/' })
     res.end()
   }
-  else if (path === '/demos/') {
-    const page = await readFile(join(config.dist, 'demos/index.html'), 'utf8')
-    const built = page.replace('<html ', `<html data-workbench="${config.enabled.join(',')}" `)
-      .replace(/(<a\s[^>]*?\bhref=["']?)\/(?!demos\/|\/)/g, `$1${themeConfig.site.url}/`)
-    html(res, built)
+  else if (path === '/') {
+    const page = await readFile(join(config.dist, 'index.html'), 'utf8')
+    html(res, page.replace('<html ', `<html data-workbench="${config.enabled.join(',')}" `))
   }
-  else if (/^\/(?:_astro|fonts|favicon)\/[\w.@-]+\.(?:woff2|css|js|svg|png)$/.test(path)) {
+  else if (path === '/onecap.svg' || /^\/(?:_astro|fonts|favicon)\/[\w.@-]+\.(?:woff2|css|js|svg|png)$/.test(path)) {
     await serveFile(res, join(config.dist, path))
   }
   else {
@@ -64,6 +61,48 @@ async function publicPage(config, req, res) {
 function routes(config, store, queue) {
   // Limit simultaneous decodes and avoid two large uploads for the same code.
   const uploading = new Set()
+  const newClaims = new Map()
+  const cookieName = config.origin ? '__Secure-walnut-onecap' : 'walnut-onecap'
+  const cookieFlags = `Path=/api/claim; SameSite=Strict; HttpOnly${config.origin ? '; Secure' : ''}`
+
+  async function claim(req, res, ip) {
+    await noBody(req)
+    const saved = req.headers.cookie?.split(/;\s*/).find(item => item.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1)
+    if (req.url === '/api/claim/forget') {
+      requireThat(saved && saved === bearer(req), 409, '当前浏览器的使用码已变更，请重新查看。')
+      store.verify(saved)
+      res.setHeader('Set-Cookie', `${cookieName}=; Max-Age=0; ${cookieFlags}`)
+      return send(res, { forgotten: true })
+    }
+    const available = config.enabled.includes('onecap') && !queue.control.signal.aborted
+    let code = saved
+    if (!code) {
+      requireThat(available, 503, 'OneCap 暂停领取，请稍后重试。')
+      const now = Date.now()
+      for (const [address, limit] of newClaims) {
+        if (limit.until <= now)
+          newClaims.delete(address)
+      }
+      const limit = newClaims.get(ip) || { until: now + 3600000, count: 0 }
+      requireThat(limit.count < 5, 429, '领取过于频繁，请使用已保存的码或稍后再试。')
+      code = store.claim().code
+      limit.count++
+      newClaims.set(ip, limit)
+    }
+    let balance
+    try {
+      balance = store.verify(code)
+      requireThat(balance.project === 'onecap', 403, '请使用 OneCap 专属码。')
+    }
+    catch (error) {
+      if (!saved || !(error instanceof DemoError) || error.status !== 403)
+        throw error
+      res.setHeader('Set-Cookie', `${cookieName}=; Max-Age=0; ${cookieFlags}`)
+      throw new DemoError(403, '未找到浏览器保存的码。请粘贴已备份的完整使用码，或再次点击领取。')
+    }
+    res.setHeader('Set-Cookie', `${cookieName}=${code}; Max-Age=31536000; ${cookieFlags}`)
+    send(res, { code, balance: { ...balance, available } })
+  }
 
   async function submit(req, res, code) {
     const receipt = ticketHash(req.headers['x-ticket'] || '')
@@ -109,18 +148,16 @@ function routes(config, store, queue) {
     }
   }
 
-  return async (req, res) => {
+  return async (req, res, ip) => {
     const path = req.url
     if (req.method === 'GET' || req.method === 'HEAD') {
       if (path === '/api/projects') {
-        // The portfolio can check the temporary link before a visitor uses it.
-        // No credentials, job data or uploads cross origins.
-        res.setHeader('Access-Control-Allow-Origin', themeConfig.site.url)
-        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
         return send(res, { projects: config.enabled })
       }
       return publicPage(config, req, res)
     }
+    if (req.method === 'POST' && (path === '/api/claim' || path === '/api/claim/forget'))
+      return claim(req, res, ip)
     requireThat(req.method === 'POST' && /^\/api\/(?:code|jobs|status|remove|files\/[\w.-]+)$/.test(path), 404, '未找到服务。')
     const raw = bearer(req)
     if (path === '/api/jobs')
@@ -150,8 +187,8 @@ function routes(config, store, queue) {
 export async function serve(options, runner = execute) {
   const config = { ...options, state: privateState(options.state) }
   if (runner === execute) {
-    await readFile(join(config.dist, 'demos/index.html'), 'utf8').catch(() => {
-      throw new DemoError(503, '请先运行 corepack pnpm build 生成演示页。')
+    await readFile(join(config.dist, 'index.html'), 'utf8').catch(() => {
+      throw new DemoError(503, '请先运行 corepack pnpm demo:build 生成独立演示台。')
     })
     config.enabled = await available(config)
   }

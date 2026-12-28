@@ -1,134 +1,44 @@
 ---
 import Demo from '@/components/Demo.astro'
-import Workbench from '@/components/Demos/Workbench.astro'
-import ImageZoom from '@/components/Reader/ImageZoom.astro'
 import VideoFile from '@/components/Reader/VideoFile.astro'
-import ArticleMark from '@/components/Sky/ArticleMark.astro'
-import Telescope from '@/components/Sky/Telescope.astro'
-import { base, themeConfig } from '@/config'
 import { demos } from '@/demos'
-import { catalog, projects } from '@/demos/catalog'
 import Layout from '@/layouts/Layout.astro'
-import '@/styles/demos.css'
 
-const email = themeConfig.footer.links.find(link => link.name === 'Email')!.url
-const mail = `mailto:${email}?subject=${encodeURIComponent('Walnut 项目试用')}&body=${encodeURIComponent('你好，我想了解以下项目的使用方式和费用。\r\n\r\n项目名　\r\n使用次数　')}`
 const service = import.meta.env.PUBLIC_DEMO_URL?.trim()
-const workbench = service && new URL(service).protocol === 'https:' ? new URL('/demos/', service).href : ''
-const preview = workbench && new URL(workbench).hostname.endsWith('.trycloudflare.com')
+const workbench = service && new URL(service).protocol === 'https:' ? new URL(service).origin : ''
 ---
 
-<Layout postTitle="项目演示" postDescription="OneCap、SwiftCap 和 EyeGaze 的演示与使用入口。">
-  <div id="studio">
-    <header class="page-heading">
-      <h1 id="studio-title" tabindex="-1">项目演示</h1>
-      <button type="button" class="plain" id="exit-studio" hidden>返回项目列表</button>
-    </header>
-    <div class="studio-entry" id="studio-entry">
-      <section aria-label="项目和效果" class="project-menu">
-        {projects.map((project) => {
-          const { name, title, input, post } = catalog[project]
-          return (
-            <a class="project-entry" href={`${base}/posts/${post}/`} data-project={project}>
-              <ArticleMark slug={post} section={post.split('/')[0]} />
-              <div>
-                <h2>{name}</h2>
-                <p>{title}</p>
-                <span>{input}<span class="unavailable" hidden> · 暂未开放</span></span>
-              </div>
-              <span class="text-link">看效果</span>
-            </a>
-          )
-        })}
-      </section>
-      <aside class="invitation">
-        <Telescope />
-        <div class="public-intro">
-          <h2>想用自己的数据试试？</h2>
-          <p>{workbench ? '有使用码就可以进入演示台上传文件，也可以凭取件码查看结果。申请使用码请写信说明项目和次数，邮件里不用附照片或视频。' : '写信告诉我想试的项目和次数，我会回复开放情况和费用。邮件里不用附照片或视频。'}</p>
-          <div class="contact-actions">
-            {workbench && <a class="primary" id="launch-demo" href={workbench} rel="noreferrer">打开演示台</a>}
-            {preview && <button class="secondary" id="check-demo" type="button" hidden>重新连接</button>}
-            <a class:list={[workbench ? 'plain' : 'primary']} href={mail}>给我写信</a>
-          </div>
-          {preview && <p class="note" id="preview-state" role="status">临时预览期间，请从本页进入演示台。</p>}
-          <a class="mail" href={mail}>{email}</a>
-        </div>
-        <div class="private-entry">
-          <div class="switch" role="group" aria-label="选择操作">
-            <button type="button" id="use-code" aria-pressed="true" disabled>开始使用</button>
-            <button type="button" id="take-result" aria-pressed="false" disabled>取回结果</button>
-          </div>
-          <form id="enter" method="post" autocomplete="off">
-            <label id="entry-label" for="credential">使用码</label>
-            <div class="credential">
-              <input id="credential" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" required maxlength="90" disabled placeholder="正在连接演示台…" />
-              <button class="primary" type="submit" id="enter-button" disabled>验证</button>
-            </div>
-          </form>
-          <p id="entry-message" role="alert" hidden></p>
-          <p id="request-code">先<a href={mail}>写邮件给我</a>，说明项目和次数。确认费用、完成付款后，我会回复使用码。请勿随信附上照片或视频。</p>
-          <p id="request-ticket" hidden>取件码在提交后生成，每个任务各有一个。查看和下载不会扣次数。</p>
-          <section id="recent" aria-label="最近的任务" hidden>
-            <div class="row">
-              <span>本页最近的任务</span>
-              <button type="button" class="plain" id="forget-recent">清空记录</button>
-            </div>
-            <div id="recent-list"></div>
-            <p class="note">仅保存在当前标签页，清空记录会保留服务器上的结果。</p>
-          </section>
-          <a class="mail" href={mail}>{email}</a>
-          <noscript><p>需要启用 JavaScript 才能上传和查看结果。</p></noscript>
-        </div>
-      </aside>
-    </div>
-    <Workbench {email} />
+<Layout postTitle="OneCap · 项目演示" postDescription="从一张人像照片重建三维头模，旋转查看几何、材质和发型。">
+  <div class="page-heading">
+    <h1>OneCap</h1>
+    {workbench && (
+      <a href={workbench} id="launch-demo" target="_blank" rel="noopener noreferrer" data-astro-prefetch="false">
+        使用 OneCap <span aria-hidden="true">↗</span>
+      </a>
+    )}
   </div>
   {demos.map(demo => <Demo {demo} />)}
-  {demos.some(({ media }) => 'image' in media) && <ImageZoom />}
-  {demos.some(({ media }) => 'video' in media) && <VideoFile />}
+  <VideoFile />
 </Layout>
 
-<script>
-// The static portfolio never collects a code, portrait or video.
-if (document.documentElement.hasAttribute('data-workbench')) {
-  import('@/demos/studio').then(({ init }) => init()).catch(() => {
-    const message = document.getElementById('entry-message')!
-    message.textContent = '演示台加载失败，请刷新页面后重试。'
-    message.hidden = false
-  })
+<style>
+.page-heading { max-width: clamp(42rem, 112svh, 65rem); margin-inline: auto; align-items: center; gap: .75rem; }
+#launch-demo {
+  display: inline-flex;
+  align-items: center;
+  gap: .58rem;
+  white-space: nowrap;
+  padding: .63rem 1.12rem;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 2rem;
+  font-size: .94rem;
+  font-weight: 550;
+  transition: background-color .2s ease;
 }
-else if (document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href.startsWith(`${location.origin}/`)) {
-  const retry = document.querySelector<HTMLButtonElement>('#check-demo')
-  const launch = document.querySelector<HTMLAnchorElement>('#launch-demo')
-  const state = document.getElementById('preview-state')
-  if (launch && retry && state) {
-    const check = async () => {
-      retry.disabled = true
-      try {
-        const response = await fetch(new URL('/api/projects', launch.href), {
-          credentials: 'omit',
-          cache: 'no-store',
-          redirect: 'error',
-          signal: AbortSignal.timeout(12000),
-        })
-        if (!response.ok || !Array.isArray((await response.json()).projects))
-          throw new Error('演示台未返回项目列表')
-        launch.hidden = false
-        retry.hidden = true
-        state.textContent = '临时预览期间，请从本页进入演示台。'
-      }
-      catch {
-        launch.hidden = true
-        retry.hidden = false
-        state.textContent = '暂时连不上演示台，请稍后重试或写信联系我。'
-      }
-      finally {
-        retry.disabled = false
-      }
-    }
-    retry.onclick = check
-    void check()
-  }
+#launch-demo:is(:hover, :focus-visible) { background: var(--accent); }
+@container (max-width: 24rem) {
+  .page-heading h1 { font-size: 1.68rem; }
+  #launch-demo { padding: .58rem .8rem; font-size: .85rem; }
 }
-</script>
+</style>

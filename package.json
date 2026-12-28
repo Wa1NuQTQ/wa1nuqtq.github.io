@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "astro check && astro dev",
     "demo": "node service/main.mjs",
+    "demo:build": "astro check --root service && astro build --root service",
     "demo:test": "node --test service/tests/*.test.mjs",
     "build": "astro check && astro build && tsx scripts/build/index.ts",
     "preview": "astro preview",

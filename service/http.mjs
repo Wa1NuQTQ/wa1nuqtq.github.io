@@ -79,7 +79,7 @@ export async function listen(port, origin, handler) {
       checkSource(req, origin)
       if (req.method === 'POST')
         requireThat(limit.count < 20, 429, '尝试过于频繁，请等一分钟再试。')
-      await handler(req, res)
+      await handler(req, res, ip)
     }
     catch (error) {
       if (res.headersSent || res.destroyed) {

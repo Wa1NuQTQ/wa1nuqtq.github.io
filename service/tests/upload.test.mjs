@@ -7,10 +7,9 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import sharp from 'sharp'
-import { themeConfig } from '../../src/config.ts'
-import { gazeFrames } from '../../src/demos/review.ts'
 import { hex, settings } from '../common.mjs'
 import { serve } from '../server.mjs'
+import { gazeFrames } from '../src/review.ts'
 import { Store } from '../store.mjs'
 
 const photo = await sharp({ create: { width: 288, height: 256, channels: 3, background: '#ececec' } })
@@ -93,9 +92,9 @@ test('拒绝未授权请求、跨站提交、错误类型、超大文件与未�
   assert.equal((await submit(code, ticket, Buffer.from([255, 216, 255, 0, 1]))).status, 422)
   const eye = store.issue('eyegaze', 2)
   assert.equal((await submit(eye.code, ticket, photo, { 'x-project': 'eyegaze', 'x-consent': 'authorized' })).status, 422)
-  for (const route of ['/', '/codes', '/admin.js', '/api/files/head.glb', '/ledger.sqlite', '/service/admin/index.html', '/_astro/../.env.demo', '/api/status?token=x']) {
+  for (const route of ['/demos/', '/codes', '/admin.js', '/api/files/head.glb', '/ledger.sqlite', '/service/admin/index.html', '/_astro/../.env.demo', '/api/status?token=x']) {
     const r = await fetch(base + route, { redirect: 'manual' })
-    assert.equal(r.status, route === '/' ? 302 : 404)
+    assert.equal(r.status, route === '/demos/' ? 302 : 404)
   }
   assert.equal(calls, 0)
   assert.equal(store.balance(id).remaining, 1)
@@ -255,8 +254,8 @@ test('模拟独立域名转发，校验 HTTPS、Host 和来源，访客端没有
   const origin = `https://${host}`
   const config = settings({ WALNUT_STATE: state, WALNUT_ORIGIN: origin, WALNUT_PROJECTS: 'swiftcap', WALNUT_PORT: '0' })
   config.dist = join(state, 'site')
-  await mkdir(join(config.dist, 'demos'), { recursive: true })
-  await writeFile(join(config.dist, 'demos/index.html'), '<html lang="zh"><a href="/posts/">文章</a></html>')
+  await mkdir(config.dist, { recursive: true })
+  await writeFile(join(config.dist, 'index.html'), '<html lang="zh"><a href="https://example.org/">OneCap</a></html>')
   const server = await serve(config, async () => assert.fail('未开放的项目不能进入队列'))
   const store = new Store(state)
   t.after(async () => {
@@ -278,7 +277,7 @@ test('模拟独立域名转发，校验 HTTPS、Host 和来源，访客端没有
       req.end(content)
     })
   }
-  const page = await viaProxy('/demos/')
+  const page = await viaProxy('/')
   assert.equal(page.status, 200)
   assert.match(page.body, /data-workbench="swiftcap"/)
   assert.match(page.body, /href="https:\/\//)
@@ -286,8 +285,12 @@ test('模拟独立域名转发，校验 HTTPS、Host 和来源，访客端没有
   assert.match(page.headers['cache-control'], /no-store/)
   const projects = await viaProxy('/api/projects')
   assert.deepEqual(JSON.parse(projects.body), { projects: ['swiftcap'] })
-  assert.equal(projects.headers['access-control-allow-origin'], themeConfig.site.url)
+  assert.equal(projects.headers['access-control-allow-origin'], undefined)
   assert.equal(projects.headers['access-control-allow-credentials'], undefined)
+  assert.equal((await viaProxy('/?from=qq')).status, 200)
+  const legacy = await viaProxy('/demos/?from=qq')
+  assert.equal(legacy.status, 302)
+  assert.equal(legacy.headers.location, '/')
   assert.equal((await viaProxy('/demos/', { host: 'other.example.org' })).status, 403)
   assert.equal((await viaProxy('/demos/', { 'x-forwarded-proto': 'http' })).status, 403)
   assert.equal((await viaProxy('/codes', {}, 'POST')).status, 404)

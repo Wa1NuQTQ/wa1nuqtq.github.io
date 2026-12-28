@@ -4,7 +4,7 @@ import { button, element } from './request'
 
 // A reload should resume the open task. Going back to the list should still
 // let the visitor retrieve earlier runs made with the same multi-use code.
-// Never persist an access code or pictures. Storage is scoped to this tab.
+// Only task receipts go into sessionStorage. Claimed codes use an HttpOnly cookie.
 const currentKey = 'walnut:last-receipt'
 const recentKey = 'walnut:recent-receipts'
 

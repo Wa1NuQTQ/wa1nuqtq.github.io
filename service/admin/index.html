@@ -17,37 +17,42 @@
       <h1>使用码</h1>
       <p id="alert" role="alert" hidden></p>
       <div id="desk" hidden>
-        <form id="issue" autocomplete="off">
-          <label>项目
-            <select name="project">
-              <option value="swiftcap">SwiftCap</option>
-              <option value="eyegaze">EyeGaze</option>
-              <option value="onecap">OneCap</option>
-            </select>
-          </label>
-          <label>使用次数<input type="number" inputmode="numeric" min="1" max="100000" name="count" required value="1"></label>
-          <label>有效天数<input type="number" inputmode="numeric" min="0" max="3650" placeholder="长期" name="days"></label>
-          <label>备注（可选）<input name="label" type="text" placeholder="便于查找的代号" maxlength="40"></label>
-          <button class="primary" type="submit">生成使用码</button>
-        </form>
-        <p class="note">收到费用后再发码。访客每成功完成一个任务，扣除一次。发码本身不会启动算法。</p>
-        <p id="inactive" role="status" hidden>该项目在当前配置中未启用。请先核对演示服务，再把使用码发给访客。</p>
+        <p>核对到账后，刷新列表，按访客提供的 8 位编号查找并开通次数。无需索取完整使用码。</p>
+        <details id="manual">
+          <summary>手动发码</summary>
+          <form id="issue" autocomplete="off">
+            <label>项目
+              <select name="project">
+                <option value="onecap">OneCap</option>
+                <option value="swiftcap">SwiftCap</option>
+                <option value="eyegaze">EyeGaze</option>
+              </select>
+            </label>
+            <label>使用次数<input type="number" inputmode="numeric" min="1" max="100000" name="count" required value="1"></label>
+            <label>有效天数<input type="number" inputmode="numeric" min="0" max="3650" placeholder="长期" name="days"></label>
+            <label>备注（可选）<input name="label" type="text" placeholder="便于查找的代号" maxlength="40"></label>
+            <button class="primary" type="submit">生成使用码</button>
+          </form>
+          <p class="note">访客还没领码时，可在核对到账后手动生成。已有使用码可直接增加次数。</p>
+        </details>
+        <p id="inactive" role="status" hidden>当前没有可用项目，暂时无法发码或开通次数。</p>
         <section id="new" hidden aria-live="polite">
           <h2 id="created"></h2>
-          <p>请现在复制并通过邮件发给对方。关闭后无法找回完整使用码。</p>
+          <p>请复制后通过 QQ 私聊发给对方。请勿发到群里，关闭后无法找回完整使用码。</p>
           <div class="send">
             <code id="code" tabindex="0"></code>
             <button class="primary" type="button" id="copy">复制使用码</button>
-            <button type="button" id="reply" hidden>复制邮件正文</button>
+            <button type="button" id="reply" hidden>复制发码消息</button>
             <button type="button" id="dismiss">收起</button>
           </div>
         </section>
         <div class="bar">
-          <h2>已发放 <small id="total"></small></h2>
-          <input id="query" type="search" placeholder="编号、项目、备注或任务号" aria-label="搜索使用码" autocomplete="off">
+          <h2>使用码列表 <small id="total"></small></h2>
+          <label><input id="pending" type="checkbox">只看待开通</label>
+          <input id="query" type="search" placeholder="8 位编号、项目、备注或任务号" aria-label="搜索使用码" autocomplete="off">
           <button type="button" id="refresh">刷新</button>
         </div>
-        <p class="note">编号是 WC 后面第一组字符。剩余次数包含正在使用的名额，暂停会阻止新任务。</p>
+        <p class="note">每成功完成一个任务扣 1 次。剩余次数包含正在使用的名额，暂停会阻止新任务。</p>
         <p id="feedback" role="status"></p>
         <div id="list"></div>
         <template id="row">
@@ -65,7 +70,7 @@
           <form id="change">
             <h2 id="title"></h2>
             <p id="summary"></p>
-            <label>修改方式
+            <label id="method">修改方式
               <select name="action">
                 <option value="set">将剩余次数设为</option>
                 <option value="total">将总次数设为（含已用）</option>
@@ -73,11 +78,11 @@
                 <option value="minus">减少次数</option>
               </select>
             </label>
-            <label>次数<input type="number" name="value" required min="0" max="100000" inputmode="numeric"></label>
+            <label id="amount">次数<input type="number" name="value" required min="0" max="100000" inputmode="numeric"></label>
             <p id="after" role="status"></p>
             <div class="actions">
               <button id="cancel" type="button">取消</button>
-              <button class="primary" type="submit">保存</button>
+              <button id="save" class="primary" type="submit">保存</button>
             </div>
             <details id="activity">
               <summary>最近记录</summary>

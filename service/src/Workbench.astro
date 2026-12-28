@@ -1,13 +1,9 @@
 ---
-import { retentionHours } from '@/demos/catalog'
-
-interface Props {
-  email: string
-}
-const { email } = Astro.props
+import { retentionHours } from './catalog'
+import QQContact from './QQContact.astro'
 ---
 
-<section id="workspace" hidden data-email={email} aria-label="演示任务">
+<section id="workspace" hidden aria-label="演示任务">
   <form id="upload" class="workspace-grid" hidden>
     <div class="selection">
       <input id="file-input" type="file" hidden />
@@ -100,7 +96,7 @@ const { email } = Astro.props
       <p id="deadline" class="note" hidden></p>
       <p id="reference" class="note" hidden></p>
       <div class="row">
-        <a id="support" href={`mailto:${email}`}>联系我</a>
+        <QQContact />
         <button type="button" id="remove" class="plain" hidden>删除结果</button>
       </div>
     </div>

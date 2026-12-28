@@ -4,6 +4,7 @@ import { render } from 'astro:content'
 import PostDate from '@/components/PostDate.astro'
 import PostTitle from '@/components/PostTitle.astro'
 import CodeCopyButton from '@/components/Reader/CodeCopyButton.astro'
+import ComparisonControls from '@/components/Reader/ComparisonControls.astro'
 import ImageZoom from '@/components/Reader/ImageZoom.astro'
 import MediaEmbed from '@/components/Reader/MediaEmbed.astro'
 import TOC from '@/components/Reader/TOC.astro'
@@ -11,9 +12,10 @@ import ArticleMark from '@/components/Sky/ArticleMark.astro'
 import TagList from '@/components/TagList.astro'
 import { base, themeConfig } from '@/config'
 import Layout from '@/layouts/Layout.astro'
-import { getPostDescription, getPosts, postSlug } from '@/utils/content'
+import { getPostDescription, getPosts, lectureCount, postSlug } from '@/utils/content'
 import '@/styles/extension.css'
 import '@/styles/markdown.css'
+import '@/styles/projects.css'
 import '@/styles/print.css'
 import '@/styles/reading-font.css'
 
@@ -50,12 +52,12 @@ const showToc = post.data.toc && headings.some(({ depth }) => depth >= 2 && dept
     <header class:list={['article-heading', { long: post.data.title.length > 14 }]}>
       <h1 class="post-title"><PostTitle title={post.data.title} /></h1>
       <div id="post-date">
-        <PostDate date={post.data.published} updatedDate={post.data.updated} minutes={remarkPluginFrontmatter.minutes} />
+        <PostDate date={post.data.published} updatedDate={post.data.updated} minutes={remarkPluginFrontmatter.minutes} lectures={lectureCount(post)} />
       </div>
       <ArticleMark section={post.id.split('/')[0]} slug={post.id} />
     </header>
     {showToc && <TOC {headings} />}
-    <div id="post-content" class="heti">
+    <div id="post-content" class="heti" data-post={post.id}>
       <Content />
       <div class="article-end no-heti">
         {post.data.tags.length > 0 && <TagList tags={post.data.tags} />}
@@ -68,6 +70,7 @@ const showToc = post.data.toc && headings.some(({ depth }) => depth >= 2 && dept
   </article>
   <Fragment slot="widgets">
     {(html?.includes('code-copy-button') ?? true) && <CodeCopyButton />}
+    {html?.includes('<walnut-compare') && <ComparisonControls />}
     <MediaEmbed />
     <ImageZoom />
   </Fragment>
@@ -87,6 +90,8 @@ const showToc = post.data.toc && headings.some(({ depth }) => depth >= 2 && dept
 .article-heading :global(.plate) { grid-area: 1 / 2 / 3; width: min(12.8cqi, 5.9rem); }
 .post-title { color: var(--ink); font: 610 clamp(1.83rem, 5.35cqi, 2.47rem)/1.44 var(--display); text-wrap: balance; overflow-wrap: anywhere; }
 .long .post-title { font-size: clamp(1.73rem, 4.62cqi, 2.18rem); }
+.article-heading .post-title:has(.work-name) { font-weight: 590; font-size: clamp(2.1rem, 7.2cqi, 3.25rem); line-height: 1.14; }
+.post-title:has(.work-name) ~ :global(.plate) { width: clamp(4rem, 20cqi, 8.8rem); }
 #post-date { color: var(--muted); margin-top: .79rem; }
 #post-content { margin-top: 1.75rem; min-width: 0; }
 .article-end { margin-top: 4rem; }
@@ -101,6 +106,7 @@ const showToc = post.data.toc && headings.some(({ depth }) => depth >= 2 && dept
 @container lead (max-width: 35.5rem) {
   .article-heading .post-title { font-size: clamp(1.48rem, 8cqi, 1.87rem); }
   .article-heading :global(.plate) { grid-row: 1; width: clamp(3.4rem, 17cqi, 4.6rem); }
+  .post-title:has(.work-name) ~ :global(.plate) { width: clamp(3.5rem, 22cqi, 6.8rem); }
   #post-date { grid-column: 1 / -1; }
 }
 @container lead (max-width: 18rem) {

@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: withastro/action@v6
+        env:
+          # Temporary preview. A repository variable overrides it once a fixed hostname is ready.
+          PUBLIC_DEMO_URL: ${{ vars.PUBLIC_DEMO_URL || 'https://duck-watt-hold-singh.trycloudflare.com' }}
 
   deploy:
     needs: build

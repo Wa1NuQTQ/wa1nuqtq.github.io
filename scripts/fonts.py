@@ -32,9 +32,10 @@ if __name__ == '__main__':
         save(italic[0], 'newsreader-italic', set(map(ord, 'Walnut. ')))
     film = src / 'components/Sky/story/film.ts'
     ui = chars('文章演示关于目录标签【】「」『』《》，。、：；！？（）“”‘’…—·～')
-    ui.update(chars((src / 'content/about.md').read_text(encoding='utf-8')))
+    for file in (src / 'content').glob('*.md'):
+        ui.update(chars(file.read_text(encoding='utf-8')))
     ui.update(chars((src / 'config.ts').read_text(encoding='utf-8')))
-    for folder in ['components', 'pages', 'layouts']:
+    for folder in ['components', 'pages', 'layouts', 'demos']:
         for file in (src / folder).rglob('*'):
             if file != film and file.suffix in {'.astro', '.ts', '.md'}:
                 ui.update(chars(file.read_text(encoding='utf-8')))

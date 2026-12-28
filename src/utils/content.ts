@@ -1,3 +1,4 @@
+import type { MarkdownHeading } from 'astro'
 import type { CollectionEntry } from 'astro:content'
 import { getCollection } from 'astro:content'
 import { parse } from 'node-html-parser'
@@ -6,6 +7,13 @@ export type Post = CollectionEntry<'posts'>
 
 export function postSlug(post: Post) {
   return post.data.abbrlink || post.id
+}
+
+export function lectureCount(post: Post) {
+  const headings = post.rendered?.metadata?.headings
+  if (!Array.isArray(headings))
+    return 0
+  return headings.filter(({ depth, text }: MarkdownHeading) => depth === 2 && /^第\s*\d+\s*讲/.test(text)).length
 }
 
 export async function getPosts(includeDrafts = import.meta.env.DEV) {

@@ -80,7 +80,7 @@ svg { width: 1.4rem; height: 1.4rem; stroke: currentColor; stroke-width: 1.65; f
 }
 .zoom-stage > :global(:is(img, svg)) { display: block; max-width: none !important; margin: 0; cursor: zoom-in; animation: reveal .16s ease-out; }
 .zoom-stage > :global(svg) { max-height: none; pointer-events: none; }
-.zoom-stage:has(> :global(svg)) { cursor: zoom-in; }
+.zoom-stage:has(> svg) { cursor: zoom-in; }
 .zoom-stage.enlarged, .zoom-stage.enlarged :global(img) { cursor: grab; }
 .zoom-stage.enlarged:active, .zoom-stage.enlarged:active :global(img) { cursor: grabbing; }
 .zoom-stage.enlarged::before, .zoom-stage.enlarged::after {

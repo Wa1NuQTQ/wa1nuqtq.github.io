@@ -1,13 +1,22 @@
 ---
 interface Props {
   title: string
+  layout?: 'article' | 'archive' | 'home'
+  description?: string
 }
-const { title } = Astro.props
+const { title, layout = 'article', description = '' } = Astro.props
 
-// Keep Chinese words together and preserve intentional spaces around Latin names.
+// A single Markdown title like “OneCap · 从一张照片到三维头模” also works in feeds.
+const pair = title.match(/^(.+?) · (.+)$/)
+const course = layout === 'home' && title.match(/^([\w-]+)\s*(学习笔记)$/)
+const name = pair ? pair[1] : course ? course[1] : title
+const short = layout === 'home' && description.length <= 16 ? description.replace(/。$/, '') : ''
+const topic = pair ? pair[2] : course ? course[2] : short
+
+// At narrow widths prefer a word boundary to a single stranded character.
 const words: string[] = []
 const segmenter = new Intl.Segmenter('zh', { granularity: 'word' })
-for (const { segment } of segmenter.segment(title)) {
+for (const { segment } of segmenter.segment(topic || name)) {
   const previous = words.at(-1)
   if (previous && (/^[的了，。！？、：）]$/.test(segment) || !segment.trim() || previous.endsWith(' ')))
     words[words.length - 1] += segment
@@ -15,8 +24,28 @@ for (const { segment } of segmenter.segment(title)) {
     words.push(segment)
 }
 ---
-<span>{words.map((word, i) => <>{i > 0 && <wbr />}{word}</>)}</span>
+{topic && <span class="work-name">{name}</span>}<span class:list={['words', topic && 'work-topic', layout]}>{pair && <span class="join"> · </span>}{words.map((word, i) => <>{i > 0 && <wbr />}{word}</>)}</span>
 
 <style>
-span { word-break: keep-all; overflow-wrap: anywhere; }
+.words { word-break: keep-all; overflow-wrap: anywhere; }
+.work-name { overflow-wrap: anywhere; letter-spacing: -.018em; }
+.join { display: none; }
+.work-topic {
+  display: block;
+  color: var(--text);
+  font: 435 clamp(.9rem, 1.44cqi, 1rem)/1.6 var(--sans);
+  letter-spacing: .01em;
+  margin-top: .36rem;
+  text-wrap: balance;
+}
+.article.work-topic {
+  margin-top: .28rem;
+  font: 550 clamp(1.06rem, 5.1cqi, 1.54rem)/1.52 var(--display);
+  letter-spacing: .023em;
+  color: var(--blue);
+}
+@container (min-width: 42rem) {
+  .archive.work-topic { display: inline; font: inherit; color: inherit; }
+  .archive .join { display: inline; color: var(--sun); }
+}
 </style>

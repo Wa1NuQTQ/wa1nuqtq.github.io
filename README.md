@@ -18,16 +18,35 @@ corepack pnpm new-post study/example
 所有文章使用[同一个模板](templates/post.md)，新建文件默认是草稿。完成后把 `draft` 改成 `false`，再构建发布。`toc` 控制目录，长笔记会自动提供查找和续读。文章默认用文件路径作为网址，移动已发布的文件时用 `slug` 保留原地址。
 
 - [文章](src/content/posts/)分为 `study`、`papers`、`projects` 和 `games`。配图和视频按文章放在 [public/images/](public/images/) 下，正文用 `/images/项目名/文件名` 引用。`public/` 内的文件会随站点发布。
-- 需要拖动对比两张图时，把文章后缀改为 `.mdx`，参考 [OneCap](src/content/posts/projects/OneCap.mdx) 使用 [ImageComparison](src/components/Reader/ImageComparison.astro)。两张图用相同的尺寸和机位。
-- [演示](src/demos/index.ts)只登记可公开的成片。将素材放进 `src/demos/项目名/`，用 `import image from './项目名/图片.webp?url'` 引入。支持单图、视频和前后对比。没有成片时保留望远镜插画。
+- [演示页](src/pages/demos.astro)列出三个项目和联系邮箱。可公开的成片另在 [src/demos/index.ts](src/demos/index.ts) 登记。访客上传和使用码管理由[独立的本机服务](service/README.md)处理。
 - 课程作业和运行说明保存在本地的 `assignments/` 和 `docs/assignments.md`，构建网站时无需下载。
+
+### 插图和视频
+
+正文用 Markdown 写，图片尺寸、加载方式和排版由网站处理。最简单的写法是 `![说明](/images/项目名/图片.webp)`。如果需要单独的图注，在图片下一行写斜体，里面可以放课件链接。
+
+```md
+![L1 和 L2 的单位等距线](/images/CS231/02-classification/p31-distance.png)
+*线上每一点到原点的距离都是 1。 [第 2 讲 · p.31](https://cs231n.stanford.edu/slides/2025/lecture_2.pdf#page=31)*
+```
+
+连续写几张图会并排显示，空一行就另起一组。每张图后可各写一行图注，两张图也可以共用最后一行图注。[OneCap](src/content/posts/projects/OneCap.md) 还用到了两种写法。
+
+```md
+![左侧打光](/images/OneCap/light-left.webp) ↔ ![右侧打光](/images/OneCap/light-right.webp)
+*拖动分界线，比较光照方向。*
+
+[![头模旋转一周](/images/OneCap/turntable.webp)](/images/OneCap/turntable.mp4)
+```
+
+两张同尺寸、同机位的图之间加 `↔` 就能拖动对比。视频用封面链接到 MP4，网址末尾加 `#loop` 可静音循环。普通 Markdown 阅读器会显示原图和可点击的封面。
 
 ## 维护网站
 
 | 想改的内容 | 对应位置 |
 | --- | --- |
 | 名字、简介、配色和联系链接 | [src/config.ts](src/config.ts) |
-| 首页、文章、演示和关于页 | [src/pages/](src/pages/) 和 [关于我的正文](src/content/about.md) |
+| 首页、文章、演示和关于页 | [src/pages/](src/pages/)、[自我介绍](src/content/about.md) 和 [遥远的挥手](src/content/story.md) |
 | 全站布局和样式 | [Layout.astro](src/layouts/Layout.astro) 和 [src/styles/](src/styles/) |
 | 目录、查找、配图和公式 | [Reader](src/components/Reader/) 和 [Markdown 插件](src/plugins/) |
 | 星球插画、开场字幕和播放 | [Sky](src/components/Sky/)、[film.ts](src/components/Sky/story/film.ts) 和 [player.ts](src/components/Sky/story/player.ts) |

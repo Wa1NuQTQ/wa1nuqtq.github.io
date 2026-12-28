@@ -1,25 +1,130 @@
 ---
 import Demo from '@/components/Demo.astro'
+import Workbench from '@/components/Demos/Workbench.astro'
 import ImageZoom from '@/components/Reader/ImageZoom.astro'
 import VideoFile from '@/components/Reader/VideoFile.astro'
+import ArticleMark from '@/components/Sky/ArticleMark.astro'
 import Telescope from '@/components/Sky/Telescope.astro'
-import { themeConfig } from '@/config'
+import { base, themeConfig } from '@/config'
 import { demos } from '@/demos'
+import { catalog, projects } from '@/demos/catalog'
 import Layout from '@/layouts/Layout.astro'
+import '@/styles/demos.css'
+
+const email = themeConfig.footer.links.find(link => link.name === 'Email')!.url
+const mail = `mailto:${email}?subject=${encodeURIComponent('Walnut 项目试用')}&body=${encodeURIComponent('你好，我想了解以下项目的使用方式和费用。\r\n\r\n项目名　\r\n使用次数　')}`
+const service = import.meta.env.PUBLIC_DEMO_URL?.trim()
+const workbench = service && new URL(service).protocol === 'https:' ? new URL('/demos/', service).href : ''
+const preview = workbench && new URL(workbench).hostname.endsWith('.trycloudflare.com')
 ---
 
-<Layout postTitle="演示" postDescription={`${themeConfig.site.title} 的项目效果展示。`}>
-  <header class="page-heading">
-    <h1>演示</h1>
-  </header>
-  {demos.length
-    ? demos.map(demo => <Demo {demo} />)
-    : (
-        <div class="empty-state">
-          <Telescope />
-          <p>暂无演示</p>
+<Layout postTitle="项目演示" postDescription="OneCap、SwiftCap 和 EyeGaze 的演示与使用入口。">
+  <div id="studio">
+    <header class="page-heading">
+      <h1 id="studio-title" tabindex="-1">项目演示</h1>
+      <button type="button" class="plain" id="exit-studio" hidden>返回项目列表</button>
+    </header>
+    <div class="studio-entry" id="studio-entry">
+      <section aria-label="项目和效果" class="project-menu">
+        {projects.map((project) => {
+          const { name, title, input, post } = catalog[project]
+          return (
+            <a class="project-entry" href={`${base}/posts/${post}/`} data-project={project}>
+              <ArticleMark slug={post} section={post.split('/')[0]} />
+              <div>
+                <h2>{name}</h2>
+                <p>{title}</p>
+                <span>{input}<span class="unavailable" hidden> · 暂未开放</span></span>
+              </div>
+              <span class="text-link">看效果</span>
+            </a>
+          )
+        })}
+      </section>
+      <aside class="invitation">
+        <Telescope />
+        <div class="public-intro">
+          <h2>想用自己的数据试试？</h2>
+          <p>{workbench ? '有使用码就可以进入演示台上传文件，也可以凭取件码查看结果。申请使用码请写信说明项目和次数，邮件里不用附照片或视频。' : '写信告诉我想试的项目和次数，我会回复开放情况和费用。邮件里不用附照片或视频。'}</p>
+          <div class="contact-actions">
+            {workbench && <a class="primary" id="launch-demo" href={workbench} rel="noreferrer">打开演示台</a>}
+            {preview && <button class="secondary" id="check-demo" type="button" hidden>重新连接</button>}
+            <a class:list={[workbench ? 'plain' : 'primary']} href={mail}>给我写信</a>
+          </div>
+          {preview && <p class="note" id="preview-state" role="status">临时预览期间，请从本页进入演示台。</p>}
+          <a class="mail" href={mail}>{email}</a>
         </div>
-      )}
+        <div class="private-entry">
+          <div class="switch" role="group" aria-label="选择操作">
+            <button type="button" id="use-code" aria-pressed="true">开始使用</button>
+            <button type="button" id="take-result" aria-pressed="false">取回结果</button>
+          </div>
+          <form id="enter" method="post" autocomplete="off">
+            <label id="entry-label" for="credential">使用码</label>
+            <div class="credential">
+              <input id="credential" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" required maxlength="90" placeholder="粘贴邮件里的使用码" />
+              <button class="primary" type="submit" id="enter-button">验证</button>
+            </div>
+          </form>
+          <p id="entry-message" role="alert" hidden></p>
+          <p id="request-code">先<a href={mail}>写邮件给我</a>，说明项目和次数。确认费用、完成付款后，我会回复使用码。请勿随信附上照片或视频。</p>
+          <p id="request-ticket" hidden>取件码在提交后生成，每个任务各有一个。查看和下载不会扣次数。</p>
+          <section id="recent" aria-label="最近的任务" hidden>
+            <div class="row">
+              <span>本页最近的任务</span>
+              <button type="button" class="plain" id="forget-recent">清空记录</button>
+            </div>
+            <div id="recent-list"></div>
+            <p class="note">仅保存在当前标签页，清空记录会保留服务器上的结果。</p>
+          </section>
+          <a class="mail" href={mail}>{email}</a>
+          <noscript><p>需要启用 JavaScript 才能上传和查看结果。</p></noscript>
+        </div>
+      </aside>
+    </div>
+    <Workbench {email} />
+  </div>
+  {demos.map(demo => <Demo {demo} />)}
   {demos.some(({ media }) => 'image' in media) && <ImageZoom />}
   {demos.some(({ media }) => 'video' in media) && <VideoFile />}
 </Layout>
+
+<script>
+// The static portfolio never collects a code, portrait or video.
+if (document.documentElement.hasAttribute('data-workbench')) {
+  import('@/demos/studio').then(({ init }) => init())
+}
+else if (document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href.startsWith(`${location.origin}/`)) {
+  const retry = document.querySelector<HTMLButtonElement>('#check-demo')
+  const launch = document.querySelector<HTMLAnchorElement>('#launch-demo')
+  const state = document.getElementById('preview-state')
+  if (launch && retry && state) {
+    const check = async () => {
+      retry.disabled = true
+      try {
+        const response = await fetch(new URL('/api/projects', launch.href), {
+          credentials: 'omit',
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.timeout(12000),
+        })
+        if (!response.ok || !Array.isArray((await response.json()).projects))
+          throw new Error('演示台未返回项目列表')
+        launch.hidden = false
+        retry.hidden = true
+        state.textContent = '临时预览期间，请从本页进入演示台。'
+      }
+      catch {
+        launch.hidden = true
+        retry.hidden = false
+        state.textContent = '暂时连不上演示台，请稍后重试或写信联系我。'
+      }
+      finally {
+        retry.disabled = false
+      }
+    }
+    retry.onclick = check
+    void check()
+  }
+}
+</script>

@@ -5,8 +5,13 @@ interface Place {
 }
 
 function* sectionBlocks(heading: HTMLElement) {
-  for (let el: Element | null = heading; el; el = el.nextElementSibling) {
-    if (el !== heading && el.matches('h2, h3, h4, .article-end'))
+  // A lecture's slide links still count as the first block after its heading.
+  yield heading
+  const group = heading.closest('hgroup')
+  if (group)
+    yield group.querySelector('p')!
+  for (let el = (group ?? heading).nextElementSibling; el; el = el.nextElementSibling) {
+    if (el.matches('hgroup, h2, h3, h4, .article-end'))
       return
     if (el instanceof HTMLElement && !el.matches('script, style'))
       yield el
@@ -81,11 +86,37 @@ function positionAt(event: MouseEvent, block: HTMLElement, offset: number, fract
     window.addEventListener('hashchange', () => requestAnimationFrame(align), { once: true })
 }
 
+// Measuring off-screen formulas can change scroll offsets on a fragment jump.
+// Keep the source link in the same part of the viewport when going back.
+function rememberReferences() {
+  const links = document.querySelectorAll<HTMLAnchorElement>('html[data-notes] #post-content p a[href^="#"]')
+  if (!links.length)
+    return
+  links.forEach((link, index) => {
+    link.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.hash === location.hash)
+        return
+      const noteLink = { index, top: link.getBoundingClientRect().top / window.innerHeight }
+      history.replaceState({ ...history.state, noteLink }, '')
+    })
+  })
+  window.addEventListener('popstate', ({ state }) => {
+    const ref: { index: number, top: number } | undefined = state?.noteLink
+    if (!ref || !links[ref.index])
+      return
+    requestAnimationFrame(() => {
+      const top = links[ref.index].getBoundingClientRect().top - ref.top * window.innerHeight
+      window.scrollBy({ top, behavior: 'instant' })
+    })
+  })
+}
+
 export function setupReading(toc: HTMLDetailsElement, headings: HTMLElement[], getOffset: () => number, reveal: () => void) {
   const panel = toc.parentElement!
   const toggle = panel.querySelector<HTMLButtonElement>('.find')
   if (!toggle)
     return
+  rememberReferences()
   const find = toggle
   const findTitle = find.title
   const resume = panel.querySelector<HTMLAnchorElement>('.resume')!

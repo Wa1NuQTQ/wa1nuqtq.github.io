@@ -1,0 +1,114 @@
+<style is:global>
+/* Both images remain readable if scripts are disabled. */
+walnut-compare { --edge: 50%; position: relative; display: grid; gap: .75rem; overflow: clip; border-radius: .55rem; }
+walnut-compare > img { display: block; width: 100%; height: auto; }
+walnut-compare:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
+walnut-compare:defined > img + img { position: absolute; inset: 0; height: 100%; object-fit: cover; clip-path: inset(0 0 0 var(--edge)); }
+walnut-compare input { position: absolute; inset: 0; width: 100%; height: 100%; appearance: none; margin: 0; padding: 0; cursor: ew-resize; opacity: 0; touch-action: pan-y pinch-zoom; }
+walnut-compare input::-webkit-slider-thumb { appearance: none; width: 1px; height: 100%; }
+walnut-compare input::-moz-range-thumb { width: 1px; height: 100%; border: 0; }
+walnut-compare .divider { position: absolute; inset: 0; pointer-events: none; }
+walnut-compare .divider::before { content: ''; position: absolute; inset-block: 0; left: clamp(1px, var(--edge), 100% - 1px); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 6px #16223461; }
+walnut-compare .divider svg {
+  position: absolute;
+  top: 50%;
+  left: clamp(1.5rem, var(--edge), 100% - 1.5rem);
+  transform: translate(-50%, -50%);
+  width: 2.25rem;
+  border-radius: 50%;
+  background: #fff;
+  color: #1a2e48;
+  box-shadow: 0 1px 8px #0c14293d;
+  transition: scale .18s;
+  transform-origin: 0 0;
+}
+walnut-compare input:active + .divider svg { scale: .9; }
+
+/* In the viewer, move both layers underneath a screen-sized control. Drag
+   outside the divider to pan a detail or swipe to the next photograph. */
+.zoom-stage walnut-compare { border-radius: 0; }
+.zoom-stage walnut-compare > span:has(img) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  pointer-events: none;
+}
+.zoom-stage walnut-compare > span:nth-child(2) { clip-path: inset(0 0 0 var(--edge)); }
+.zoom-stage walnut-compare img { width: var(--width); max-width: none; transform: var(--pan); }
+.zoom-stage walnut-compare input {
+  clip-path: inset(0 calc(100% - var(--edge) - 1.75rem) 0 calc(var(--edge) - 1.75rem));
+  touch-action: none;
+}
+.zoom-stage walnut-compare .divider svg { top: 78%; }
+.zoom-stage walnut-compare:has(input:focus-visible) .divider svg { outline: 2px solid var(--accent); }
+@media (forced-colors: active) {
+  walnut-compare .divider::before { background: Highlight; }
+  walnut-compare .divider svg { outline: 1px solid ButtonText; }
+}
+
+@media print {
+  walnut-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  walnut-compare:defined > img + img { position: static; height: auto; clip-path: none; }
+  walnut-compare :is(input, .divider) { display: none; }
+}
+</style>
+
+<script>
+class ResultComparison extends HTMLElement {
+  connectedCallback() {
+    if (this.querySelector('input'))
+      return
+
+    const [left, right] = this.querySelectorAll('img')
+    const input = document.createElement('input')
+    input.type = 'range'
+    const edge = this.style.getPropertyValue('--edge')
+    if (edge)
+      input.value = edge.replace('%', '')
+    input.setAttribute('aria-label', this.getAttribute('aria-label') || '拖动分界线对比两张图片')
+    this.append(input)
+    this.insertAdjacentHTML('beforeend', `
+      <span class="divider" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7">
+          <path d="m12 12-4 4 4 4m8-8 4 4-4 4" />
+        </svg>
+      </span>
+    `)
+
+    let touch: { x: number, y: number, value: string } | undefined
+    const update = () => {
+      this.style.setProperty('--edge', `${input.value}%`)
+      input.setAttribute('aria-valuetext', `${left.alt} ${input.value}%，${right.alt} ${100 - input.valueAsNumber}%`)
+    }
+    // A range input jumps on touch-down, even when the reader only wants to
+    // scroll past the image. Wait for a tap or a horizontal drag to commit.
+    input.onpointerdown = (event) => {
+      if (event.isPrimary && event.pointerType === 'touch')
+        touch = { x: event.clientX, y: event.clientY, value: input.value }
+    }
+    input.onpointermove = (event) => {
+      if (touch && event.isPrimary && Math.abs(event.clientX - touch.x) > Math.max(6, Math.abs(event.clientY - touch.y)))
+        touch = undefined
+    }
+    input.onpointercancel = () => {
+      if (touch) {
+        input.value = touch.value
+        touch = undefined
+      }
+    }
+    input.onpointerup = () => {
+      touch = undefined
+      update()
+    }
+    input.oninput = () => {
+      if (!touch)
+        update()
+    }
+    update()
+  }
+}
+if (!customElements.get('walnut-compare'))
+  customElements.define('walnut-compare', ResultComparison)
+</script>

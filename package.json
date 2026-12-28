@@ -7,6 +7,8 @@
   "repository": "https://github.com/Wa1NuQTQ/wa1nuqtq.github.io",
   "scripts": {
     "dev": "astro check && astro dev",
+    "demo": "node service/main.mjs",
+    "demo:test": "node --test service/tests/*.test.mjs",
     "build": "astro check && astro build && tsx scripts/build/index.ts",
     "preview": "astro preview",
     "astro": "astro",
@@ -32,6 +34,7 @@
     "remark-math": "^6.0.0",
     "sanitize-html": "^2.17.2",
     "sharp": "^0.34.5",
+    "three": "0.184.0",
     "unist-util-visit": "^5.1.0"
   },
   "devDependencies": {
@@ -39,6 +42,7 @@
     "@astrojs/check": "^0.9.8",
     "@types/node": "^25.6.0",
     "@types/sanitize-html": "^2.16.1",
+    "@types/three": "0.184.0",
     "@unocss/astro": "66.6.8",
     "@unocss/eslint-plugin": "66.6.8",
     "@unocss/reset": "66.6.8",

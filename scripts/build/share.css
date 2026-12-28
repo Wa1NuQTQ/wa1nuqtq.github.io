@@ -22,6 +22,15 @@ html { scrollbar-gutter: auto; }
   color: var(--ink);
   text-wrap: balance;
 }
+.share-card .work-name { font-size: 1.37em; line-height: 1.1; }
+.share-card .work-topic {
+  display: block;
+  color: var(--blue);
+  margin-top: .28em;
+  font: 550 .77em/1.45 var(--display);
+  letter-spacing: .022em;
+}
+.share-card .join { display: none; }
 .share-card .meta {
   position: absolute;
   top: 499px;

@@ -8,4 +8,7 @@ export default antfu({
   rules: {
     'e18e/prefer-static-regex': 'off',
   },
+}, {
+  files: ['service/tests/*.test.mjs'],
+  rules: { 'test/no-import-node-test': 'off' },
 })

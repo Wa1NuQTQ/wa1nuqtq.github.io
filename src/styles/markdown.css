@@ -26,20 +26,41 @@
 }
 .heti :where(h1) { font-size: 1.83rem; }
 .heti :where(h2) { font-size: clamp(1.4rem, 2.5vw, 1.76rem); margin-top: 2.35em; }
+.heti .lecture { margin-block: clamp(2.3rem, 4vw, 3.65rem) 1.4rem; break-after: avoid; break-inside: avoid; }
+.heti .lecture h2 { margin: 0; text-wrap: balance; }
 .heti .lecture-number {
   display: flex;
   align-items: center;
-  gap: .5rem;
+  gap: .8rem;
   color: var(--accent);
-  font: 555 .91rem/1.4rem var(--sans);
-  letter-spacing: .09em;
-  margin-bottom: .5rem;
+  font: 570 .9rem/2rem var(--sans);
+  letter-spacing: .065em;
+  white-space: nowrap;
 }
 .heti .lecture-number::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.heti > h2:has(.lecture-number) { text-wrap: balance; }
-.heti > h2:has(.lecture-number) .heading-anchor-link { top: 1.9rem; }
-.heti > p:first-child:has(> a:only-child) { font-size: .95rem; text-wrap: pretty; }
+.heti .lecture-topic { display: block; }
+.heti .lecture .heading-anchor-link { top: 2.25rem; }
+.heti .lecture p { margin: .36rem 0 0; color: var(--muted); font-size: .875rem; line-height: 2rem; letter-spacing: 0; }
+.heti .lecture + h3 { margin-top: 1.65rem; }
+.heti .lecture p a { display: inline-block; }
+html[data-notes] .heti > p:first-child { font-size: .93rem; text-wrap: balance; word-break: keep-all; line-height: 1.72; }
+.heti .lecture p a, html[data-notes] .heti > p:first-child a { font-weight: 460; text-decoration: none; }
+.heti .lecture p a::after, html[data-notes] .heti > p:first-child a::after {
+  content: '↗' / '';
+  margin-left: .22em;
+  font-size: .9em;
+}
+@supports (grid-template-columns: subgrid) {
+  @container (min-width: 20rem) {
+    .heti .lecture { display: grid; grid-template-columns: minmax(4.9rem, 1fr) auto; gap: .25rem .8rem; }
+    .heti .lecture h2 { grid-area: 1 / 1 / 3 / -1; display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid; }
+    .heti .lecture-number { grid-area: 1 / 1; }
+    .heti .lecture-topic { grid-area: 2 / 1 / 3 / -1; }
+    .heti .lecture p { grid-area: 1 / 2; margin: 0; z-index: 1; text-wrap: balance; }
+  }
+}
 .heti :where(h3) { font-size: clamp(1.15rem, 2vw, 1.34rem); }
+html[data-notes] .heti > h3 { text-wrap: balance; }
 .heti :where(h4, h5, h6) { font-size: 1.04em; }
 .heti > :first-child { margin-top: 0; }
 .heti :where(h1 + h2, h2 + h3, h3 + h4, h4 + h5) { margin-top: 1.1rem; }
@@ -87,7 +108,7 @@ html.dark .heti :where(figure img:not(.no-heti *)) { filter: brightness(.94); }
   margin: .8rem auto 0; font-size: .875rem; text-align: center; color: var(--muted); letter-spacing: normal;
   max-width: 45em;
   line-height: 1.72;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .heti figcaption a {
   display: inline-block;
@@ -149,6 +170,7 @@ html.dark .heti pre:not(.mermaid) span {
   --at-apply: 'uno-round-border bg-secondary/5 px-0.4em py-0.15em text-0.85em tracking-normal cjk:break-all';
   counter-reset: line;
 }
+html[data-notes] .heti :is(p, li, td) code { word-break: normal; overflow-wrap: anywhere; }
 .heti code span.line {
   --at-apply: 'relative pl-8';
 }

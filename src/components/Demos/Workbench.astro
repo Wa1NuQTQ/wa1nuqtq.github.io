@@ -1,0 +1,117 @@
+---
+import { retentionHours } from '@/demos/catalog'
+
+interface Props {
+  email: string
+}
+const { email } = Astro.props
+---
+
+<section id="workspace" hidden data-email={email} aria-label="演示任务">
+  <form id="upload" class="workspace-grid" hidden>
+    <div class="selection">
+      <input id="file-input" type="file" hidden />
+      <div class="drop" id="drop">
+        <div id="empty-drop">
+          <svg aria-hidden="true" width="92" height="68" viewBox="0 0 92 68" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M17 36 12 13l43-8 3 10" stroke="var(--sun)" />
+            <rect x="21" y="16" width="51" height="41" rx="4" fill="var(--paper)" />
+            <path d="m22 48 13-13q2-2 4 0l7 8 9-11q2-2 4 0l12 14v7q0 3-3 3H25q-3 0-3-3Z" fill="var(--line)" />
+            <circle cx="37" cy="27" r="3" fill="var(--sun)" stroke="var(--sun)" />
+            <circle cx="68" cy="51" r="13" fill="var(--paper)" />
+            <path d="M68 57V45m-5 5 5-5 5 5" />
+            <path d="M79 7v9m-4.5-4.5h9M9 45v5m-2.5-2.5h5" stroke="var(--sun)" />
+          </svg>
+          <p id="drop-guide"></p>
+        </div>
+        <div id="previews" hidden></div>
+        <div class="choice">
+          <button id="choose" type="button" class="secondary">选择文件</button>
+          <button id="clear" type="button" class="plain" hidden>清空</button>
+        </div>
+        <p id="selection-note" class="note" role="status"></p>
+      </div>
+      <p id="upload-warning" role="alert" hidden></p>
+    </div>
+    <div class="instructions">
+      <div class="usage">
+        <p id="balance" role="status"></p>
+        <button id="refresh-balance" type="button" title="刷新次数" aria-label="刷新次数">
+          <svg aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 10a8 8 0 1 0-.8 5.4M20 4v6h-6" />
+          </svg>
+        </button>
+      </div>
+      <p id="usage-note" role="status" hidden></p>
+      <h2 id="project-title"></h2>
+      <p id="project-hint"></p>
+      <p id="deliverable"></p>
+      <div class="privacy">
+        <p>任务结束后清理输入和中间文件。结果保留 <span>{retentionHours} 小时</span>，也可以提前删除。</p>
+        <label><input id="authorized" type="checkbox" required />我有权上传并处理这些照片或视频。</label>
+        <label id="paid-disclosure" hidden>
+          <input id="paid" type="checkbox" />
+          我同意将裁剪后的人像和参考图交给 OpenAI Images 处理。会发起 3 次付费生图请求，合计使用 1 次 OneCap。本站的清理时限只适用于本站。
+        </label>
+      </div>
+      <button class="primary" type="submit" id="submit-job" disabled>提交任务</button>
+      <p class="note">成功扣 1 次，失败不扣。</p>
+    </div>
+  </form>
+
+  <div id="task" class="workspace-grid" hidden>
+    <div class="stage" id="stage">
+      <div id="waiting" role="status">
+        <span class="orbit" aria-hidden="true"></span>
+        <h2 id="phase"></h2>
+        <progress id="progress" max="100" aria-label="上传进度" hidden></progress>
+        <p id="phase-note"></p>
+        <p id="elapsed" class="note" aria-live="off" hidden></p>
+      </div>
+      <div id="result" hidden>
+        <button id="expand-result" type="button" aria-label="放大预览" title="放大预览" aria-controls="full-preview">
+          <svg aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path class="enlarge" d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+            <path class="shrink" d="m6 6 12 12M6 18 18 6" />
+          </svg>
+        </button>
+        <div id="display"></div>
+        <div id="views" class="switch" role="group" aria-label="选择预览内容" hidden></div>
+        <p id="view-hint" class="note"></p>
+      </div>
+    </div>
+    <div class="instructions">
+      <h2 id="task-head"></h2>
+      <p id="task-note" role="status"></p>
+      <div id="pickup" hidden>
+        <div class="row">
+          <strong>取件码</strong>
+          <button id="copy-ticket" class="plain" type="button">复制取件码</button>
+        </div>
+        <code id="ticket" tabindex="0"></code>
+        <p class="note">关闭标签页前请保存取件码。凭此码可查看和删除结果，请勿转发。</p>
+      </div>
+      <div class="actions">
+        <button id="download" type="button" class="primary" hidden>下载结果</button>
+        <button id="another" type="button" class="secondary" hidden>再做一次</button>
+        <button id="retry" type="button" class="secondary" hidden>重新查询</button>
+      </div>
+      <p id="task-warning" role="alert" hidden></p>
+      <p id="deadline" class="note" hidden></p>
+      <p id="reference" class="note" hidden></p>
+      <div class="row">
+        <a id="support" href={`mailto:${email}`}>联系我</a>
+        <button type="button" id="remove" class="plain" hidden>删除结果</button>
+      </div>
+    </div>
+  </div>
+  <dialog id="full-preview" aria-label="查看结果"></dialog>
+  <dialog id="confirm-removal" aria-labelledby="delete-title">
+    <h2 id="delete-title">删除这次的结果？</h2>
+    <p>服务器上的文件会被清理，取件码随即失效。已扣除的次数不会返还。</p>
+    <div class="actions">
+      <button id="cancel-removal" class="secondary" type="button">保留</button>
+      <button id="confirm-delete" class="primary" type="button">确认删除</button>
+    </div>
+  </dialog>
+</section>

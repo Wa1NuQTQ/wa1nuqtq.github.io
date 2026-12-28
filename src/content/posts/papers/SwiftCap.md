@@ -1,40 +1,21 @@
 ---
-title: "多视角图像快速生成可重光照的人脸资产"
+title: "SwiftCap · 从多视角照片重建三维人脸"
 published: 2026-04-11
-description: "从日常拍摄的多视角照片中重建三维人脸，重建结果可在不同光照下重新渲染，用作个人数字人的面部资产。"
+updated: 2026-12-28
+description: "从 8 张照片重建 FLAME 网格和漫反射贴图。沿着上唇找同一个点，就能看出为什么坐标只偏了两个像素，脸型还挺像，唇线却糊了。"
 tags: [人脸重建, 数字人]
 toc: true
 ---
 
-<nav class="project-resource-links no-heti" aria-label="SwiftCap项目源码">
-  <a href="https://github.com/Wa1NuQTQ/SwiftCap" target="_blank" rel="noopener noreferrer" title="SwiftCap GitHub源码">
-    <img class="project-github-mark" src="/images/Walnut/github-mark.svg" width="40" height="40" alt="">
-    <span>项目源码</span>
-  </a>
-</nav>
+[项目源码](https://github.com/Wa1NuQTQ/SwiftCap "SwiftCap 项目源码")
 
-我们想从多视角照片中快速恢复出一个可重光照的人脸资产。
+先从正面拍一张脸，再走到侧面拍一张。第一张照片能看清两边的嘴角，第二张能看出上唇比下唇往前凸了多少。两张照片放在一起，很容易看出它们各自补上了什么。可要把这些信息都用起来，得先弄清楚**两张照片里的哪两个像素，拍到的是上唇上的同一个点**。
 
-- 用**多视角**的照片，主要是为了把人脸的几何和纹理还原得更好。比如只看一张正脸照，很难判断鼻尖有多高，从侧面就看得很清楚，还能拍到正面看不全的脸颊和耳朵。
-- 要做到**快速**，需要用网络直接预测几何和贴图，这样不用每一个人都重新优化一遍了，我们最终的目标就是达到和逐人优化一样的效果。
+SwiftCap 现在一次读入同一个人的 8 张照片，输出一张有 3,637 个顶点的 [FLAME](https://flame.is.tue.mpg.de/) 人脸网格和一张 2048 × 2048 的漫反射贴图。每换一个人，只要重新提取这组照片的颜色和几何信息，重建网络一次前向计算就能给出网格和贴图。
 
-## 预处理和先验
+## 从照片里取颜色和三维坐标
 
-我们手里只有照片，没有几何、光照、相机信息，这就带来了两个问题：
-
-1. 如果只要求渲染出来的人脸和原图尽可能像，那么照片中的阴影、高光都会被重建到人脸里。
-2. 让网络学会从照片里恢复人脸的几何，需要大量的训练数据。
-
-![阴影](/images/SwiftCap/relight.webp)
-
-所以我们引入了两个先验：
-
-- 用[OpenDelight](https://github.com/yxuhan/OpenDelight)给照片中的人脸去光照，这样训练的时候，就可以拿渲染结果和去光照后的照片做比较。
-- 用[VGGT](https://vgg-t.github.io/)估计相机参数和各个视角的点云。
-
-在送进这两个模型之前，我们先用RetinaFace检测人脸，用FaRL标出眼睛、鼻子、嘴唇等部位，再根据人脸前景的范围裁剪照片，统一缩放到512×512，整个流程如下：
-
-<figure class="swiftcap-flow no-heti">
+我们先用 RetinaFace 找到人脸，再用 FaRL 把眼睛、鼻子、嘴唇等部位分开。按人脸前景裁一个正方形，缩放到 512 × 512。接下来要从这组照片里取两样东西。
 
 ```mermaid
 ---
@@ -58,34 +39,25 @@ flowchart TB
     face --> shape
 ```
 
-<figcaption>预处理和先验流程</figcaption>
-</figure>
+*这里只画出三个视角。裁剪后，左边估计皮肤的漫反射颜色，右边估计几何。*
 
-## 从点云到 FLAME 网格
+第一样是颜色。比如鼻翼旁边有一片阴影，如果把它原样贴在脸上，换到另一边打光，原来的阴影还会留着。我们用 [OpenDelight](https://github.com/yxuhan/OpenDelight) 逐张去光照，尽量把阴影和高光从照片里去掉。
 
-对照片里的同一个像素，我们从去光照图里取颜色，从 VGGT 预测的点云里取三维坐标，这样，每张照片就对应着一片带颜色的点云。
+第二样是位置。[VGGT](https://vgg-t.github.io/) 一次看完 8 张裁剪后的原图，以第一张为参考，估计相机参数和每个像素对应的三维坐标。对同一个像素，从去光照图里取 RGB，从点图里取 XYZ，就能把每张照片画成一片彩色点云。
 
-![彩色点云](/images/SwiftCap/colored-point-clouds.webp)
+![各个视角的彩色点云](/images/SwiftCap/colored-point-clouds.webp)
+*每个点的位置取自 VGGT，颜色来自相同像素上的去光照结果。*
 
-接下来我们希望把点云转换为有语义信息的网格，所以我们希望使用[FLAME](https://flame.is.tue.mpg.de/)的人脸模板，把我们的点云转换成FLAME拓扑的网格表示。
+点云里有鼻尖，也有嘴角。可从这组照片里取出第 100 个点，换一组照片再取第 100 个点，它们未必还落在脸上的同一处。我们希望重建完一个人，再换下一个人，相同编号的顶点仍然落在相同部位。这就用到了 FLAME 模板。
 
-类似漫反射贴图，我们会在UV空间的每个像素里存RGB，那几何也类似可以存储XYZ。这样一来，几何和颜色都能用二维图像来表示，网络要做的就是**给UV图上的每个有效像素填入对应的 RGB 和 XYZ**。
+## 给上唇上的点找一个固定的位置
 
-<figure>
-  <img src="/images/SwiftCap/uv-valid.png" width="384" height="384" alt="FLAME 模板在 UV 空间的二值掩码" />
-  <figcaption>UV空间二值图</figcaption>
-</figure>
+沿着模板的 UV 把人脸展开，在上唇边缘选一个点。只要沿用这套 UV，它在展开图里的位置就固定了。我们现在要找的是它在 8 张照片里各自的位置。
 
-## UV空间和照片的对应关系上
+![FLAME 模板展开后有三角形覆盖的区域](/images/SwiftCap/uv-valid.png)
+*白色是模板表面在 UV 图上占据的区域。一个点在白色区域里，只说明它属于这张脸，某个机位能不能拍到它还要另算。*
 
-比如我们现在要给上唇的一个点填颜色，应该去正面照的哪个位置取？换成侧面照呢？我们考虑过两种办法：
-
-- 把这个点投影到照片上，但问题在于，相机参数也是估计出来的，相机稍微偏一点，投影出来的一整片区域都会跟着偏。
-- 直接预测照片和UV之间逐像素的对应关系，比如用 [RealDenseFace](https://arxiv.org/abs/2608.09238) 或者 [Pixel3DMM](https://simongiebenhain.github.io/pixel3dmm/)。
-
-经过测试我们发现RealDenseFace预测的UV会更准一些。
-
-<figure class="swiftcap-flow no-heti">
+我们用 [RealDenseFace](https://arxiv.org/abs/2608.09238)（下面简称 RDF）为每张照片估计这份对应。下图的黄点标在上唇边缘。正面照里嘴巴基本对称，侧面照里，远离相机的半边嘴唇被压得很窄。
 
 ```mermaid
 ---
@@ -107,300 +79,210 @@ flowchart TB
     uv --> side
 ```
 
-<figcaption>RealDenseFace提供的对应</figcaption>
-</figure>
+*从同一个 UV 位置出发，在两张照片上查到两个坐标。*
 
-有了这个对应，一个简单的做法就是用CNN提取每张照片的特征，按RealDenseFace给出的坐标把特征采样到 UV 空间，再把各个视角的特征融合起来，解码出RGB和XYZ。
+如果嘴角被另一侧的脸挡住，照着坐标取色就会取到前面的皮肤。所以我们还用预测的深度检查遮挡，再用照片里的前景和左右眼分区排除明显错位的对应。
 
-<figure class="swiftcap-flow no-heti">
+这份对应还帮我们把 VGGT 的点云摆正。选一组前脸模板顶点，用 RDF 找到它们在照片上的位置，到点图里读出 XYZ。同一个顶点有几次有效观测，就把这几个三维坐标取平均。这样就有了两组一一对应的点，可以求出把点云对齐到模板所需的旋转、平移和缩放。第一次对齐后，我们去掉误差最大的约两成点，再拟合一次。
+
+## 在每张照片里修正坐标
+
+最初我们拿到 RDF 的坐标，就直接去照片里采样。下面把特征换成肉眼能看懂的 RGB，看看三个视角各自展开的结果。
+
+![用 RealDenseFace 的坐标分别展开三个视角的去光照图](/images/SwiftCap/rdf-uv-views.webp)
+*三张图各取自一个机位，黑色区域缺少有效观测。*
+
+看唇线就知道这里有多敏感。在脸颊上平移两个像素，取到的颜色可能几乎不变。在唇线附近，同样的偏移却可能让一个机位取到嘴唇，另一个机位取到皮肤。几个视角的误差方向各不相同，直接融合，边界很容易糊。我们于是把 RDF 给的位置当作起点，让网络在附近再找一遍。
+
+### 两组特征怎样配对
+
+先看 UV 这一侧。我们把 UV 坐标、模板的三维坐标和部位编号拼成 6 个通道，在有效区域内把 1024 × 1024 的模板缩到 512 × 512，再用卷积网络提取特征。每一轮都从当前的 UV 特征里取出一个 32 维的查询向量 $Q$，描述这个位置要找什么。
+
+![UV 模板的 U 和 V 坐标](/images/SwiftCap/channels/uv.webp)
+*UV 坐标（U、V）*
+![标准 FLAME 人脸在 UV 空间的三维坐标](/images/SwiftCap/channels/flame-xyz.webp)
+*FLAME 坐标（X、Y、Z）*
+![UV 模板的部位编号](/images/SwiftCap/channels/uv-parts.webp)
+*部位解析*
+
+照片这一侧有 10 个通道。同样是嘴唇，RGB 能帮我们分辨边界，三维坐标能告诉我们大概在脸上的什么位置，相机射线则保留了从哪个方向拍到这里的信息。
+
+![去光照图的红、绿、蓝三个通道](/images/SwiftCap/channels/diffuse-rgb.webp)
+*去光照图（R、G、B）*
+![VGGT 点云对齐到 FLAME 后的三维坐标](/images/SwiftCap/channels/vggt-xyz.webp)
+*VGGT 坐标（X、Y、Z）*
+![相机射线方向在三个坐标轴上的分量](/images/SwiftCap/channels/ray.webp)
+*射线方向（x、y、z）*
+![照片中每个像素的部位编号](/images/SwiftCap/channels/photo-parts.webp)
+*部位解析*
+
+模板和照片各用一个保留 512 × 512 分辨率的残差卷积网络，8 张照片共用其中的照片编码器。每个像素得到两个 32 维向量，$K$ 用来和 $Q$ 比较，$V$ 是找到位置以后要带回 UV 的特征。照片只编码一次，两轮匹配都可以回来查。
+
+代码里两边的 XYZ 都乘了 10。比如人脸上相距 8 厘米的两个点，用米表示相距 0.08，换成分米就是 0.8。这样坐标的数值和 RGB、射线分量更接近，点云和模板的相对位置没有变。
+
+### 第一轮找大致位置，第二轮跟着移动
+
+如果上唇的一个点要在整张照片里找，8 个视角就要比较 $8\times512^2$ 个位置，约 210 万个。而 512 × 512 的 UV 图里有 133,223 个有效点。既然已经有了初始位置，每张照片就只需要看初始位置附近的一个 $9\times9$ 窗口。
+
+这个窗口开多大合适？我们早期统计过 RDF 的位置误差。以预测点为中心，横纵各放宽 2 个像素，能覆盖 55.03% 的参考位置。放宽到 4 个像素，覆盖率是 87.72%，放宽到 8 个像素则是 98.21%。这个统计只回答参考点有没有落在窗口里，落进来了还得把它找出来。
+
+| 轮次 | 窗口中心 | 相邻采样点的间距 | 单轴覆盖范围 |
+| --- | --- | ---: | ---: |
+| 第一轮 | RDF 给的位置 | 2 像素 | ±8 像素 |
+| 第二轮 | 第一轮修正后的位置 | 1 像素 | ±4 像素 |
+
+第一轮先把 $K$ 做一次 2 × 2 平均池化。在窗口里取 81 个 $K$，分别和 $Q$ 做缩放点积，得到一张 9 × 9 的相关图。卷积网络根据这些分数和附近 UV 点的匹配情况，预测这个机位下坐标该往哪边移、移多少。
+
+举个例子，RDF 把唇线标在了第 200 列。第一轮向右修正了 4 个原图像素，第二轮的窗口就从第 200 列移到了第 204 列。第二轮再往右修正 3 个像素，最后就到了第 207 列。**窗口规定了这一轮能看到哪些位置，累计位移可以超过第二轮的 4 个像素。** 代码里也没有把每次预测的位移强行截在窗口边缘。
+
+### 一个视角取一个点，再决定各占多少
+
+上面 81 个位置只用来找坐标。坐标修正好以后，每个有效视角只留一个位置。两轮都回到原分辨率的 $K$ 和 $V$ 上做双线性采样，所以坐标也可以落在两个像素之间。
+
+这时再算一次相似度，比较的是**不同机位**。查询来自 UV，键和值来自照片，所以这里用的是交叉注意力。设 $p_v$ 是第 $v$ 张照片里修正后的位置，$\mathcal V$ 是能看到这个点的机位集合，那么带回来的特征为
+
+$$
+\begin{aligned}
+s_v&=\frac{Q^\top K_v(p_v)}{\sqrt{32}},\\
+w_v&=\frac{\exp(s_v)}{\sum_{j\in\mathcal V}\exp(s_j)},\\
+F&=\sum_{v\in\mathcal V}w_v V_v(p_v).
+\end{aligned}
+$$
+
+某张照片没拍到这里，就不参加这次分配。原来有观测、修正后却全部落到了前景外，就退回上一轮坐标。从一开始就没有任何观测的点，融合特征为零。
+
+我们对 $F$ 做一次线性投影，加回当前的 UV 特征，再过一个前馈网络，接着在 UV 图上做自注意力。在 128 × 128 和 64 × 64 两层看附近的区域，到 32 × 32 时看整张脸。这样第二轮再找上唇时，$Q$ 里已经带上了第一轮从照片里读到的嘴形和颜色信息。
+
+## 从 UV 特征得到网格和贴图
+
+到这里，上唇这个点已经从多个视角取回了特征。把前面的步骤连起来看，有两样东西一路往后传，一样是逐渐带上个人特征的 UV 图，另一样是这个点在各张照片里不断修正的坐标。
 
 ```mermaid
 ---
 config:
   flowchart:
     diagramPadding: 5
-    nodeSpacing: 40
+    nodeSpacing: 18
     rankSpacing: 28
     curve: basis
 ---
 flowchart TB
-    accTitle: 从正面和侧面照片提取 CNN 特征，按 RealDenseFace 坐标采样到 UV 空间，融合后分别解码出 RGB 和 XYZ
-    front@{ img: "/images/SwiftCap/flow/front.webp", w: 114, constraint: "on" }
-    side@{ img: "/images/SwiftCap/flow/side.webp", w: 114, constraint: "on" }
-    frontFeatures@{ img: "/images/SwiftCap/flow/cnn-front.webp", w: 114, constraint: "on" }
-    sideFeatures@{ img: "/images/SwiftCap/flow/cnn-side.webp", w: 114, constraint: "on" }
-    frontUV@{ img: "/images/SwiftCap/flow/cnn-front-uv.webp", w: 114, constraint: "on" }
-    sideUV@{ img: "/images/SwiftCap/flow/cnn-side-uv.webp", w: 114, constraint: "on" }
-    fused@{ img: "/images/SwiftCap/flow/cnn-fused.webp", w: 124, constraint: "on" }
-    rgb@{ img: "/images/SwiftCap/flow/color-uv.webp", w: 114, constraint: "on" }
-    xyz@{ img: "/images/SwiftCap/flow/shape-uv.webp", w: 114, constraint: "on" }
-
-    front --> frontFeatures --> frontUV --> fused
-    side --> sideFeatures --> sideUV --> fused
-    fused -.-> rgb
-    fused -.-> xyz
+    accTitle: 两轮定位共享照片特征和网络参数，更新 UV 后联合解码
+    template@{ img: "/images/SwiftCap/flow/template.webp", label: "模板 · 6 通道", w: 182, constraint: "on" }
+    photo@{ img: "/images/SwiftCap/flow/photo.webp", label: "每个视角 · 10 通道", w: 238, constraint: "on" }
+    uv@{ img: "/images/SwiftCap/network/query.webp", label: "初始 UV 特征", w: 98, constraint: "on" }
+    kv@{ img: "/images/SwiftCap/network/key-value.webp", label: "照片特征 K、V", w: 202, constraint: "on" }
+    coarse["第一轮 · 间距 2 px"]
+    fine["第二轮 · 间距 1 px"]
+    rdf["RDF 初始坐标"]
+    fused@{ img: "/images/SwiftCap/network/fused.webp", label: "更新后的 UV 特征", w: 106, constraint: "on" }
+    decoder["共享解码器"]
+    template --> uv
+    photo --> kv
+    uv --> coarse
+    rdf --> coarse
+    kv --> coarse
+    coarse -->|UV 特征和新坐标| fine
+    kv --> fine
+    fine --> fused --> decoder
+    decoder --> geom["顶点位移"]
+    decoder --> rgb["漫反射 RGB"]
 ```
 
-<figcaption>基于RealDenseFace的对应融合特征</figcaption>
-</figure>
+*两轮都先在照片里修正位置，再融合各个机位的观测。图中的特征用伪彩色表示。*
 
-但训练结果跑出来一看，脸的形状已经挺像了，漫反射贴图却很糊，丢了不少细节。一个合理的怀疑是RealDenseFace给的坐标有偏差，虽然CNN提取的特征对位置没那么敏感，对于某一个视角偏一两个像素可能也没什么，但如果不同视角朝着不同方向偏移，最后融合的时候就很难保留高频细节了，而几何的高频信息比较少，所以重建效果会比较好。
+两轮匹配共用参数。第二轮结束后，共享解码器把 UV 特征连续放大两次，一次输出 6 个通道。
 
-![按RealDenseFace给出的坐标，将三个视角的漫反射贴图分别投影到UV空间](/images/SwiftCap/rdf-uv-views.webp)
+- **前三个通道存位移。** 在每个模板顶点的 UV 坐标上取一个三维偏移，换算成米，加到对应的模板顶点上。三角形的连接关系沿用模板。
+- **后三个通道存颜色。** 经 sigmoid 得到漫反射 RGB，保留整张 2048 × 2048 贴图。
 
-## 交叉注意力
+![未贴图的人脸网格](/images/SwiftCap/network/mesh.webp)
+![贴上漫反射贴图后的人脸](/images/SwiftCap/network/textured.webp)
+*早期样例用来说明两份输出的关系。左边的网格决定轮廓，右边的颜色来自贴图。*
 
-那能不能让网络自己去照片里找，看看上唇的这个点应该取哪些位置的特征？这个问题就很适合用Transformer里的交叉注意力来做，查询每一个UV空间应该注意图片空间哪个区域的特征，具体到我们的任务里，Q来自UV空间，K和V来自照片，具体来说通过他们的输入如下：
+最后保存为 `mesh.obj`、`diffuse.mtl` 和 `diffuse.png`。位移图和颜色图虽然一样大，几何最终只在 3,637 个顶点上取值。把贴图放大到 2K，网格上的三角形数量依然没变。
 
-- 把UV坐标、标准FLAME人脸在UV空间的 XYZ和部位解析图拼起来，一共是2+3+1=6个通道，使用U-Net提取特征后得到 **Q**。
+## 训练时怎样比较几何和颜色
 
-<div class="swiftcap-channels" role="group" aria-label="Q 的 6 个 UV 输入通道">
-  <figure style="--channels: 2">
-    <img src="/images/SwiftCap/channels/uv.webp" width="2128" height="1184" loading="lazy" alt="UV 模板的 U 和 V 坐标" />
-    <figcaption>UV坐标（U、V）</figcaption>
-  </figure>
-  <figure style="--channels: 3">
-    <img src="/images/SwiftCap/channels/flame-xyz.webp" width="3192" height="1184" loading="lazy" alt="标准 FLAME 人脸在 UV 空间的三维坐标" />
-    <figcaption>FLAME坐标（X、Y、Z）</figcaption>
-  </figure>
-  <figure style="--channels: 1">
-    <img src="/images/SwiftCap/channels/uv-parts.webp" width="1064" height="1184" loading="lazy" alt="UV 模板的部位编号" />
-    <figcaption>部位解析</figcaption>
-  </figure>
-</div>
+### 上唇的顶点应该放在哪里？
 
-- 把去光照后的RGB、VGGT估计并对齐后的XYZ、相机射线方向和照片里的部位解析图拼起来，一共是3+3+3+1=10个通道。用U-Net提取特征后，再用两个1×1卷积分别得到**K和V**。
+给定一张扫描出来的人脸，把上唇的顶点吸到离它最近的表面，看起来就对齐了。可沿着嘴唇往旁边滑两毫米，这个点依然贴在表面上。只看它离扫描面有多远，分不出哪一个位置更合适。
 
-<div class="swiftcap-channels" role="group" aria-label="K 和 V 共用的 10 个照片输入通道">
-  <figure style="--channels: 3">
-    <img src="/images/SwiftCap/channels/diffuse-rgb.webp" width="1596" height="592" loading="lazy" alt="去光照图的红、绿、蓝三个通道" />
-    <figcaption>去光照图（R、G、B）</figcaption>
-  </figure>
-  <figure style="--channels: 3">
-    <img src="/images/SwiftCap/channels/vggt-xyz.webp" width="1596" height="592" loading="lazy" alt="VGGT 点云对齐到 FLAME 后的三维坐标" />
-    <figcaption>VGGT 坐标（X、Y、Z）</figcaption>
-  </figure>
-  <figure style="--channels: 3">
-    <img src="/images/SwiftCap/channels/ray.webp" width="1596" height="592" loading="lazy" alt="相机射线方向在三个坐标轴上的分量" />
-    <figcaption>射线方向（x、y、z）</figcaption>
-  </figure>
-  <figure style="--channels: 1">
-    <img src="/images/SwiftCap/channels/photo-parts.webp" width="532" height="592" loading="lazy" alt="照片中每个像素的部位编号" />
-    <figcaption>部位解析</figcaption>
-  </figure>
-</div>
+准备训练数据时，我们先把已有的 FLAME 网格放回拍摄时的三维空间，再微调 3,059 个面部顶点的位置，眼球留在原位。拿上唇的一个顶点来说，配准时要兼顾三件事。
 
-## 局部注意力的范围
+- **从照片里看。** 用 RDF 找出同一个顶点在各张照片上的位置。至少有三个机位看见它，而且观察方向分得足够开，才用这些对应约束顶点的位置。投影偏差大的观测会被降权。
+- **从表面看。** 如果有扫描点云，就在附近取 16 个点估计一个小平面。如果有网格，就找最近的三角形。沿局部法线量距离，尽量让顶点贴住表面。碰到扫描缺口，连最近的点都可能在几毫米外。距离达到 6 毫米时，这个匹配就不再牵着顶点走。
+- **再看看旁边的顶点。** 上唇这一排点可以一起移动，但如果只有一个点突然跑向嘴角，连着它的几条边就会被拉长。我们既限制每个点离初始位置有多远，也惩罚相邻两点的位移差。原来的边越短，同样的位移差对形状影响越大，惩罚也越重。
 
-如果在全图上算交叉注意力，上唇这个点的Q就要和照片里每个位置的K做一次点积。一张照片有512×512个位置，16个视角算下来，**光这一个点就要做约419万次点积**，而用来匹配的UV图上有13万多个有效点，所以必须要缩小注意力范围。
+挪完以后还得检查边长和三角形的朝向，防止把面片拉得太长，甚至翻过来。嘴唇闭合时，上下唇本来就可能挨在一起。配准前先记下原网格里哪些面片已经相交，配准后如果多出了相交的面片，就把这一小块和周围顶点的位移往回收一点。这样修正上唇时，不必把远处已经对好的鼻尖也拉回来。
 
-既然RealDenseFace已经给出了这个点在每张照片里的大致位置，那我们只在附近算注意力就行了。不过紧接着就又引入了一个问题，这个附近的范围是多大呢？
+读入训练数据时，用前面给 VGGT 对齐的那组前脸锚点，把配准好的网格也对齐到模板，再按编号计算预测顶点和参照顶点的平均距离。**离线配准只用来制作训练标签。推理时，给 8 张新照片就够了。**
 
-于是我们做了实验，以预测位置为中心画一个正方形窗口，参考位置落在窗口内的比例就是覆盖率，得到的结果如下：
+### 为什么要渲染两张贴图？
 
-| 单轴范围 | 像素数 | 覆盖率 |
-| :--- | ---: | ---: |
-| ±2 像素 | 25 | 55.03% |
-| ±4 像素 | 81 | 87.72% |
-| **±8 像素** | **289** | **98.21%** |
-| ±16 像素 | 1,089 | 99.76% |
+只看最终结果，唇线模糊的时候很难判断到底是哪一步出了问题。网络也许从一开始就找偏了，也许找对了，解码时却把细节抹掉了。
 
-横纵方向各取 **±8 个像素** 就能覆盖 98.21% 的参考位置。此外，超过一半的参考位置都落在中间的5×5区域。所以我们在中间采得密一些，越往外采得越稀，使用下图右侧的采样方式，左图用作对照：
+所以训练时我们多做一张**采样贴图**。沿用第二轮的坐标和机位权重，把 $V$ 换成原来的去光照 RGB，直接融合出一张 512 × 512 的图。这样颜色要想取对，坐标和机位权重就得跟着调整。这条路径绕过了解码器，推理时可以去掉。
 
-![橙点是预测位置，红叉是参考位置，圆圈标出离红叉最近的采样点。](/images/SwiftCap/sampling-grids.svg)
+两张贴图分别贴到同一个预测网格上，从训练数据标定好的 8 个机位渲染，逐张与对应的去光照图比较。采样图没有观测的地方不计入它的损失。渲染时固定顶点，避免纹理误差通过投影直接拉动网格。
 
-同样采 81 个点，按左图等间距采样，有 77.48% 的参考位置能在 1 个像素内找到有效采样点。换成右图的采样方式，这个比例提高到了 **91.62%**，可以有效提高比例。
+两张图都沿用 [STFR 的纹理损失](https://github.com/yxuhan/STFR/blob/7ef2d358b2a8047b4519f8b389783bce0e091ca4/texture/build_texture.py#L394-L402)，比较水平、垂直方向的图像梯度（Sobel 算子），再用 LPIPS 比较图像特征。顶点距离以米计，当前的组合是
 
-## 网络架构
+$$
+\begin{aligned}
+L_{\mathrm{tex}} &= 10 L_{\mathrm{grad}} + 0.1 L_{\mathrm{LPIPS}},\\
+L &= 20 L_{\mathrm{vertex}} + L_{\mathrm{tex}}^{\mathrm{decoded}}
++ L_{\mathrm{tex}}^{\mathrm{sampled}}.
+\end{aligned}
+$$
 
-<figure class="swiftcap-flow swiftcap-network no-heti">
-<div class="network-stage">
-  <div class="stage-title">
-    <b>特征编码</b><span>Q、K、V 各为 512 × 512 × 32</span>
-  </div>
+## 研究中遇到的问题
 
-```mermaid
----
-config:
-  flowchart:
-    wrappingWidth: 82
-    diagramPadding: 6
-    nodeSpacing: 14
-    rankSpacing: 42
-    curve: linear
----
-flowchart LR
-    accTitle: UV 模板和每个视角的照片分别编码，得到共享的 Q 和逐视角的 K、V
-    atlas@{ img: "/images/SwiftCap/flow/template.webp", label: "UV 模板 · 1024² × 6", w: 201, constraint: "on" }
-    photo@{ img: "/images/SwiftCap/flow/photo.webp", label: "每个视角 · 512² × 10", w: 262, constraint: "on" }
-    uvNet@{ img: "/images/SwiftCap/network/unet.svg#half", label: "U-Net", w: 106, constraint: "on" }
-    photoNet@{ img: "/images/SwiftCap/network/unet.svg", label: "U-Net", w: 106, constraint: "on" }
-    query@{ img: "/images/SwiftCap/network/query.webp", label: "Q", w: 80, constraint: "on" }
-    kv@{ img: "/images/SwiftCap/network/key-value.webp", label: "K 和 V", w: 170, constraint: "on" }
-    atlas --> uvNet -->|1×1| query
-    photo --> photoNet -->|1×1| kv
-```
+### 用图像梯度监督，整张脸亮了一点怎么办？
 
-</div>
-<div class="network-stage">
-  <div class="stage-title">
-    <b>局部匹配与视角融合</b><span>仅展示 16 个视角中的 3 个</span>
-  </div>
+假设两张图的唇线完全重合，第二张图每个像素都亮了 0.05。逐像素算 L1，每个位置都差 0.05。换成比较相邻像素的变化，在区域内部，这个常数就消掉了。反过来，唇线向下错一行，原来有边缘的地方变平了，旁边又多出一条边，梯度误差就会把这两处标出来。
 
-```mermaid
----
-config:
-  flowchart:
-    wrappingWidth: 88
-    diagramPadding: 6
-    nodeSpacing: 12
-    rankSpacing: 48
-    curve: basis
----
-flowchart LR
-    accTitle: 在各视角的上唇附近分别采样 K 和 V，生成逐视角 UV 特征，再沿视角维加权融合
-    front@{ img: "/images/SwiftCap/network/local-front.webp", w: 246, constraint: "on" }
-    oblique@{ img: "/images/SwiftCap/network/local-oblique.webp", w: 246, constraint: "on" }
-    side@{ img: "/images/SwiftCap/network/local-side.webp", w: 246, constraint: "on" }
-    frontUV@{ img: "/images/SwiftCap/network/matched-front.webp", w: 96, constraint: "on" }
-    obliqueUV@{ img: "/images/SwiftCap/network/matched-oblique.webp", w: 96, constraint: "on" }
-    sideUV@{ img: "/images/SwiftCap/network/matched-side.webp", w: 96, constraint: "on" }
-    fused@{ img: "/images/SwiftCap/network/fused.webp", label: "融合特征", w: 124, constraint: "on" }
-    front --> frontUV --> fused
-    oblique -->|对 V 加权| obliqueUV -->|视角加权| fused
-    side --> sideUV --> fused
-```
+这也说明了梯度损失的局限。两张图的明暗变化一致，底色仍然可能不同。现在还有 LPIPS 这一项，不过检查结果时，我还是会把贴图单独打开，看看大块皮肤的颜色有没有漂。
 
-</div>
-<div class="network-stage">
-  <div class="stage-title">
-    <b>几何与漫反射解码</b><span>XYZ、RGB 各为 1024 × 1024 × 3</span>
-  </div>
+### 既然网络会选视角，训练时为什么还要按朝向加权？
 
-```mermaid
----
-config:
-  flowchart:
-    wrappingWidth: 82
-    diagramPadding: 6
-    nodeSpacing: 14
-    rankSpacing: 34
-    curve: basis
----
-flowchart LR
-    accTitle: 两个解码器分别预测 XYZ 和漫反射 RGB，按顶点 UV 从 XYZ 图中采样 FLAME 网格，再贴上漫反射贴图
-    fused@{ img: "/images/SwiftCap/network/fused.webp", label: "融合特征", w: 96, constraint: "on" }
-    geometry@{ img: "/images/SwiftCap/network/decoder.svg", label: "双线性 ×2", w: 98, constraint: "on" }
-    diffuse@{ img: "/images/SwiftCap/network/decoder.svg", label: "PixelShuffle ×2", w: 98, constraint: "on" }
-    xyz@{ img: "/images/SwiftCap/flow/shape-uv.webp", label: "XYZ", w: 92, constraint: "on" }
-    rgb@{ img: "/images/SwiftCap/flow/color-uv.webp", label: "漫反射 RGB", w: 92, constraint: "on" }
-    mesh@{ img: "/images/SwiftCap/network/mesh.webp", label: "3,637 个顶点", w: 104, constraint: "on" }
-    face@{ img: "/images/SwiftCap/network/textured.webp", label: "贴图效果", w: 122, constraint: "on" }
-    fused --> geometry --> xyz --> mesh
-    fused --> diffuse --> rgb
-    mesh -.-> face
-    rgb -..-> face
-```
+同一块脸颊，正对相机时能铺开几十个像素，转到侧面时可能挤在几列里。我们希望分辨这一块纹理的细节时，正对它的机位多提供一些监督。
 
-</div>
-</figure>
+网络按 $Q$ 和 $K$ 的相似度决定从哪几张照片读特征。等贴图渲染出来，要判断唇线画得准不准，该从哪个角度看？
 
-## 为什么让解码器预测残差？
+对同一个三角形，渲染器先找出能拍到它的机位。再算面法线和指向相机的方向之间的夹角余弦，把负值截成零，乘以 100，在这些机位之间做 softmax。假设两个机位的余弦分别是 0.95 和 0.90，看起来只差一点，前者的权重却是后者的 $e^{95-90}\approx 148$ 倍。
 
-假设我们已经从 16 张照片里找到了鼻尖的位置，融合出来的鼻尖只比真实位置低了 2 毫米。能不能让网络只学会把鼻尖抬高这 2 毫米？
+所以这块皮肤可以从几张照片里一起取色，检查纹理细节时却可能主要看其中一张。这个朝向权重只用在训练时的图像梯度项上。
 
-解码之前，光靠这些点云能把脸型恢复到什么程度？我们随机选了 64 个人，每人取一帧，按 RealDenseFace 给出的初始坐标融合 16 个视角的 VGGT 点云，再和配准网格比较。直接用标准 FLAME 模板，脸部的平均顶点误差是 **6.56 mm**。换成融合后的几何，误差是 **3.56 mm**。这里统计的脸部不含耳朵和眼球。
+### 两轮共用一套参数，反向传播时梯度怎么算？
 
-所以我们保留融合出来的脸型，让几何解码器给每个 UV 点预测一个三维偏移，再把偏移加到这个点的初始位置上。网络要学的是每个位置还差多少，这个差值就是**残差**。漫反射贴图也一样，先从去光照照片里取回颜色，再预测每个位置的 RGB 需要调整多少。
+代码里只在第二轮结束后算一次损失。第二轮既直接用了这套参数，又用到了第一轮更新的坐标和特征。反向传播时，梯度会沿这两条路径回到同一份参数上，贡献相加。这里没有两份逐轮损失要取平均。
 
-我们把两个解码器最后一层的权重和偏置都初始化为 0。这样，在第一次更新参数之前，网络输出的就是融合出来的人脸。已经对准的地方，预测 0 就能保留原来的结果。
+### 顶点编号一样，几何监督就能混在一起用吗？
 
-上面的实验只测了初值。残差能让网络更快收敛，还是也能提高最终精度？要回答这个问题，还得固定输入和训练设置，分别训练直接预测和残差预测两版，比较它们达到相同误差需要多少步，以及收敛后的误差。
+以前做过一次初值实验。我们选了 64 个人，每人取一帧，用当时的 16 视角设置，按 RDF 坐标融合点云。只看脸部，排除耳朵和眼球，标准模板到配准网格的平均顶点误差是 6.56 毫米，融合后是 3.56 毫米。这个数字说的是**当时的初值离那一套配准结果有多远**。
 
-<style>
-.swiftcap-network .network-stage {
-  --accent: #548cb6;
-  padding: 0.75rem;
-  background: color-mix(in srgb, var(--accent) 5%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 33%, transparent);
-  border-radius: 8px;
-}
+换一套数据，先要排除整体坐标系的差异。假设对齐到模板的变换是 $S$，原来从模型到世界的变换是 $G$。把顶点换成 $Sx$ 时，还要把后者改成 $GS^{-1}$。这样 $GS^{-1}(Sx)=Gx$，顶点在原照片上的投影才不会跟着跑。
 
-.swiftcap-network .network-stage + .network-stage {
-  --accent: #38917b;
-  margin-top: 0.65rem;
-}
+剩下的局部偏差怎么查？我们从 5 个数据集里取了 211 个人，每人一帧。每次把 8 张照片中的一张藏起来，用另外至少 3 个有效机位的 RDF 对应三角化出一个三维点。再把它和原有参考网格上同编号的顶点分别投到藏起来的那张照片上，看谁更接近这张照片的 RDF 坐标。
 
-.swiftcap-network .network-stage:last-of-type {
-  --accent: #9280b5;
-}
+| 预测留出机位上的位置 | AVA256 | FaceScape |
+| --- | ---: | ---: |
+| 投影原有参考网格 | 1.71 px | 4.46 px |
+| 用其余机位三角化后再投影 | 0.92 px | 0.92 px |
 
-.swiftcap-network .stage-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.125rem 0.6rem;
-  margin: 0 0 0.5rem 0.25rem;
-  line-height: 1.45;
-}
+这两组各取了 64 个人，先在每帧内取误差中位数，再对人取中位数。只看第二行，两组照片里的 RDF 对应差不多一样稳定。看第一行，参考网格和 RDF 之间的距离，FaceScape 上却是 AVA256 上的 2.6 倍。
 
-.swiftcap-network .stage-title span {
-  margin-left: auto;
-  font-size: 0.8rem;
-  opacity: 0.78;
-}
+同一个编号，在一套网格上可能落在唇线上，在另一套上却落在唇线下面。直接混在一起训练，网络看到两张很相似的嘴，收到的要求却可能是一次往上挪，一次往下挪。
 
-@media (max-width: 540px) {
-  .swiftcap-network .stage-title span {
-    order: 1;
-    width: 100%;
-  }
-}
+### 投影对齐了，脸型就更准了吗？
 
-.swiftcap-network .labelBkg,
-.swiftcap-network .labelBkg p,
-.swiftcap-network .edgeLabel {
-  background: transparent !important;
-}
+假如八个机位都把上唇的同一个点往嘴角偏了一点，互相验证的误差仍然很小。我们又做了一次实验，这次藏起来的是扫描点。
 
-.swiftcap-network .edgeLabel foreignObject {
-  transform: translateY(-15px);
-}
+从 FaceScape 的 60 份扫描里各随机留出 20% 的点，用其余点做配准。先挑出离初始网格不超过 5 毫米的留出点，配准前后都用这一批点，量它们到最近三角形的距离。
 
-.swiftcap-network .nodeLabel,
-.swiftcap-network .edgeLabel {
-  font-size: 15px;
-  white-space: nowrap;
-}
+有 1 份没通过网格检查。余下 59 份里，每张脸的距离中位数都下降了。把这 59 个数再取一次中位数，配准前是 **0.282 毫米**，配准后是 **0.223 毫米**。
 
-.swiftcap-network .flowchart-link {
-  stroke-width: 1.4px !important;
-}
+这批点只在本轮配准时留了出来，最初拟合 FLAME 时可能已经用过。0.223 毫米衡量的是训练标签贴合扫描面的程度，不能当作 SwiftCap 在新照片上的重建误差。
 
-.swiftcap-flow pre.mermaid {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent !important;
-  letter-spacing: normal;
-}
-
-.swiftcap-channels {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1rem;
-  margin: 1.5rem 0;
-}
-
-article .swiftcap-channels > figure {
-  width: max(100px, calc(var(--channels) * min(33.33%, 104px)));
-  margin: 0;
-}
-
-article:has(.swiftcap-flow) table {
-  display: table;
-  width: 100%;
-  font-variant-numeric: tabular-nums;
-}
-</style>
+回头看上唇的例子，顶点往外凸了两毫米，量它到扫描面的距离很容易发现。沿着唇线滑了两毫米，距离可能几乎没变。这时候，照片里的嘴角在哪里就很重要了。

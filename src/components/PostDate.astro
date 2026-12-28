@@ -3,20 +3,21 @@ interface Props {
   date: Date
   updatedDate?: Date
   minutes: number
+  lectures: number
 }
 
-const { date, updatedDate, minutes } = Astro.props
-const duration = new Intl.NumberFormat('zh', { style: 'unit', unit: 'minute' }).format(minutes)
+const { date, updatedDate, minutes, lectures } = Astro.props
+const duration = lectures ? `${lectures} 讲` : `${minutes} 分钟`
 const formatDate = (value: Date) => value.toISOString().slice(0, 10)
 ---
 
 <div class="post-meta">
-  <time datetime={formatDate(date)}>
-    {formatDate(date)}
+  <time datetime={formatDate(date)} title="发布">
+    {formatDate(date).replaceAll('-', '.')}
   </time>
   {updatedDate && (
     <time datetime={formatDate(updatedDate)}>
-      更新 {formatDate(updatedDate)}
+      更新 {formatDate(updatedDate).replaceAll('-', '.')}
     </time>
   )}
   <span>

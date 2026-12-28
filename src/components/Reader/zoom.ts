@@ -14,8 +14,8 @@ function distance(a: Point, b: Point) {
 }
 
 export function setupZoom(dialog: HTMLDialogElement) {
-  const media = Array.from(document.querySelectorAll<HTMLElement>('#post-content img, #post-content pre.mermaid, .result > img'))
-    .filter(el => !el.closest('a, button, .mermaid img, [data-no-zoom], [aria-hidden="true"]'))
+  const media = Array.from(document.querySelectorAll<HTMLElement>('#post-content :is(img, pre.mermaid, walnut-compare), .result > img'))
+    .filter(el => !el.closest('a, button, .mermaid img, walnut-compare img, [data-no-zoom], [aria-hidden="true"]'))
   let images: HTMLElement[] = []
   const stage = dialog.querySelector<HTMLElement>('.zoom-stage')!
   const count = dialog.querySelector<HTMLElement>('.position')!
@@ -33,6 +33,7 @@ export function setupZoom(dialog: HTMLDialogElement) {
   let tap: { position: Point, time: number } | undefined
   let index = 0
   let photo: HTMLImageElement | SVGSVGElement | undefined
+  let comparison: HTMLElement | undefined
   let restoreDiagram: (() => void) | undefined
   let restorePosition: (() => void) | undefined
   let frame: DOMRect
@@ -42,7 +43,7 @@ export function setupZoom(dialog: HTMLDialogElement) {
   let y = 0
 
   function paint() {
-    if (!photo)
+    if (!photo?.isConnected)
       return
     const limit = (value: number, delta: number) => delta <= 0 ? 0 : Math.max(-delta / 2, Math.min(delta / 2, value))
     x = limit(x, size.w * scale - frame.width)
@@ -62,6 +63,13 @@ export function setupZoom(dialog: HTMLDialogElement) {
       photo.style.height = `${size.h * scale}px`
       photo.style.transform = `translate(${x}px, ${y}px)`
     }
+    else if (comparison) {
+      // Both photographs move under a single divider fixed to the visible crop.
+      comparison.style.width = `${Math.min(frame.width, size.w * scale)}px`
+      comparison.style.height = `${Math.min(frame.height, size.h * scale)}px`
+      comparison.style.setProperty('--width', `${size.w * scale}px`)
+      comparison.style.setProperty('--pan', `translate(${x}px, ${y}px)`)
+    }
     else {
       photo.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
     }
@@ -77,7 +85,8 @@ export function setupZoom(dialog: HTMLDialogElement) {
 
   function resize() {
     frame = stage.getBoundingClientRect()
-    if (!photo)
+    // A resize can arrive while the first half of a comparison is decoding.
+    if (!photo?.isConnected)
       return
     if (photo instanceof SVGSVGElement) {
       const { width, height } = photo.viewBox.baseVal
@@ -90,8 +99,10 @@ export function setupZoom(dialog: HTMLDialogElement) {
       const [w, h] = images[index].dataset.originalSize?.split('x').map(Number) ?? [photo.naturalWidth, photo.naturalHeight]
       const factor = Math.min(1.5, frame.width / w, frame.height / h)
       size = { w: w * factor, h: h * factor }
-      photo.style.width = `${size.w}px`
-      photo.style.height = `${size.h}px`
+      if (!comparison) {
+        photo.style.width = `${size.w}px`
+        photo.style.height = `${size.h}px`
+      }
     }
     paint()
   }
@@ -113,6 +124,7 @@ export function setupZoom(dialog: HTMLDialogElement) {
     x = y = 0
     restoreDiagram?.()
     restoreDiagram = undefined
+    comparison = undefined
     photo = undefined
     stage.replaceChildren()
   }
@@ -126,23 +138,23 @@ export function setupZoom(dialog: HTMLDialogElement) {
     placeholder.setAttribute('aria-hidden', 'true')
     const style = svg.style.cssText
     svg.replaceWith(placeholder)
-    stage.classList.toggle('swiftcap-network', !!source.closest('.swiftcap-network'))
+    stage.classList.toggle('diagram-steps', !!source.closest('.diagram-steps'))
     stage.append(svg)
     photo = svg
     restoreDiagram = () => {
       svg.style.cssText = style
       placeholder.replaceWith(svg)
-      stage.classList.remove('swiftcap-network')
+      stage.classList.remove('diagram-steps')
     }
     resize()
   }
 
   function describe(image: HTMLElement) {
-    if (!(image instanceof HTMLImageElement))
+    if (image.matches('pre.mermaid'))
       return image.querySelector('svg > title')?.textContent || '流程图'
     const caption = image.closest('figure')?.querySelector('figcaption')?.cloneNode(true) as HTMLElement | undefined
     caption?.querySelectorAll('a').forEach(link => link.remove())
-    return caption?.textContent?.trim() || image.alt
+    return caption?.textContent?.trim() || image.getAttribute('alt') || image.getAttribute('aria-label') || ''
   }
 
   async function show(at: number) {
@@ -158,7 +170,7 @@ export function setupZoom(dialog: HTMLDialogElement) {
     const text = document.createElement('span')
     text.textContent = describe(image)
     legend.replaceChildren(text)
-    if (!(image instanceof HTMLImageElement)) {
+    if (image.matches('pre.mermaid')) {
       stage.removeAttribute('aria-busy')
       showDiagram(image)
       return
@@ -167,13 +179,18 @@ export function setupZoom(dialog: HTMLDialogElement) {
     fit.setAttribute('aria-label', '100%，适应窗口')
     smaller.disabled = larger.disabled = true
     stage.setAttribute('aria-busy', 'true')
-    const current = new Image()
+    const sources = image instanceof HTMLImageElement ? [image] : [...image.querySelectorAll('img')]
+    const frames = sources.map((source) => {
+      const frame = new Image()
+      frame.src = sources.length > 1 ? source.src : source.currentSrc || source.src
+      frame.alt = source.alt
+      frame.draggable = false
+      return frame
+    })
+    const [current] = frames
     photo = current
-    current.src = image.currentSrc || image.src
-    current.alt = image.alt
-    current.draggable = false
     try {
-      await current.decode()
+      await Promise.all(frames.map(frame => frame.decode()))
     }
     catch {
       if (photo === current) {
@@ -185,14 +202,25 @@ export function setupZoom(dialog: HTMLDialogElement) {
     // A second arrow key or a closed dialog may have superseded this request.
     if (photo !== current || !dialog.open)
       return
-    resize()
     stage.removeAttribute('aria-busy')
+    if (frames.length > 1) {
+      comparison = image.cloneNode(false) as HTMLElement
+      for (const frame of frames) {
+        const layer = document.createElement('span')
+        layer.append(frame)
+        comparison.append(layer)
+      }
+      stage.append(comparison)
+      resize()
+      return
+    }
     stage.append(current)
+    resize()
 
     // Keep the already visible preview under the user's fingers until the original decodes.
-    if (image.dataset.originalSize && current.src !== image.src) {
+    if (sources[0].dataset.originalSize && current.src !== sources[0].src) {
       const full = new Image()
-      full.src = image.src
+      full.src = sources[0].src
       full.alt = current.alt
       full.draggable = false
       try {
@@ -219,6 +247,8 @@ export function setupZoom(dialog: HTMLDialogElement) {
   const shortcuts = new Map([['ArrowLeft', prev], ['ArrowRight', next], ['+', larger], ['=', larger], ['-', smaller], ['0', fit]])
   dialog.onkeydown = (event) => {
     if (event.altKey || event.metaKey || event.ctrlKey)
+      return
+    if (event.target instanceof HTMLInputElement && !event.shiftKey && event.key.startsWith('Arrow'))
       return
     if (scale > min && !event.shiftKey && event.key.startsWith('Arrow')) {
       event.preventDefault()
@@ -251,7 +281,7 @@ export function setupZoom(dialog: HTMLDialogElement) {
   }, { passive: false })
 
   stage.onpointerdown = (event) => {
-    if (event.button !== 0 || pointers.size >= 2)
+    if (event.target instanceof HTMLInputElement || event.button !== 0 || pointers.size >= 2)
       return
     const here = point(event)
     origin = pointers.size ? undefined : here
@@ -275,8 +305,7 @@ export function setupZoom(dialog: HTMLDialogElement) {
   }
   stage.onlostpointercapture = event => pointers.delete(event.pointerId)
   stage.onpointerup = (event) => {
-    pointers.delete(event.pointerId)
-    if (!origin)
+    if (!pointers.delete(event.pointerId) || !origin)
       return
     const here = point(event)
     const dx = here.x - origin.x
@@ -326,14 +355,16 @@ export function setupZoom(dialog: HTMLDialogElement) {
       // Keep the SVG title and node labels readable outside the zoom button.
       const button = document.createElement('button')
       button.type = 'button'
-      button.className = 'expand-diagram'
+      button.className = 'expand-figure'
       image.removeAttribute('tabindex')
       image.append(button)
       trigger = button
     }
     trigger.setAttribute('aria-haspopup', 'dialog')
     trigger.setAttribute('aria-label', label ? `查看大图，${label}` : '查看大图')
-    image.onclick = () => {
+    image.onclick = (event) => {
+      if (image.matches('walnut-compare') && event.target !== trigger)
+        return
       // Freeze the order for this visit, even if another diagram finishes rendering.
       images = media.filter(el => el.onclick)
       // Restore the visible point of the original figure after a phone rotation.
@@ -355,7 +386,7 @@ export function setupZoom(dialog: HTMLDialogElement) {
   }
   function enableReadyMedia() {
     for (const el of media) {
-      if (!el.onclick && (el instanceof HTMLImageElement || el.querySelector(':scope > svg[viewBox]')))
+      if (!el.onclick && (!el.matches('pre.mermaid') || el.querySelector(':scope > svg[viewBox]')))
         enable(el)
     }
   }

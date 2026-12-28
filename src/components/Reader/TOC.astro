@@ -225,6 +225,7 @@ const groupSections = headings.length > 18
 .more[aria-expanded=true] svg { transform: rotate(90deg); }
 .sections { padding: .02rem 0 .44rem; margin-left: .52rem; font-size: .96em; }
 .sections a { display: block; padding: .44rem .5rem .44rem 1rem; border-left: 1px solid var(--line); }
+:global(html[data-notes]) .sections a.toc-links-h3 { color: var(--text); font-weight: 530; }
 .sections a.toc-links-h4 { padding-left: 1.88rem; }
 #toc-links-list :focus-visible { outline-offset: -2px; }
 #toc-links-list :is(a:hover, a[aria-current]), .current .chapter-title a, .current .number { color: var(--accent); }

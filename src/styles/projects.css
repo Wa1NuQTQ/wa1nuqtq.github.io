@@ -1,0 +1,124 @@
+/* Project papers and source links share one baseline with the article. */
+.project-resource-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .62rem 1.9rem;
+  margin-block: -.45rem 1.35rem;
+}
+.project-resource-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: .62rem;
+  min-height: 2.75rem;
+  font-size: .92rem;
+  font-weight: 510;
+  color: var(--blue);
+}
+.project-resource-links a::after {
+  content: '';
+  width: .91em;
+  height: .91em;
+  margin-left: -.35em;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 13 13 3M5 3h8v8' fill='none' stroke='black' stroke-width='1.45'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.project-resource-links a:hover,
+.project-resource-links a:focus-visible { color: var(--accent); }
+.project-resource-links a[href^="https://github.com/"]::before {
+  content: "";
+  width: 1.6rem;
+  height: 1.6rem;
+  background: var(--ink);
+  mask: url("/images/Walnut/github-mark.svg") center / contain no-repeat;
+}
+.project-resource-links a:is([href^="https://ai.nejm.org/"], [href^="https://jamanetwork.com/"])::before {
+  display: grid;
+  place-content: center;
+  width: 2.4rem;
+  height: 1.9rem;
+  border-radius: 4px;
+  font: bold .6rem/1 Georgia, serif;
+  color: #fff;
+  text-align: center;
+  white-space: pre;
+}
+.project-resource-links a[href^="https://ai.nejm.org/"]::before { content: "NEJM\A AI"; background: #8a2835; }
+.project-resource-links a[href^="https://jamanetwork.com/"]::before { content: "JAMA"; background: #245976; }
+@media (max-width: 590px) {
+  .project-resource-links { gap: .42rem 1.1rem; }
+  .project-resource-links:has(a + a) { justify-content: space-around; }
+  .project-resource-links:has(a + a) a { flex-direction: column; font-size: .84rem; gap: .3rem; }
+  .project-resource-links:has(a + a) a[href^="https://github.com/"]::before { margin-block: .15rem; }
+  .project-resource-links:has(a + a) a::after { display: none; }
+}
+
+/* Flowcharts and numbered architecture diagrams. */
+.heti .diagram pre.mermaid,
+.heti .diagram-steps pre.mermaid {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  letter-spacing: normal;
+}
+.heti [id$="-demo"],
+.heti [id$="-flow"] { scroll-margin-top: 5rem; }
+.heti .diagram-steps {
+  list-style: none;
+  padding: 0;
+  margin-block: 1.75rem;
+}
+.heti .diagram-steps .network-stage {
+  --accent: #548cb6;
+  padding: .75rem;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 33%, transparent);
+  border-radius: 8px;
+}
+.heti .network-stage + .network-stage { --accent: #38917b; margin-top: .65rem; }
+.heti .network-stage:last-of-type { --accent: #9280b5; }
+.heti .network-stage > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .125rem .6rem;
+  margin: 0 0 .5rem .25rem;
+  line-height: 1.45;
+  font-size: .8rem;
+  color: var(--muted);
+}
+.heti .network-stage > p strong { margin-right: auto; font-size: 1rem; color: var(--ink); }
+.heti[data-post="papers/swiftcap"] pre.mermaid { background: transparent !important; }
+.diagram-steps :is(.labelBkg, .labelBkg p, .edgeLabel) { background: transparent !important; }
+.diagram-steps .edgeLabel foreignObject { transform: translateY(-15px); }
+.diagram-steps :is(.nodeLabel, .edgeLabel) { font-size: 15px; white-space: nowrap; }
+.diagram-steps .flowchart-link { stroke-width: 1.4px !important; }
+
+/* Each channel in a SwiftCap strip has the same scale. */
+[data-post="papers/swiftcap"] .figure-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+}
+[data-post="papers/swiftcap"] .figure-grid figure { width: min(100%, 312px); }
+[data-post="papers/swiftcap"] .figure-grid figure:has(img[src$="/uv.webp"]) { width: min(66%, 208px); }
+[data-post="papers/swiftcap"] .figure-grid figure:has(img[src$="-parts.webp"]) { width: min(33%, 104px); }
+[data-post="papers/swiftcap"] img[src$="/uv-valid.png"] { max-width: min(100%, 384px); }
+.heti:is([data-post="papers/swiftcap"], [data-post="projects/eyegaze"]) table { width: 100%; }
+
+/* Match the heights of the two stages of the eye fitting example. */
+[data-post="projects/eyegaze"] { text-autospace: no-autospace; }
+[data-post="projects/eyegaze"] .figure-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(.5rem, 2vw, 1rem);
+}
+[data-post="projects/eyegaze"] .figure-grid img {
+  width: 100%;
+  height: clamp(8rem, 28vw, 15rem);
+  object-fit: contain;
+}
+[data-post="projects/eyegaze"] .figure-grid img[src*="/iris-"] { height: auto; aspect-ratio: 2.1; }
+@media (max-width: 480px) {
+  [data-post="projects/eyegaze"] :is(th, td) { padding-inline: .25rem; }
+}

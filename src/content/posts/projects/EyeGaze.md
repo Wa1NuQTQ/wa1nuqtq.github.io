@@ -1,284 +1,206 @@
 ---
-title: "基于 FLAME 人脸重建的双眼眼动估计"
+title: "EyeGaze · 从视频中估计双眼的朝向"
 published: 2026-11-02
-description: "从单目视频中提取人脸关键点和虹膜轮廓，结合 FLAME 估计头部姿态和眼球转角，得到双眼在头部和相机坐标系下的朝向。"
+updated: 2026-12-28
+description: "遮板从一只眼移到另一只眼时，头也可能跟着动。我们先用几帧画面拟合一张脸，再逐帧估计两只眼各自的转角，最后回到原片核对九个方向的眼位。"
 tags: [斜视, 眼动估计]
 toc: true
 ---
 
-<nav class="project-resource-links no-heti" aria-label="EyeGaze相关论文和源码">
-  <a href="https://ai.nejm.org/doi/10.1056/AIoa2401205" target="_blank" rel="noopener noreferrer" title="斜视测量论文（NEJM AI）">
-    <span class="eyegaze-journal eyegaze-nejm" aria-hidden="true"><strong>NEJM<br>AI</strong></span>
-    <span>斜视测量</span>
-  </a>
-  <a href="https://jamanetwork.com/journals/jamaophthalmology/fullarticle/2854458" target="_blank" rel="noopener noreferrer" title="上睑下垂评估论文（JAMA Ophthalmology）">
-    <span class="eyegaze-journal eyegaze-jama" aria-hidden="true"><strong>JAMA</strong><small>Ophthalmology</small></span>
-    <span>上睑下垂评估</span>
-  </a>
-  <a href="https://github.com/Wa1NuQTQ/EyeGaze" target="_blank" rel="noopener noreferrer" title="EyeGaze GitHub源码">
-    <img class="project-github-mark" src="/images/Walnut/github-mark.svg" width="40" height="40" alt="">
-    <span>项目源码</span>
-  </a>
-</nav>
+[斜视测量](https://ai.nejm.org/doi/10.1056/AIoa2401205 "斜视测量论文（NEJM AI）")
+[上睑下垂评估](https://jamanetwork.com/journals/jamaophthalmology/fullarticle/2854458 "上睑下垂评估论文（JAMA Ophthalmology）")
+[项目源码](https://github.com/Wa1NuQTQ/EyeGaze "EyeGaze 项目源码")
 
-做这个项目的一个目标是进行大规模的斜视筛查。拍摄时，受试者看着一个固定目标，检查者交替遮住左右眼。遮板刚遮住一边眼睛，另一边眼睛是否发生了转动？往哪边转，转了多少？这些信息有助于判断是否有斜视，以及斜视的种类和程度。
+我们在凤庆等地的学校做斜视筛查时，录过很多这样的手机视频。受试者盯着一个固定目标，检查者交替遮住左右眼。回看时，我最关心的是遮板换边的那几帧。刚露出来的那只眼有没有转动？往哪边转？转了多少？
 
-我们想把这段转动记录下来，再根据临床经验设定判断规则。为此，我们先重建人脸，再用可见的虹膜估计每只眼的朝向。
+[![交替遮盖原片与估计眼位同步对照](/images/EyeGaze/comparison-poster.jpg)](/images/EyeGaze/comparison.mp4 "打开同步对照视频")
+*左边是原片，右边是早期版本的复核画面。可以盯住一只眼，看遮板移开前后虹膜和眼角的相对位置。*
 
-> 做大范围的斜视筛查，比如一个学校、一个县，我们在意三件事。
-> - **处理速度。** 每帧多花几毫秒，积累到几万段视频就是很长的时间。
-> - **遮盖时的头姿。** 挡住一只眼后，如果估出的头部朝向也跟着变，另一只眼的角度就会算偏。
-> - **每只眼的可见性。** 要知道遮板换侧时哪只眼在转，得先判断这一侧的虹膜是否被遮挡。
+有时候，虹膜在画面里往右走了，眼角和鼻子也一起往右走。只追踪虹膜中心，这一段头部运动也会算到眼球上。EyeGaze 先估计每一帧里头怎么动，再把两只眼放回这张脸上，分别求它们相对头部转了多少。
 
-## 算法设计
+我们在[斜视测量研究](https://ai.nejm.org/doi/10.1056/AIoa2401205)中用到了遮盖视频里的眼球运动。[上睑下垂研究](https://jamanetwork.com/journals/jamaophthalmology/fullarticle/2854458)关注的是上睑缘到角膜映光点的距离和提上睑肌功能。这里介绍的是目前用来估计眼位、选帧和复核的流程，读出的眼球转角不能直接当作临床斜视度。
 
-### 为什么要同时重建人脸和眼球？
+## 先跟住同一张脸
 
-如果只想知道眼睛往哪边转，把眼睛裁出来看似就够了。可受试者稍微转一下头，虹膜在画面里也会移动。要分清其中有多少是眼球自己转的，我们需要同时估计头部和眼球的旋转，所以需要先重建人脸，再重建眼球。
+检查者有时会跟受试者一起入镜。我们在首次检测到人脸时选最靠近画面中心的那张，沿着人脸框向外多留一圈，让 MediaPipe 在这块区域里连续跟踪。跟丢以后，才回到上一张脸附近重新选框。这样检查者只是探一下头，程序不用每帧都在两张脸之间重新选一次。
 
-### 遮住半边脸时，怎样估计头部朝向？
+接着用眼角和眼睑的位置，分别找到两眼的中心。人要是歪着头，两个中心的连线也是斜的。沿这条线取水平方向，垂直于它取竖直方向，按两眼间距的 0.66 倍取边长，就能直接采样出两张摆正的 128 × 128 眼部图。
 
-早期测试时，手或挡板挡住半边脸，我们自己训练的人脸关键点检测器有时会把遮挡处的点估偏，连拟合出来的头部朝向都会跟着变。这样一来，即使另一侧的虹膜找得很准，算出的眼位也会受影响。
+下文的左右都以受试者本人为准。送进网络前，再把右眼水平翻转，让两张小图里的鼻侧朝同一边。我们留着裁图时的坐标变换，稍后用它把虹膜点放回原片。
 
-我们在一张NASA公开肖像上合成了单眼遮挡，让两个模型处理同一张图。中间是我们自己训练的模型，被手挡住的眼周点挤成了窄窄一条。右边的MediaPipe仍推断出一圈眼周点。[NASA原始肖像](https://www.nasa.gov/image-detail/amf-s99-00858/)
+## 哪只眼还能看清虹膜
 
-![从左到右依次为原图、自训练模型与MediaPipe的结果](/images/EyeGaze/face-occlusion-comparison.webp)
+我们最早只训练了一个定位虹膜的网络。后来发现，即使一只眼完全被遮住，它有时也能在遮板上找出一圈点。现在一只眼要经过两次判断。
 
-在我们测试的遮盖录像里，MediaPipe对鼻部、眼角等位置的估计更稳定，所以我们用它来检测人脸关键点。
+1. **先看整张眼部裁图。** 六层卷积网络判断剩下的虹膜轮廓够不够用。可见性分数达到 0.5，才读取这只眼的虹膜预测。两只眼都不可用时，跳过这一帧的虹膜检测。
+2. **再看轮廓上的点。** 虹膜网络为 19 个位置各输出一张热图。取每张热图的峰值，19 个峰值的中位数达到 0.65 才保留这只眼。拟合时还会剔除峰值低于 0.65 的单个点。
 
-![黄色为拟合头姿的17个关键点](/images/EyeGaze/occluded-face-fit.webp)
+![按眼角位置裁下的两只眼](/images/EyeGaze/flow/eye-crops.webp)
+![在眼部裁图上检测到的虹膜轮廓点](/images/EyeGaze/flow/iris-landmarks.webp)
+*按原片的左右顺序展示双眼。左边是裁图，右边是检测结果。*
 
-### 画面里有其他人时，怎样跟住受试者？
+如果只取热图上最亮的格子，眼球缓慢转动时，点会在原地停几帧，再突然跳到隔壁。我们取峰值附近一小圈，用热图的值加权平均坐标，这样点也能落在两格之间。
 
-视频里有时也会拍到其他人，关键点检测器就可能跟到另一张脸上。开始时，我们选最靠近画面中心的人脸框。之后用上一次选中的框作为参照，选中心离它最近的框，再在这块区域内跟踪关键点。
+还要保留每个点原来的编号。假如第 5 个点被眼睑挡住了，删掉它以后，第 6 个点仍然要和模型上的第 6 个点配对。否则后面一整段轮廓都会错一个位置。
 
-下图中，后方那张脸的检测分数更高，算法根据位置选中了靠近画面中心的受试者。后续两人仍然同框，但绿色框跟着受试者移动。
+## 从几帧画面拟合一张脸
 
-![双人同框时先按画面中心选脸，再按上一次位置跟踪](/images/EyeGaze/two-person-tracking.webp)
+把每一帧单独拿出来都能拟合出一张脸，但同一个人眨一次眼，眼球中心也跟着挪一下，就很难分辨剩下的位移有多少来自眼球转动了。
 
-### 如何从关键点得到重建的人脸和眼球？
+我们优先在双眼清晰、虹膜检测通过的画面里均匀取最多 5 帧，联合拟合一个 [FLAME](https://flame.is.tue.mpg.de/) 脸型。如果找不到双眼同时清晰的画面，就从能跟踪到脸的帧里选。**脸型整段视频共用，头姿、表情、投影尺度和平移逐帧求。**
 
-我们先用眼角和鼻部等关键点估计头部朝向，再调整脸型和表情，让FLAME人脸上对应的点经过弱透视投影后，尽量贴近图像中检测到的点。脸型和表情系数分别控制一组网格形变，两组形变加到模板上，就得到这个人的三维人脸。[FLAME项目](https://flame.is.tue.mpg.de/)
+我们在模板上找到了与图像对应的 105 个人脸关键点。先用眼角、鼻部、眉端等 21 个锚点里可用的部分估计初始头姿，再把三维点按弱透视投影到画面上，调整参数，让投影尽量贴近检测点。
 
-每只眼球也有一组网格顶点，它们的位置随脸型和表情系数变化。我们从形变后的顶点拟合球心，再把顶点到球心的平均距离作为半径。
+嘴巴一动，下半张脸的点就跟着动，所以 40 个嘴部点的权重降到其他点的四分之一。如果可见性分类器只判定一只眼不可用，这一侧的眉眼点也退出头姿初始化和拟合。否则遮板压低了左眼那一圈关键点，拟合出来的头就可能朝一侧偏，连右眼的读数也会受到影响。
 
-<div class="eyegaze-pair">
+![拟合得到的三维人脸](/images/EyeGaze/flow/flame-face.webp)
+![在个体化模板上定位眼球](/images/EyeGaze/flow/flame-iris.webp)
 
-![拟合后的FLAME人脸](/images/EyeGaze/flow/flame-face.webp)
+## 在球面上转动虹膜
 
-![在脸上定位双眼](/images/EyeGaze/flow/flame-iris.webp)
+脸型确定后，就可以在中性人脸上找两只眼球的位置。对每只眼，取眼球网格前后、左右、上下的 6 个端点，平均得到球心。球心到鼻侧参考点的距离作为眼球半径。它们在头部坐标系里全片固定。
 
-</div>
+### 从椭圆估计虹膜大小
 
-固定头姿后，我们把虹膜边缘看作一个圆环,把虹膜圆环投回原图，让它尽量贴近检测到的19个点。每只眼只需求水平和俯仰两个转角，每次更新解一个2×2的方程组就够了，这样就得到眼球相对头部的朝向了。
+这里还差一个量。知道眼球有多大，并不知道虹膜这圈圆有多大。
 
-<div class="eyegaze-pair eyegaze-eyes">
+拿一枚硬币正对自己，再把它绕竖直方向转过去。看上去它越来越窄，竖直方向的高度却基本不变。弱透视下也一样，圆形虹膜斜过来投影成椭圆，长轴仍然对应缩放后的圆直径。
 
-![检测到的虹膜轮廓](/images/EyeGaze/flow/iris-landmarks.webp)
+我们给每只眼分别拟合椭圆，用长轴全长除以当帧人脸的投影尺度，再取清晰帧的中位数，得到模型里的虹膜直径。缺少可靠观测时，用模板参考点估计。这个尺寸依赖人脸模型的尺度。
 
-![转动后的模型眼球](/images/EyeGaze/flow/iris-globes.webp)
+### 从投影误差求两个转角
 
-</div>
+设眼球半径为 $R$，虹膜半径为 $r$。过球心把眼球切开，半径、虹膜半径和球心到虹膜平面的距离刚好构成一个直角三角形，所以圆环的中心在球心前方 $\sqrt{R^2-r^2}$ 处。
 
-
-### 完整流程图
-
-<div id="eyegaze-flow">
+左右眼都从靠鼻子的一侧开始，先往下走，沿圆环等角度取 19 个点。按俯仰角和水平角转动圆环，再跟着这一帧的头姿一起转，最后投影回照片。检测点的置信度越高，投影偏离它的代价越大。固定脸和球心以后，每只眼只剩这两个角度要拟合。
 
 ```mermaid
 ---
 config:
   flowchart:
-    wrappingWidth: 105
-    diagramPadding: 4
-    rankSpacing: 20
-    nodeSpacing: 20
+    wrappingWidth: 112
+    diagramPadding: 6
+    rankSpacing: 26
+    nodeSpacing: 26
 ---
 flowchart TD
-    accTitle: 从人脸照片估计双眼注视方向
-    input@{ img: "/images/EyeGaze/flow/input.webp", label: "输入", h: 100, constraint: "on" }
-    box@{ img: "/images/EyeGaze/flow/face-box.webp", label: "人脸框", h: 100, constraint: "on" }
-    face@{ img: "/images/EyeGaze/flow/face-landmarks.webp", label: "人脸关键点", h: 100, constraint: "on" }
-    eyes@{ img: "/images/EyeGaze/flow/eye-crops.webp", label: "眼部裁图", w: 130, constraint: "on" }
-    iris@{ img: "/images/EyeGaze/flow/iris-landmarks.webp", label: "虹膜关键点", w: 130, constraint: "on" }
-    model@{ img: "/images/EyeGaze/flow/flame-face.webp", label: "FLAME人脸", h: 100, constraint: "on" }
-    globeIris@{ img: "/images/EyeGaze/flow/iris-globes.webp", label: "眼球与虹膜", w: 130, constraint: "on" }
-    modelIris@{ img: "/images/EyeGaze/flow/flame-iris.webp", label: "人脸与眼球", h: 100, constraint: "on" }
-    angles@{ img: "/images/EyeGaze/flow/gaze-angles.webp", label: "眼位角度", w: 130, constraint: "on" }
-    overlay@{ img: "/images/EyeGaze/flow/gaze-overlay.webp", label: "双眼注视方向", w: 130, constraint: "on" }
-
-    input --> box
-    box --> face
-    face -->|裁剪| eyes
-    eyes -->|筛选可见眼| iris
-    face -->|拟合人脸| model
-    model -->|标定眼球| globeIris
-    iris -->|拟合转角| globeIris
-    model --> modelIris
-    globeIris --> modelIris
-    modelIris --> angles
-    modelIris --> overlay
+    accTitle: 同一段视频中，人脸和虹膜两路观测如何共同确定眼位
+    input@{ img: "/images/EyeGaze/flow/input.webp", label: "视频帧", h: 102, constraint: "on" }
+    face@{ img: "/images/EyeGaze/flow/face-landmarks.webp", label: "人脸关键点", h: 102, constraint: "on" }
+    eyes@{ img: "/images/EyeGaze/flow/eye-crops.webp", label: "逐眼判断可见性", w: 150, constraint: "on" }
+    iris@{ img: "/images/EyeGaze/flow/iris-landmarks.webp", label: "有效虹膜点", w: 150, constraint: "on" }
+    model@{ img: "/images/EyeGaze/flow/flame-face.webp", label: "共享脸型与逐帧头姿", h: 108, constraint: "on" }
+    globe@{ img: "/images/EyeGaze/flow/iris-globes.webp", label: "拟合双眼转角", w: 165, constraint: "on" }
+    overlay@{ img: "/images/EyeGaze/flow/gaze-overlay.webp", label: "投影回原片", h: 108, constraint: "on" }
+    input --> face
+    face --> eyes --> iris
+    face --> model
+    eyes -.->|排除被遮侧眉眼| model
+    model --> globe
+    iris --> globe
+    globe --> overlay
 ```
-</div>
 
-### 示例结果
-<figure id="eyegaze-demo">
-  <video aria-label="交替遮盖原片与估计眼位同步对照" controls playsinline preload="none" width="1448" height="880" poster="/images/EyeGaze/comparison-poster.jpg">
-    <source src="/images/EyeGaze/comparison.mp4" type="video/mp4">
-    <a href="/images/EyeGaze/comparison.mp4">打开同步对照视频</a>
-  </video>
-  <figcaption>左为原片，右为同一时刻的眼位</figcaption>
-</figure>
+*图里用一帧展示各步的对应关系。实际处理时，脸型和虹膜大小都用到了多帧观测。*
 
-## 工作成果
+## 回到视频里读眼位
 
-从手机视频重建眼部，再用三维模型做定量测量，是我们两篇论文共同的算法基础。在发表于*NEJM AI*的斜视研究中，我们根据遮盖试验中双眼的运动估计斜视度，并与三棱镜交替遮盖测量结果作对照。在发表于*JAMA Ophthalmology*的上睑下垂研究中，我们测量上睑缘到角膜映光点的距离，并评估提上睑肌功能。[斜视测量论文](https://ai.nejm.org/doi/10.1056/AIoa2401205) · [上睑下垂评估论文](https://jamanetwork.com/journals/jamaophthalmology/fullarticle/2854458)
+同一次转眼，复核画面里会列出三组角度。假设一个人一直看着镜头，慢慢把头转向右边。为了继续看着镜头，眼球相对头部就要向左转。
 
-我们也用这套方法在凤庆和其他多个偏远地区的学校开展了大规模斜视筛查。
+| 读数 | 记录什么 | 这个例子里会看到什么 |
+| --- | --- | --- |
+| `Head` | 眼球相对头部的朝向 | 眼睛逐渐转向左侧 |
+| `Camera` | 把眼球方向随头部旋转后，换算到相机坐标系 | 朝向变化较小 |
+| `Relative` | 本眼当前的 `Head` 减去本眼的基准角 | 从起始眼位向左转了多少 |
 
-<div class="eyegaze-divider" role="separator" aria-label="探索">探索</div>
+基准取最早一段双眼清晰、转角稳定的画面。现在的条件是至少持续 0.4 秒，相邻观测间隔不超过 0.2 秒，两只眼各自的水平角和俯仰角在窗口内的极差都不超过 3°。
 
-## 遮板上怎么也有一圈虹膜点？
+我们保留每帧的头姿和尺度，让同一只眼用一组转角去拟合这一段的全部虹膜点。左右眼各算一次。等两眼的基准角都算出来了，再挑一帧两眼读数最接近它们的画面供回看。所以即使点开这张基准帧，看到的 `Relative` 也可能有零点几度。
 
-我们的眼部模型沿用FAN（Face Alignment Network）的沙漏结构。浅层从眼部图像中提取明暗变化和边缘，更深的层把这些线索组合成轮廓特征。模型据此为虹膜边缘上的19个点各输出一张热图，我们在每张图上取峰值附近的加权中心，得到对应点的位置。[FAN作者的开源实现](https://github.com/1adrianb/face-alignment/blob/608505febb47082eb83c2e54254294b3044d976f/face_alignment/models/fan.py#L57-L152)
+遮板换侧以后，哪只眼能看见就算哪只。被挡住的一侧留空，既不填零，也不用另一只眼的角度代替。全片没找到稳定段时，仍然能读 `Head` 和 `Camera`，`Relative` 留空。
 
-但是有时候我们的模型会在挡板上输出虹膜点，这非常奇怪。
+### 从整段视频里选出九个方位
 
-![黄点是模型在遮板上误检的虹膜点](/images/EyeGaze/occluded-iris-prediction.png)
+逐帧结果可以在 `review.mp4` 里看。为了快速比较不同方向，我们从双眼都可用的帧里选出九格，分别输出眼部裁图 `eyes.png` 和带箭头的 `gaze.png`。
 
-仔细看被遮住的左眼，深色遮板和皮肤交界的地方有一道向下弯的边，很像虹膜的下缘。模型会不会认出了这段弧线？我们取了13幅遮盖画面，保留边缘两侧的明暗过渡，只把弧线拉直。结果，13幅图的热图得分都降了下来。
+要回到原片，按 `selected.csv` 里的帧号和时间找。人脸跟踪、眼部裁图和导出视频都会从头顺序读一遍原片，帧号从 0 开始。即使中间有几帧没找到脸，也要保留它们的位置，否则遮板一来一去，后面的读数就可能对上了另一帧。
 
-![相同明暗过渡下，弧边与直边的虹膜热图](/images/EyeGaze/curvature-heatmaps.webp)
+眨眼和遮板进出的前后两帧，虹膜往往还没露全。我们先避开这些帧，实在没有别的候选时才放宽。九个方位各自在同一批候选帧里选，得分相同就留较早的一帧。设双眼平均相对水平角为 $H$，俯仰角为 $V$，以受试者向右、向上为正。
 
-这让我们怀疑，模型定位虹膜下缘时，很依赖这种深色弧边。遮板下缘有相似的轮廓，也能在多张热图上引起较强响应。整只眼的得分取19张热图峰值的中位数，一旦多数点都误认了这段边缘，得分就可能超过阈值。
+- 正中取最靠近 $(0,0)$ 的一帧。离原点超过 3°，就标为近似。
+- 看右边时比较 $H-|V|$，得分低于 3° 就标为近似。比如右转 25°、同时上看 12°，扣掉竖直偏差还剩 13°。另一帧只右转了 20°，但仅上看 1°，还剩 19°，更适合放在正右方。
+- 看右下时要同时向右、向下。优先在 $H$ 和 $-V$ 都达到 3° 的帧里选乘积最大的一帧。没有这样的帧，就看两者中较小的那个，挑它最大的一帧，标为近似。
 
-最后我们把阈值定在**0.65**，既减少遮挡时的误检，也尽量保留大角度注视时仍然可见的虹膜。未来，我们可以单独训练一个二分类网络，让它看整张眼部裁图，判断这只眼的虹膜是否清楚到足以估计眼位。
+![公开教学片段的九方位选帧，画面左下角的右下视被标记为近似](/images/EyeGaze/nine-gaze.png)
+*橙色是受试者的右眼，蓝色是左眼。注意左下角的 down right 和正下方的 down，都带有 approx 标记。*
 
-## 拟合放在CPU还是GPU上？
+上图由 EyeGaze 从 [Al Hussona 等人的教学视频](https://doi.org/10.1017/cjn.2020.96)截取、裁剪并标注。© 2020 The Canadian Journal of Neurological Sciences Inc.，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。
 
-一开始，人脸和虹膜的关键点检测都在GPU上跑，我们也顺手把后面的FLAME人脸拟合和眼球转角拟合放到了GPU上。跑完整段视频才发现，光是拟合就花了很长时间。我们起初怀疑优化器没选好，或是迭代次数太多，于是保留同一套拟合方法，只换设备做对照。
+## 研究中遇到的问题
 
-我们用同一段视频的全部1400帧做比较。先取好关键点，再分别测人脸和双眼两个拟合阶段。测双眼时，单线程CPU和RTX3090用相同的人脸拟合结果，只对可见眼求转角。每个阶段都用总耗时除以1400，遮挡帧也算在内。预热一轮后，取四轮结果的中位数。
+### 为什么右下那一格看起来像在看正前方？
 
-| 拟合阶段 | 单线程CPU（ms/帧） | RTX3090（ms/帧） |
+上图里，受试者右下视那一格选中了第 392 帧，时间是 15.68 秒。去查选帧表，会发现**它恰好也是展示基准眼位的那一帧**。两眼平均下来，水平只向右约 0.27°，俯仰只向下约 0.19°。
+
+按右下视的规则，这一帧能拿来比较的只有两个分量里较小的 0.19°。即使它在这批候选里排第一，离 3° 也还差得远。以前把角度分区卡得很严，有的录像会空出一格。现在允许同一帧重复入选，找最接近的画面方便了，九格填满却容易让人以为九个动作都做过。
+
+所以复核时我会先看标记。上面这个例子只能说，在通过筛选的帧里没找到足够明显的右下视。没有稳定基准时，程序改用 `Head` 选帧并标记 `Head approx`。连可用的双眼帧都没有就标 `Missing`。这里的 3° 是选帧用的工程参数。
+
+### 两只眼分别归零，会丢掉什么？
+
+假设刚开始右眼的水平角是 6°，左眼是 1°。后来两眼都向右转了 10°，`Head` 会读到 16° 和 11°，`Relative` 却都是 10°。看运动幅度时这样很方便，但起初相差的 5° 也一起被减掉了。
+
+还有一种情况，受试者在片头很稳定地看着旁边。程序能找到一段很好的基准，整段相对角却都以那个侧看的方向为零。要比较两眼原本的朝向，得把 `Head` 和基准帧一起留下来。
+
+### 遮住一只眼，另一只眼的读数怎么也变了？
+
+为了排除眼球真的转动这种可能，我们拿同一张 [NASA 公开肖像](https://www.nasa.gov/image-detail/amf-s99-00858/)，在上面合成了单眼遮挡。这样另一只眼从头到尾连一个像素都没动。
+
+![原图、自训练关键点模型和 MediaPipe 在模拟遮挡下的结果](/images/EyeGaze/face-occlusion-comparison.webp)
+*中间是早期自训练模型的结果，右边是 MediaPipe 估计的关键点。*
+
+中间那张图里，被挡住的眼睛周围，一圈点几乎挤成了一条线。拿这些点去拟合整张脸，头姿就可能跟着偏。下一步再拿这个头姿算另一只眼相对头部的转角，误差就传了过去。右图在遮挡处仍然推断出了眼周轮廓，可这几个点究竟准不准，单看这帧没法确认。这也是我们在单眼遮挡时排除该侧眉眼点的原因。
+
+### 遮板上怎么也有一圈虹膜点？
+
+![早期虹膜网络把深色遮板的边缘识别成了虹膜，黄点落在遮板上](/images/EyeGaze/occluded-iris-prediction.png)
+
+仔细看被挡住的眼睛，深色遮板和皮肤交界的地方有一道弧线，很像虹膜下缘。我们取了 13 幅遮盖画面，保留边缘两侧的明暗过渡，把弧线拉直。13 幅图的热图得分都下降了。
+
+![原裁图、保留弧线的对照、拉直后的对照及各自的热图响应](/images/EyeGaze/curvature-heatmaps.webp)
+*比较中间和右边两列。这个例子里，沿原弧线重建后的得分为 0.427，拉直后降到 0.276。*
+
+这个对照让我们怀疑，局部的深色弧边就足以让网络产生响应。单纯把阈值往上调，向下看时本来就只露出一部分的虹膜也容易被滤掉。这就是后来单独训练可见性分类器的原因。
+
+最难分的两张图，有时一张是快要闭上的眼睛，另一张只是往下看。两张图里的眼缝都很窄。标注时看的是**剩下的虹膜轮廓够不够定位**。即使遮板已经靠近，只要虹膜仍然清楚，就要保留为正样本。
+
+训练时按人划分数据，否则同一个人眨眼前后的两帧就可能分别进了训练集和验证集。先混合原始样本和补充样本训练，再加入半闭眼、下视、反光和遮挡的难例微调。选模型时，把微调前的权重也留着，比较普通验证集和难例验证集上的平均损失。最后在测试集上分开看两件事，能用的眼图留下了多少，不能用的又放进来多少。
+
+### 两个转角，为什么放到 GPU 上反而慢了？
+
+早期我们把关键点检测和后面的几何拟合都放到了 GPU 上。为了弄清时间花在哪里，先缓存同一段视频的 1,400 帧关键点，再用相同的初值和拟合方法比较设备。预热一轮后取四轮耗时的中位数，遮挡帧也计入总帧数。
+
+| 早期逐帧拟合 | 单线程 CPU | RTX 3090 |
 | --- | ---: | ---: |
-| 人脸 | 1.89 | 5.86 |
-| 双眼 | 2.44 | 8.61 |
-| 合计（两阶段相加估算） | 约4.3 | 约14.5 |
+| 人脸 | 1.89 ms/帧 | 5.86 ms/帧 |
+| 双眼 | 2.44 ms/帧 | 8.61 ms/帧 |
 
-GPU慢在哪里？我们先试着提前把虹膜点放进显存，单眼拟合几乎没有变快。再看单眼的一次拟合，每步只用19个虹膜点求两个转角，却需要启动多个GPU内核，还要等上一步算完才能重新投影。这些小计算逐个执行时，启动和等待就占去了不少时间。[PyTorch对线性求解同步的说明](https://docs.pytorch.org/docs/2.7/generated/torch.linalg.solve.html)
+把虹膜点提前放进显存，单眼拟合也几乎没变快。每次迭代只用十几个点求两个角，上一步算完才能重新投影。这个规模下，启动内核和等待结果的开销已经很显眼。表里只测了当时的拟合部分，不能拿来推算今天整段视频的帧率。
 
-如果我们把视频整体或者分成几块用GPU处理，GPU确实能更快地解出一批方程。但视频中当前帧的拟合会用到上一有效帧的结果，所以目前我们让GPU检测关键点，CPU拟合人脸和眼球。
+### 一开始用 Adam，为什么后来换了求解器？
 
-## 拟合这些参数，用哪种优化器？
+我平时训练网络用得最多的是 Adam，最早拟合人脸时也顺手用了它。拿一张已经粗略对齐的脸来试，投影只差几个像素，还要迭代很多步。
 
-我比较熟悉Adam，所以一开始就直接用它来拟合人脸参数，跑起来才发现速度很慢。我当时想，同样是让模型上的点贴近图像里的关键点，换一种优化器，能不能少迭代几步？
+我们让五种方法从相同的初值出发，用同一组 Huber 损失和正则项。先用高斯–牛顿和 Levenberg–Marquardt（LM）求参考损失，完成从初值到参考值这段降幅的 99% 就停止。
 
-我们选取了五种方法从相同的初值出发，使用相同的Huber损失和正则项。我们先用高斯–牛顿和Levenberg–Marquardt（LM）求出参考损失。每种方法只要走完从初始损失到参考损失这段降幅的99%，就停止迭代。
-
-| 求解方法 | 步数 | 耗时(ms) | 误差(px) |
+| 早期人脸拟合对照 | 步数 | 耗时 | 重投影误差 |
 | --- | ---: | ---: | ---: |
-| 加权高斯–牛顿 | 2 | 3.58 | 2.05 |
-| LM | 2 | 3.64 | 2.06 |
-| 阻尼牛顿 | 3 | 45.26 | 2.04 |
-| Adam | 54.5 | 48.72 | 2.11 |
-| L-BFGS | 41.5 | 73.57 | 2.12 |
+| 加权高斯–牛顿 | 2 | 3.58 ms | 2.05 px |
+| LM | 2 | 3.64 ms | 2.06 px |
+| 阻尼牛顿 | 3 | 45.26 ms | 2.04 px |
+| Adam | 54.5 | 48.72 ms | 2.11 px |
+| L-BFGS | 41.5 | 73.57 ms | 2.12 px |
 
-五种方法最后的误差都在2像素左右，但Adam迭代了约55步，加权高斯–牛顿只用了2步。为什么步数会差这么多？拿眼角来说，头转一点会让它在图像上移动，改一点脸型也会移动同一个点。Adam根据当前和过去的梯度为各个参数调节步长，高斯–牛顿则利用每个关键点对各个参数的导数，一起算出头该转多少、脸型该改多少。我们试着去掉方程中描述参数相互影响的交叉项，第一步完成的损失降幅就从96.9%降到59.3%。原本两步就能拟合好的12幅图，这时各要18到62步。
+我觉得最有意思的是后来做的一个小实验。眼角往右偏了两个像素，转一点头能让它回来，改一点脸型也能让它回来。这两种调整会互相影响。把高斯–牛顿方程里描述这种联系的交叉项去掉，第一步完成的损失降幅从 96.9% 降到 59.3%。原来两步拟合好的 12 幅图，这时各要 18 到 62 步。
 
-两步能拟合好，也和起点有关。我们已经用眼角和鼻部估过头姿，把这个初值故意偏转30°，高斯–牛顿和LM就都从两步变成了三步。相比之下，Adam和L-BFGS要经过更多次更新才达到相近的误差。阻尼牛顿也只用了三步，但约86%的时间花在计算二阶导数上。
-
-对已经粗略对齐的人脸，加权高斯–牛顿用很少的迭代就能让模型贴近检测点，所以我们保留了这种方法。
-
-<style>
-.eyegaze-divider {
-  display: flex;
-  align-items: center;
-  gap: 1em;
-  margin-block: 2.5rem;
-}
-
-.eyegaze-divider::before,
-.eyegaze-divider::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid currentColor;
-  opacity: 0.35;
-}
-
-.eyegaze-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(0.5rem, 2vw, 1rem);
-  margin-block: 1.5rem;
-}
-
-.heti .eyegaze-pair > figure {
-  margin: 0;
-}
-
-.eyegaze-pair img {
-  width: 100%;
-  height: clamp(8rem, 28vw, 15rem);
-  object-fit: contain;
-}
-
-.eyegaze-eyes img {
-  height: auto;
-  aspect-ratio: 2.1;
-}
-
-#eyegaze-flow pre.mermaid {
-  padding: 0;
-  border: 0;
-}
-
-#eyegaze-demo {
-  scroll-margin-top: 5rem;
-}
-
-article:has(#eyegaze-demo) {
-  text-autospace: no-autospace;
-}
-
-article:has(#eyegaze-demo) table {
-  display: table;
-  width: 100%;
-  table-layout: auto;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 480px) {
-  article:has(#eyegaze-demo) :is(th, td) {
-    padding-inline: 0.25rem;
-  }
-}
-
-.eyegaze-journal {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  width: 52px;
-  height: 42px;
-  border-radius: 7px;
-  color: #fff;
-  text-align: center;
-  line-height: 1;
-}
-
-.eyegaze-journal strong {
-  font: bold 13px/1 Georgia, serif;
-}
-
-.eyegaze-nejm {
-  background: #8a2835;
-}
-
-.eyegaze-jama {
-  background: #245976;
-}
-
-.eyegaze-jama small {
-  font: 6.5px/1.45 "Segoe UI", sans-serif;
-}
-</style>
+现在我们让 GPU 跑人脸关键点、可见性和虹膜网络，人脸和眼球的几何拟合都在 CPU 上用 SciPy 的 LM 求解。上面的对照针对早期逐帧问题，现在联合拟合几帧的脸型时，问题的规模已经变了。

@@ -9,7 +9,7 @@ import { getArchive } from '@/utils/content'
 
 const { title, bio } = themeConfig.site
 const { pinned, regular } = await getArchive()
-const recent = [...pinned, ...regular].slice(0, 6)
+const recent = [...pinned, ...regular].slice(0, 5)
 ---
 
 <Layout>
@@ -45,11 +45,13 @@ p { margin-block: 1.58rem 1.42rem; font-size: clamp(1rem, 1.47vw, 1.1rem); line-
 p span { display: block; text-wrap: balance; }
 .recent { margin-bottom: -.75rem; }
 .section-heading { padding-bottom: 1.18rem; }
-@media (min-width: 881px) and (max-height: 850px) {
-  .hello { margin-block: clamp(.65rem, 24vh - 9.5rem, 3.5rem) clamp(1.6rem, 23vh - 8rem, 4.7rem); }
-  .hello :global(walnut-sky) { width: min(100%, 87vh); justify-self: center; }
-  em { font-size: clamp(4.95rem, min(9vw, 15vh), 7rem); }
-  .section-heading { padding-bottom: .94rem; }
+/* Keep the illustration and recent titles together on a short laptop screen. */
+@container (min-width: 55rem) {
+  .hello { margin-block: clamp(1rem, 14vh - 5.35rem, 3.5rem) clamp(1.85rem, 17vh - 6.4rem, 4.7rem); }
+  .hello :global(walnut-sky) { width: min(100%, max(29rem, 70vh)); justify-self: center; }
+  em { font-size: clamp(4.8rem, min(9vw, 13.5vh), 7rem); }
+  p { margin-block: clamp(1rem, 4.6vh - 1rem, 1.5rem); }
+  .section-heading { padding-bottom: clamp(.73rem, 1.73vh, 1.18rem); }
 }
 @container (max-width: 46rem) {
   .hello { grid-template-columns: minmax(18.9rem, 46%) minmax(0, 1fr); margin-block: 1.65rem 3.7rem; }

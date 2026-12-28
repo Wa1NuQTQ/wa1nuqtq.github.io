@@ -4,14 +4,16 @@ import Desk from '@/components/Sky/Desk.astro'
 import Opening from '@/components/Sky/Opening.astro'
 import StoryPlate from '@/components/Sky/StoryPlate.astro'
 import { themeConfig } from '@/config'
-import { Content } from '@/content/about.md'
+import { Content as Intro } from '@/content/about.md'
+import { Content as Story } from '@/content/story.md'
 import Layout from '@/layouts/Layout.astro'
 ---
 
 <Layout postTitle="关于" postDescription={`关于 ${themeConfig.site.title} 和两颗星球之间的一次挥手。`}>
   <Opening manual />
   <div class="about">
-    <Content />
+    <section class="intro"><Intro /></section>
+    <section id="story" aria-label="遥远的挥手"><Story /></section>
     <div class="desk"><Desk /></div>
     <Contact />
     <div class="divider" aria-hidden="true">

@@ -2,7 +2,7 @@
 title: "PlayItByFace"
 slug: games/playitbyface/playitbyface
 published: 2026-08-08
-description: "用表情操作的多人派对游戏。"
+description: "用表情玩的多人派对游戏。"
 tags: [派对游戏]
 ---
 

@@ -3,7 +3,7 @@ import type { Post } from '@/utils/content'
 import PostTitle from '@/components/PostTitle.astro'
 import ArticleMark from '@/components/Sky/ArticleMark.astro'
 import { base } from '@/config'
-import { postSlug } from '@/utils/content'
+import { lectureCount, postSlug } from '@/utils/content'
 
 interface Props {
   posts: Post[]
@@ -20,6 +20,8 @@ const labels: Record<string, string> = { papers: '研究', projects: '项目', g
   {posts.map((post) => {
     const { title, published, pin } = post.data
     const section = post.id.split('/')[0]
+    const lectures = lectureCount(post)
+    const label = lectures ? `${lectures} 讲` : labels[section]
     const day = published.toISOString().slice(0, 10)
 
     return (
@@ -27,16 +29,18 @@ const labels: Record<string, string> = { papers: '研究', projects: '项目', g
         <a href={`${base}/posts/${postSlug(post)}/`}>
           <ArticleMark {section} slug={post.id} />
           <div class="entry">
-            <Heading><PostTitle {title} /></Heading>
+            <Heading><PostTitle {title} layout={illustrated ? 'home' : 'archive'} description={post.data.description} /></Heading>
             <div class="meta">
               <time datetime={day}>{(groupedByYear ? day.slice(5) : day).replaceAll('-', '.')}</time>
-              {labels[section] && <span>{labels[section]}</span>}
+              {!illustrated && label && <span>{label}</span>}
               {!!pin && <span>置顶</span>}
             </div>
           </div>
-          <svg class="arrow" viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 12h17m-7-7 7 7-7 7" />
-          </svg>
+          {!illustrated && (
+            <svg class="arrow" viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12h17m-7-7 7 7-7 7" />
+            </svg>
+          )}
         </a>
       </li>
     )
@@ -44,66 +48,63 @@ const labels: Record<string, string> = { papers: '研究', projects: '项目', g
 </ul>
 
 <style>
-.entries li + li, .illustrated li { border-top: 1px solid var(--line); }
-a { display: flex; align-items: center; gap: 1.5rem; padding-block: 1.48rem; height: 100%; color: var(--ink); }
+.entries li + li { border-top: 1px solid var(--line); }
+a { display: flex; align-items: center; padding-block: 1.16rem; gap: 1.25rem; height: 100%; color: var(--ink); }
+a:is(:hover, :focus-visible), a:is(:hover, :focus-visible) .arrow { color: var(--accent); }
 .entry { min-width: 0; flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 1.25rem; }
-.archive a { padding-block: 1.13rem; gap: 1.2rem; }
-.archive a :global(.plate) { width: 4.45rem; }
-.archive .meta { font-size: .89rem; }
-.archive .meta span:first-of-type { min-width: 5em; }
-.illustrated { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(2rem, 4vw, 3.6rem); }
-.illustrated a { min-height: clamp(7.8rem, 10vw, 8.5rem); gap: clamp(.83rem, 1.75vw, 1.5rem); }
-.illustrated .entry { flex-direction: column; align-items: start; gap: .56rem; }
-:is(h2, h3) { font: 565 clamp(1.125rem, 1.8vw, 1.28rem)/1.55 var(--display); text-wrap: balance; overflow-wrap: anywhere; color: inherit; }
-.meta { color: var(--muted); display: flex; gap: .61rem; align-items: center; font-size: .85rem; line-height: 1.55; white-space: nowrap; }
+:is(h2, h3) { font: 570 clamp(1.125rem, 1.8vw, 1.29rem)/1.5 var(--display); text-wrap: balance; overflow-wrap: anywhere; color: inherit; }
+.meta { display: flex; gap: .61rem; align-items: baseline; font-size: .875rem; line-height: 1.55; white-space: nowrap; color: var(--muted); }
 .meta time { font-variant-numeric: tabular-nums; letter-spacing: .035em; }
 .meta span::before { content: '·'; margin-right: .61rem; }
+.archive a :global(.plate) { width: 4.45rem; }
+.archive .meta span:first-of-type { min-width: 5em; }
 .arrow { margin-right: .15rem; color: var(--muted); transition: transform .24s, color .24s; }
-.illustrated .arrow { display: none; }
-a:is(:hover, :focus-visible), a:is(:hover, :focus-visible) .arrow { color: var(--accent); }
 a:hover .arrow { transform: translateX(.27rem); }
-@media (min-width: 881px) and (max-height: 790px) {
-  .illustrated a { min-height: 7.65rem; padding-block: 1.05rem; }
+
+.illustrated { border-top: 1px solid var(--line); }
+.illustrated a { gap: 1.6rem; }
+.illustrated h3 { font-size: 1.63rem; line-height: 1.2; }
+.illustrated h3:not(:has(.work-name)) { font-size: 1.23rem; line-height: 1.5; }
+.illustrated .meta { font-size: .86rem; }
+@container (min-width: 55rem) {
+  .illustrated { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 1.25cqi; }
+  .illustrated li + li { border: 0; }
+  .illustrated a { flex-direction: column; text-align: center; gap: clamp(.8rem, 4vh - 1rem, 1.35rem); padding-block: clamp(1.1rem, 6vh - 1.42rem, 2.4rem) 1rem; }
+  .illustrated a :global(.plate) { width: clamp(6.3rem, 14vh, 8.1rem); }
+  .illustrated .entry { flex-direction: column; align-items: center; justify-content: flex-start; gap: clamp(.35rem, 2vh - .6rem, .66rem); width: 100%; }
+  .illustrated h3 { font-size: clamp(1.5rem, min(2.48cqi, 3.25vh), 1.72rem); }
+  .illustrated .meta { margin-top: auto; }
 }
-@container (max-width: 48.75rem) {
-  .illustrated { grid-template-columns: minmax(0, 1fr); }
-  .illustrated a { gap: 1.46rem; min-height: 7.36rem; }
-  .illustrated .arrow { display: block; }
-}
-@media (max-aspect-ratio: 4/5) {
-  @container (width > 48.75rem) {
-    .illustrated { grid-template-columns: minmax(0, 1fr); }
-    .illustrated a { gap: 1.55rem; min-height: clamp(8rem, 10svh, 9.5rem); }
-    .illustrated a :global(.plate) { width: min(11.5cqi, 6.75rem); }
-    .illustrated .entry { flex-direction: row; align-items: baseline; gap: 1.2rem; }
-    .illustrated .meta span:first-of-type { min-width: 5.2em; }
-    .illustrated .arrow { display: block; }
-    :is(h2, h3) { font-size: 1.27rem; }
-  }
-}
-@container (max-width: 42rem) {
-  .entry { flex-direction: column; align-items: flex-start; gap: .45rem; }
-  a { gap: 1rem; padding-block: 1.3rem; }
-  .meta, .archive .meta { font-size: .795rem; }
-  .archive a { gap: .92rem; }
-  .archive a :global(.plate) { width: 3.9rem; }
-  .arrow { width: 1.05rem; margin: 0; }
+@container (width < 42rem) {
+  .archive .entry { flex-direction: column; gap: .42rem; }
+  .archive a { gap: 1rem; }
+  .archive a :global(.plate) { width: 4.1rem; }
+  .archive :is(h2, h3):has(.work-name) { font-size: 1.34rem; line-height: 1.18; }
+  .meta, .illustrated .meta { font-size: .8rem; }
+  .arrow { width: 1rem; }
 }
 @container (max-width: 29rem) {
-  .illustrated a { gap: 1rem; min-height: 6.7rem; }
-  .illustrated .entry { gap: .39rem; }
-  :is(h2, h3) { font-size: 1.08rem; }
-  .illustrated .arrow { display: none; }
-  .archive .arrow { display: none; }
+  .illustrated a { gap: 1rem; min-height: 6.6rem; }
+  .illustrated a :global(.plate) { width: clamp(4.2rem, 19.5vw, 5.25rem); }
+  .illustrated .entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .48rem; }
+  .illustrated h3 { font-size: 1.4rem; grid-area: 1 / 1 / 2 / -1; display: grid; grid-template-columns: subgrid; }
+  .illustrated h3 :global(.words) { grid-column: 1 / -1; }
+  .illustrated .meta { grid-area: 1 / 2; align-self: start; padding-top: .1rem; }
+  .illustrated .entry:has(h3 > :only-child) .meta { grid-area: auto / 1 / auto / -1; margin-top: .36rem; }
+  .archive a { gap: .9rem; }
   .archive a :global(.plate) { width: clamp(3.4rem, 15.5vw, 4rem); }
+  .arrow { display: none; }
 }
-@container (max-width: 15.5rem) {
-  .entries a { gap: .65rem; }
-  .entries a :global(.plate) { width: 2.7rem; }
+@container (max-width: 20rem) {
+  .entries a { gap: .8rem; }
+  .entries a :global(.plate) { width: min(20cqi, 3.9rem); }
   .meta { flex-wrap: wrap; gap: .1rem .45rem; }
-  .meta span::before { content: none; }
 }
-@container (max-width: 12rem) {
+@container (width < 17.5rem) {
+  .illustrated .entry { display: flex; flex-direction: column; gap: .32rem; }
+  .illustrated h3 { display: block; }
+}
+@container (max-width: 14rem) {
   .entries a :global(.plate) { display: none; }
 }
 </style>

@@ -1,6 +1,13 @@
 /* The reading column fills the page even if the browser is in dark mode. */
 @media print {
-  @page { margin: 16mm; }
+  @page {
+    margin: 16mm;
+    @bottom-center {
+      content: counter(page) "   /   " counter(pages);
+      color: #586780;
+      font: 8.5pt 'DM Sans', sans-serif;
+    }
+  }
   html:has(.reader) {
     --un-preset-theme-colors-background: 100% 0 0;
     --un-preset-theme-colors-primary: 18% .02 258;
@@ -20,20 +27,34 @@
   .site, #main .reader { display: block; width: 100%; max-width: none; min-height: 0; }
   #main:not(.home) { margin: 0; }
   .skip-link, .site > :is(.masthead, footer), .reader .reader-toc, .heading-anchor-link,
-  .article-end .text-link, .code-copy-button, .expand-diagram, #post-content summary::before, .print-article { display: none; }
+  .article-end .text-link, .code-copy-button, .expand-figure, #post-content summary::before, .print-article { display: none; }
   #main .article-heading { border-bottom: 1px solid var(--line); animation: none; break-after: avoid; }
-  #main .article-end { margin-top: 1.5rem; }
+  #main .article-end {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .55rem 1.5rem;
+    margin-top: 1.55rem;
+    padding-top: .95rem;
+    border-top: 1px solid var(--line);
+    break-before: avoid;
+  }
+  #main .end-line { margin: 0; padding: 0; border: 0; }
   #post-content { font-size: 1rem; line-height: 1.7; }
+  #post-content .lecture { margin-block: 1.75rem .7rem; }
+  #post-content .lecture + h3 { margin-top: .9rem; }
   .heti :is(h1, h2, h3, h4, h5, h6, summary) { margin-block: 1.45em .55em; break-after: avoid; }
   .heti :is(p, li) { widows: 2; orphans: 2; }
-  .heti :is(figure:not(.swiftcap-network), .network-stage, .katex-display, tr, .article-end, .mermaid) { break-inside: avoid; }
+  .heti :is(figure, .network-stage, .katex-display, .table-scroll, tr, .article-end, .mermaid) { break-inside: avoid; }
+  .heti p:has(+ .article-end) { break-after: avoid; }
   .heti :is(figure, .table-scroll, .katex-display) { margin-block: 1em; }
   .heti :is(pre, .table-scroll, .katex-display) { overflow: visible; }
   .heti :is(.table-scroll, .katex-display)[tabindex] { background: none; }
   .heti .table-scroll table { min-width: 0; }
   .heti pre:not(.mermaid) { white-space: pre-wrap; overflow-wrap: anywhere; }
   html.dark .heti pre:not(.mermaid) span { color: inherit !important; }
-  .heti figure :is(img, video) { max-height: 103mm; object-fit: contain; }
+  #post-content figure :is(img, video) { max-height: 94mm; object-fit: contain; }
   html.dark .heti :is(img, video) { filter: none; }
   video::-webkit-media-controls { display: none !important; }
   #post-content .mermaid svg[viewBox] { max-height: 190mm; min-width: 0; }

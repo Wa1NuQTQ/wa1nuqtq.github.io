@@ -1,0 +1,302 @@
+import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { request as httpRequest } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import sharp from 'sharp'
+import { themeConfig } from '../../src/config.ts'
+import { gazeFrames } from '../../src/demos/review.ts'
+import { hex, settings } from '../common.mjs'
+import { serve } from '../server.mjs'
+import { Store } from '../store.mjs'
+
+const photo = await sharp({ create: { width: 288, height: 256, channels: 3, background: '#ececec' } })
+  .withMetadata({ orientation: 6 })
+  .jpeg()
+  .toBuffer()
+
+test('眼动回放保留同一帧的多个方向和近似标记，跳过缺失和基准行', () => {
+  const rows = gazeFrames([
+    '\uFEFFsubject,source_video,position,frame_index,time_s,selection',
+    'clip,clip.mp4,center,0,0.000,qualified',
+    'clip,clip.mp4,down_right,392,15.680,approximate',
+    'clip,clip.mp4,down,392,15.680,head_approximate',
+    'clip,clip.mp4,up,,,missing',
+    'clip,clip.mp4,baseline_left,392,15.680,baseline',
+  ].join('\r\n'))
+  assert.deepEqual(rows.map(item => [item.direction, item.seconds]), [['center', 0], ['down_right', 15.68], ['down', 15.68]])
+  assert.match(rows[1].label, /右下 · 近似 · 第 392 帧/)
+  assert.match(rows[2].label, /头部坐标近似/)
+})
+
+async function start(t, runner) {
+  const state = await mkdtemp(join(tmpdir(), 'walnut-upload-'))
+  const config = settings({ WALNUT_STATE: state, WALNUT_PROJECTS: 'onecap,swiftcap,eyegaze', WALNUT_PAID_IMAGES: 'yes', WALNUT_PORT: '0' })
+  const listener = await serve(config, runner)
+  const store = new Store(state)
+  t.after(async () => {
+    await listener.stop()
+    store.close()
+    await rm(state, { recursive: true, force: true })
+  })
+  const base = `http://127.0.0.1:${listener.port}`
+  function api(path, token, headers, body) {
+    return fetch(`${base}/api/${path}`, {
+      method: 'POST',
+      headers: { origin: base, authorization: `Bearer ${token}`, ...headers },
+      body,
+    })
+  }
+  function submit(code, ticket, input = photo, headers) {
+    return api('jobs', code, {
+      'x-ticket': ticket,
+      'x-project': 'onecap',
+      'x-consent': 'authorized,openai-images',
+      'x-file-sizes': String(input.length),
+      'content-type': 'application/octet-stream',
+      ...headers,
+    }, input)
+  }
+  async function finish(ticket) {
+    for (let i = 0; i < 100; i++) {
+      const job = await (await api('status', ticket)).json()
+      if (['done', 'failed'].includes(job.state))
+        return job
+      await delay(40)
+    }
+    assert.fail('任务没有结束')
+  }
+  return { state, store, base, api, submit, finish }
+}
+
+test('拒绝未授权请求、跨站提交、错误类型、超大文件与未同意的外部处理', async (t) => {
+  let calls = 0
+  const { api, base, state, store, submit } = await start(t, async () => {
+    calls++
+  })
+  const { code, id } = store.issue('onecap', 1)
+  const ticket = hex(24)
+  assert.equal((await api('code', code)).status, 200)
+  assert.equal((await api('code', code, { origin: 'https://third.example' })).status, 403)
+  assert.equal((await api('code', code, { 'sec-fetch-site': 'cross-site' })).status, 403)
+  assert.equal((await submit('invalid', ticket)).status, 403)
+  assert.equal((await submit(code, ticket, photo, { 'x-project': 'eyegaze' })).status, 403)
+  assert.equal((await submit(code, ticket, photo, { 'x-consent': 'authorized' })).status, 400)
+  assert.equal((await submit(code, ticket, photo, { 'x-file-sizes': '10485761' })).status, 413)
+  assert.equal((await submit(code, ticket, photo, { 'x-file-sizes': '12,12' })).status, 400)
+  assert.equal((await submit(code, ticket, photo, { 'x-file-sizes': '12' })).status, 400)
+  assert.equal((await submit(code, ticket, photo, { 'content-type': 'text/plain' })).status, 415)
+  assert.equal((await submit(code, ticket, Buffer.from('<svg onload="alert(0)"/>'))).status, 422)
+  assert.equal((await submit(code, ticket, Buffer.from([255, 216, 255, 0, 1]))).status, 422)
+  const eye = store.issue('eyegaze', 2)
+  assert.equal((await submit(eye.code, ticket, photo, { 'x-project': 'eyegaze', 'x-consent': 'authorized' })).status, 422)
+  for (const route of ['/', '/codes', '/admin.js', '/api/files/head.glb', '/ledger.sqlite', '/service/admin/index.html', '/_astro/../.env.demo', '/api/status?token=x']) {
+    const r = await fetch(base + route, { redirect: 'manual' })
+    assert.equal(r.status, route === '/' ? 302 : 404)
+  }
+  assert.equal(calls, 0)
+  assert.equal(store.balance(id).remaining, 1)
+  assert.deepEqual(await readdir(join(state, 'jobs')), [])
+})
+
+test('并发提交和断线重发只执行一次。只有取件码能读取结果，删除不返次', async (t) => {
+  const permit = Promise.withResolvers()
+  let count = 0
+  let metadata
+  const { store, state, api, submit, finish } = await start(t, async (_, project, folder) => {
+    assert.equal(project, 'onecap')
+    count++
+    metadata = await sharp(join(folder, 'work', '0.png')).metadata()
+    await permit.promise
+    await mkdir(join(folder, 'result'))
+    await writeFile(join(folder, 'result', 'head.glb'), 'private result')
+    await writeFile(join(folder, 'result', 'head.npz'), 'not for download')
+  })
+  const first = store.issue('onecap', 1)
+  const second = store.issue('onecap', 3)
+  const tickets = [hex(24), hex(24)]
+  const attempts = await Promise.all(tickets.map(ticket => submit(first.code, ticket)))
+  const idx = attempts.findIndex(response => response.status === 202)
+  permit.resolve()
+  assert.deepEqual(attempts.map(item => item.status).sort(), [202, 409])
+  const ticket = tickets[idx]
+  const done = await finish(ticket)
+  assert.equal(done.state, 'done')
+  assert.equal(done.balance.remaining, 0)
+  assert.equal(done.balance.held, 0)
+  assert.equal(metadata.height, 288)
+  assert.equal(metadata.exif, undefined)
+  assert.equal(metadata.format, 'png')
+  assert.equal((await submit(first.code, ticket)).status, 200)
+  assert.equal((await submit(first.code, hex(24))).status, 409)
+  assert.equal((await submit(second.code, ticket)).status, 409)
+  assert.equal(count, 1)
+  assert.equal((await api('status', tickets[1 - idx])).status, 404)
+  assert.equal((await api('files/head.glb', first.code)).status, 400)
+  assert.equal((await api('files/head.npz', ticket)).status, 404)
+  assert.equal((await api('files/head.glb', hex(24))).status, 404)
+  const file = await api('files/head.glb', ticket)
+  assert.match(file.headers.get('cache-control'), /no-store/)
+  assert.equal(await file.text(), 'private result')
+  const jobs = join(state, 'jobs')
+  assert.deepEqual(await readdir(join(jobs, (await readdir(jobs))[0])), ['result'])
+  assert.equal((await api('remove', ticket)).status, 200)
+  assert.equal((await api('files/head.glb', ticket)).status, 410)
+  assert.equal((await api('status', ticket)).status, 410)
+  assert.deepEqual(await readdir(jobs), [])
+  assert.equal(store.balance(first.id).remaining, 0)
+})
+
+test('失败自动释放，外部服务失败还会暂停码，响应不暴露异常详情', async (t) => {
+  const { store, submit, finish, state } = await start(t, async () => {
+    throw new Error('internal diagnostic only')
+  })
+  const one = store.issue('onecap', 3)
+  const swift = store.issue('swiftcap', 1)
+  const a = hex(24)
+  const b = hex(24)
+  assert.equal((await submit(one.code, a)).status, 202)
+  const result = await finish(a)
+  assert.equal(result.state, 'failed')
+  assert.doesNotMatch(result.message, /internal/)
+  assert.equal(result.balance.remaining, 3)
+  assert.equal(result.balance.held, 0)
+  assert.equal(result.balance.paused, true)
+  assert.equal((await submit(one.code, hex(24))).status, 403)
+  const eight = Array.from({ length: 8 }).fill(photo)
+  const headers = { 'x-project': 'swiftcap', 'x-consent': 'authorized', 'x-file-sizes': eight.map(item => item.length).join(',') }
+  assert.equal((await submit(swift.code, b, Buffer.concat(eight), headers)).status, 202)
+  const local = await finish(b)
+  assert.equal(local.balance.paused, false)
+  assert.equal(local.balance.remaining, 1)
+  assert.equal(local.balance.held, 0)
+  for (let i = 0; i < 50 && (await readdir(join(state, 'jobs'))).length; i++)
+    await delay(20)
+  assert.deepEqual(await readdir(join(state, 'jobs')), [])
+})
+
+test('八张图精确拆包，按访客选择的顺序交付给算法', async (t) => {
+  const received = []
+  const { store, submit, finish } = await start(t, async (_, project, folder) => {
+    assert.equal(project, 'swiftcap')
+    for (let i = 0; i < 8; i++) {
+      const image = await readFile(join(folder, 'work', `${i}.png`))
+      received.push((await sharp(image).metadata()).width)
+    }
+  })
+  const inputs = await Promise.all(Array.from({ length: 8 }, (_, i) =>
+    sharp({ create: { width: 256 + i, height: 264, channels: 3, background: 'black' } }).png().toBuffer()))
+  const ticket = hex(24)
+  const { code } = store.issue('swiftcap', 3)
+  const result = await submit(code, ticket, Buffer.concat(inputs), {
+    'x-project': 'swiftcap',
+    'x-consent': 'authorized',
+    'x-file-sizes': inputs.map(item => item.length).join(','),
+  })
+  assert.equal(result.status, 202)
+  assert.equal((await finish(ticket)).balance.remaining, 2)
+  assert.deepEqual(received, [256, 257, 258, 259, 260, 261, 262, 263])
+})
+
+test('一张码可以连续处理多次，改次数即时生效，每次的结果和删除操作互不影响', async (t) => {
+  let runs = 0
+  const { api, store, submit, finish } = await start(t, async (_, __, folder) => {
+    await mkdir(join(folder, 'result'))
+    await writeFile(join(folder, 'result', 'head.glb'), `delivery ${++runs}`)
+  })
+  const { code, id } = store.issue('onecap', 2)
+  const tickets = [hex(24), hex(24), hex(24)]
+  const balance = async () => (await api('code', code)).json()
+  const deliver = async (ticket) => {
+    assert.equal((await submit(code, ticket)).status, 202)
+    assert.equal((await finish(ticket)).state, 'done')
+  }
+  assert.equal((await balance()).available, true)
+  await deliver(tickets[0])
+  assert.equal((await balance()).remaining, 1)
+  await deliver(tickets[1])
+  assert.equal((await balance()).remaining, 0)
+  assert.equal((await submit(code, tickets[2])).status, 409)
+  store.edit(id, 'add', 3)
+  await deliver(tickets[2])
+  assert.equal((await balance()).remaining, 2)
+  store.edit(id, 'set', 9)
+  store.edit(id, 'pause')
+  assert.equal((await submit(code, hex(24))).status, 403)
+  for (const [i, ticket] of tickets.entries()) {
+    const result = await api('files/head.glb', ticket)
+    assert.equal(await result.text(), `delivery ${i + 1}`)
+    assert.equal((await api('remove', ticket)).status, 200)
+    assert.equal((await api('status', ticket)).status, 410)
+  }
+  assert.equal(runs, 3)
+  assert.equal(store.list()[0].used, 3)
+  assert.equal((await balance()).remaining, 9)
+})
+
+test('滥用验证入口会被限速，错误不包含完整凭据或文件位置', async (t) => {
+  const { api, state } = await start(t, async () => {})
+  const secret = hex(24)
+  for (let n = 0; n < 20; n++) {
+    const response = await api('code', secret)
+    assert.equal(response.status, 403)
+    const body = await response.text()
+    assert.ok(!body.includes(secret) && !body.includes(state))
+  }
+  assert.equal((await api('code', secret)).status, 429)
+})
+
+test('模拟独立域名转发，校验 HTTPS、Host 和来源，访客端没有管理入口', async (t) => {
+  const state = await mkdtemp(join(tmpdir(), 'walnut-host-'))
+  const host = 'demo.example.org'
+  const origin = `https://${host}`
+  const config = settings({ WALNUT_STATE: state, WALNUT_ORIGIN: origin, WALNUT_PROJECTS: 'swiftcap', WALNUT_PORT: '0' })
+  config.dist = join(state, 'site')
+  await mkdir(join(config.dist, 'demos'), { recursive: true })
+  await writeFile(join(config.dist, 'demos/index.html'), '<html lang="zh"><a href="/posts/">文章</a></html>')
+  const server = await serve(config, async () => assert.fail('未开放的项目不能进入队列'))
+  const store = new Store(state)
+  t.after(async () => {
+    await server.stop()
+    store.close()
+    await rm(state, { recursive: true, force: true })
+  })
+  const { code } = store.issue('eyegaze', 2)
+  function viaProxy(path, headers = {}, method = 'GET') {
+    return new Promise((resolve, reject) => {
+      const forwarded = { host, origin, 'x-forwarded-proto': 'https', 'cf-connecting-ip': '192.0.2.19', ...headers }
+      const req = httpRequest({ host: '127.0.0.1', port: server.port, method, path, headers: forwarded }, (res) => {
+        let body = ''
+        res.setEncoding('utf8')
+        res.on('data', chunk => body += chunk)
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  }
+  const page = await viaProxy('/demos/')
+  assert.equal(page.status, 200)
+  assert.match(page.body, /data-workbench="swiftcap"/)
+  assert.match(page.body, /href="https:\/\//)
+  assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/)
+  assert.match(page.headers['cache-control'], /no-store/)
+  const projects = await viaProxy('/api/projects')
+  assert.deepEqual(JSON.parse(projects.body), { projects: ['swiftcap'] })
+  assert.equal(projects.headers['access-control-allow-origin'], themeConfig.site.url)
+  assert.equal(projects.headers['access-control-allow-credentials'], undefined)
+  assert.equal((await viaProxy('/demos/', { host: 'other.example.org' })).status, 403)
+  assert.equal((await viaProxy('/demos/', { 'x-forwarded-proto': 'http' })).status, 403)
+  assert.equal((await viaProxy('/codes', {}, 'POST')).status, 404)
+  const auth = { authorization: `Bearer ${code}` }
+  assert.equal((await viaProxy('/api/code', { ...auth, origin: 'https://other.example.org' }, 'POST')).status, 403)
+  const balance = await viaProxy('/api/code', auth, 'POST')
+  assert.equal(balance.status, 200)
+  assert.equal(balance.headers['access-control-allow-origin'], undefined)
+  assert.equal(JSON.parse(balance.body).available, false)
+  assert.equal((await viaProxy('/api/jobs', { ...auth, 'x-ticket': hex(24) }, 'POST')).status, 503)
+  assert.equal(store.verify(code).remaining, 2)
+})

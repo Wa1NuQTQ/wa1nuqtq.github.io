@@ -35,8 +35,14 @@ export function bearer(req) {
   return auth.slice(7)
 }
 
-export function noBody({ headers }) {
-  requireThat(!headers['transfer-encoding'] && !Number(headers['content-length']), 400, '请求格式有误。')
+export async function noBody(req) {
+  requireThat(!Number(req.headers['content-length']), 400, '请求格式有误。')
+  // Cloudflare may send an empty POST as a chunked stream. Verify actual
+  // bytes without buffering the body or closing the socket before the 400.
+  if (req.headers['transfer-encoding']) {
+    for await (const chunk of req.iterator({ destroyOnReturn: false }))
+      requireThat(!chunk.length, 400, '请求格式有误。')
+  }
 }
 
 function checkSource(req, origin) {

@@ -56,14 +56,14 @@ const preview = workbench && new URL(workbench).hostname.endsWith('.trycloudflar
         </div>
         <div class="private-entry">
           <div class="switch" role="group" aria-label="选择操作">
-            <button type="button" id="use-code" aria-pressed="true">开始使用</button>
-            <button type="button" id="take-result" aria-pressed="false">取回结果</button>
+            <button type="button" id="use-code" aria-pressed="true" disabled>开始使用</button>
+            <button type="button" id="take-result" aria-pressed="false" disabled>取回结果</button>
           </div>
           <form id="enter" method="post" autocomplete="off">
             <label id="entry-label" for="credential">使用码</label>
             <div class="credential">
-              <input id="credential" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" required maxlength="90" placeholder="粘贴邮件里的使用码" />
-              <button class="primary" type="submit" id="enter-button">验证</button>
+              <input id="credential" type="password" spellcheck="false" autocapitalize="off" autocomplete="off" required maxlength="90" disabled placeholder="正在连接演示台…" />
+              <button class="primary" type="submit" id="enter-button" disabled>验证</button>
             </div>
           </form>
           <p id="entry-message" role="alert" hidden></p>
@@ -92,7 +92,11 @@ const preview = workbench && new URL(workbench).hostname.endsWith('.trycloudflar
 <script>
 // The static portfolio never collects a code, portrait or video.
 if (document.documentElement.hasAttribute('data-workbench')) {
-  import('@/demos/studio').then(({ init }) => init())
+  import('@/demos/studio').then(({ init }) => init()).catch(() => {
+    const message = document.getElementById('entry-message')!
+    message.textContent = '演示台加载失败，请刷新页面后重试。'
+    message.hidden = false
+  })
 }
 else if (document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href.startsWith(`${location.origin}/`)) {
   const retry = document.querySelector<HTMLButtonElement>('#check-demo')

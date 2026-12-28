@@ -30,6 +30,7 @@ export function init() {
   const workspace = element('workspace')
   const codeForm = element<HTMLFormElement>('enter')
   const credential = input('credential')
+  const controls = [button('use-code'), button('take-result'), button('enter-button'), credential]
   const refresh = button('refresh-balance')
   const support = element<HTMLAnchorElement>('support')
   const progress = element<HTMLProgressElement>('progress')
@@ -342,7 +343,6 @@ export function init() {
       return
     }
     note('entry-message')
-    const controls = [button('use-code'), button('take-result'), button('enter-button'), credential]
     for (const item of controls)
       item.disabled = true
     try {
@@ -371,6 +371,10 @@ export function init() {
     }
   }
 
+  // Do not let the browser submit the form while the module is still loading.
+  credential.placeholder = '粘贴邮件里的使用码'
+  for (const item of controls)
+    item.disabled = false
   const saved = remember()
   if (saved) {
     showTicket(saved)

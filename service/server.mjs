@@ -125,7 +125,7 @@ function routes(config, store, queue) {
     const raw = bearer(req)
     if (path === '/api/jobs')
       return submit(req, res, store.verify(raw))
-    noBody(req)
+    await noBody(req)
     if (path === '/api/code') {
       const code = store.verify(raw)
       return send(res, { ...code, available: config.enabled.includes(code.project) && !queue.control.signal.aborted })

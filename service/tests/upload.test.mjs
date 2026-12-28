@@ -265,7 +265,7 @@ test('模拟独立域名转发，校验 HTTPS、Host 和来源，访客端没有
     await rm(state, { recursive: true, force: true })
   })
   const { code } = store.issue('eyegaze', 2)
-  function viaProxy(path, headers = {}, method = 'GET') {
+  function viaProxy(path, headers = {}, method = 'GET', content = '') {
     return new Promise((resolve, reject) => {
       const forwarded = { host, origin, 'x-forwarded-proto': 'https', 'cf-connecting-ip': '192.0.2.19', ...headers }
       const req = httpRequest({ host: '127.0.0.1', port: server.port, method, path, headers: forwarded }, (res) => {
@@ -275,7 +275,7 @@ test('模拟独立域名转发，校验 HTTPS、Host 和来源，访客端没有
         res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }))
       })
       req.on('error', reject)
-      req.end()
+      req.end(content)
     })
   }
   const page = await viaProxy('/demos/')
@@ -292,6 +292,10 @@ test('模拟独立域名转发，校验 HTTPS、Host 和来源，访客端没有
   assert.equal((await viaProxy('/demos/', { 'x-forwarded-proto': 'http' })).status, 403)
   assert.equal((await viaProxy('/codes', {}, 'POST')).status, 404)
   const auth = { authorization: `Bearer ${code}` }
+  const chunked = { ...auth, 'transfer-encoding': 'chunked' }
+  assert.equal((await viaProxy('/api/code', chunked, 'POST')).status, 200)
+  assert.equal((await viaProxy('/api/code', chunked, 'POST', 'unexpected')).status, 400)
+  assert.equal((await viaProxy('/api/code', auth, 'POST', 'unexpected')).status, 400)
   assert.equal((await viaProxy('/api/code', { ...auth, origin: 'https://other.example.org' }, 'POST')).status, 403)
   const balance = await viaProxy('/api/code', auth, 'POST')
   assert.equal(balance.status, 200)

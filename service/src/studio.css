@@ -86,7 +86,7 @@ h2 { font-size: 1.12rem; letter-spacing: .015em; }
 }
 #slots[data-count='2'] { --columns: 2; }
 #slots[data-count='3'] { --columns: 3; }
-.slot { position: relative; min-height: 12rem; }
+.slot { position: relative; min-height: 10rem; }
 .pick {
   position: absolute;
   inset: 0;

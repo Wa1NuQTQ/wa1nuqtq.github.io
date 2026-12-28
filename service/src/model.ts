@@ -73,9 +73,10 @@ export async function inspectHead(file: Blob) {
       }
     }
     if (count)
-      return `rgb(${rgb.map(c => Math.round(c / count)).join(',')})`
+      return `#${rgb.map(c => Math.round(c / count).toString(16).padStart(2, '0')).join('')}`
   }
-  return { positions, hair: json.meshes.some(m => m.name === 'Hair'), handColor }
+  const eyes = ['left_eye', 'right_eye'].every(name => json.meshes.some(m => m.name === name))
+  return { positions, hair: json.meshes.some(m => m.name === 'Hair'), eyes, handColor }
 }
 
 // Work in metres, with the anatomical crown (not the hairstyle) at height.

@@ -1,7 +1,8 @@
 import type { Project } from './catalog'
 import { catalog } from './catalog'
+import { nativeAvailable, preferred } from './deliverables'
 import { finishing, save } from './finishing'
-import { artifact, button, element, errorText, note } from './request'
+import { artifact, button, element, errorText, note, sceneExport } from './request'
 import { review } from './review'
 
 const previews = {
@@ -96,7 +97,8 @@ export function delivery(project: Project, code: string, id: string, ref: string
     return next
   }
 
-  const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, control.signal) : null
+  const native = !local && nativeAvailable() ? sceneExport(code, id) : undefined
+  const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, control.signal, local ? ['glb'] : preferred(), native) : null
 
   async function preview(file: string, label: string, selected: HTMLButtonElement) {
     if (selected.getAttribute('aria-pressed') === 'true' && display.querySelector('canvas, img, video'))

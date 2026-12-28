@@ -1,5 +1,6 @@
 import type { Task } from './request'
 import { accessPanel } from './access'
+import { setupDeliveryOptions } from './deliverables'
 import { inspectHead } from './model'
 import { views } from './pricing'
 import { button, element, errorText, history, input, note, remove, RequestError, status, submit, verify } from './request'
@@ -12,6 +13,7 @@ const labels = { queued: '排队中', running: '重建中', failed: '未完成',
 
 export function init() {
   showcase()
+  setupDeliveryOptions()
   const desk = element('desk')
   const task = element('task')
   const records = element<HTMLDialogElement>('records')

@@ -7,7 +7,7 @@ import { convert, surfaceOBJ } from '../src/exports.worker.ts'
 
 // The two parts deliberately have different attributes. OBJ position, UV and
 // normal indices must each advance by their own count, starting at 1.
-function fixture(name = 'Cornea') {
+function fixture(name = 'Cornea', eyes = false) {
   const data = [
     new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
     new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255]),
@@ -22,18 +22,25 @@ function fixture(name = 'Cornea') {
     size += byteLength
     return { byteLength, byteOffset, buffer: 0 }
   })
+  const extra = eyes ? ['left_eye', 'right_eye', 'Eyelashes', 'Tearline', 'left_eye_cornea'] : []
   const text = JSON.stringify({
     asset: { version: '2.0' },
     scene: 0,
     scenes: [{ nodes: [0] }],
-    nodes: [{ translation: [0, 2, 0], children: [1, 2] }, { mesh: 0, scale: [-1, 1, 1] }, { mesh: 1 }],
+    nodes: [
+      { translation: [0, 2, 0], children: [1, 2, ...extra.map((_, i) => i + 3)] },
+      { mesh: 0, scale: [-1, 1, 1] },
+      { mesh: 1 },
+      ...extra.map((_, i) => ({ mesh: i + 2 })),
+    ],
     meshes: [
       { name: 'Hair', primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 }, indices: 4, material: 0 }] },
       { name, primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 2, NORMAL: 3 }, material: 1 }] },
+      ...extra.map(part => ({ name: part, primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 2 }, material: 1 }] })),
     ],
     materials: [
       { name: 'Hair', pbrMetallicRoughness: { baseColorFactor: [0.5, 1, 1, 1] } },
-      { name: 'Cornea', normalTexture: { index: 0 }, extensions: { KHR_materials_transmission: { transmissionFactor: 1 } } },
+      eyes ? { name: 'Skin', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } } : { name: 'Cornea', normalTexture: { index: 0 }, extensions: { KHR_materials_transmission: { transmissionFactor: 1 } } },
     ],
     textures: [{ source: 0 }],
     images: [{ bufferView: 5, mimeType: 'image/png' }],
@@ -150,4 +157,35 @@ test('只提取皮肤，精确合并重合的空间点，UV 接缝仍有独立�
   assert.equal(obj.match(/^v /gm).length, 4)
   assert.equal(obj.match(/^vt /gm).length, 5)
   assert.match(obj, /f 1\/1 2\/2 3\/3\nf 1\/4 3\/3 4\/5/)
+})
+
+test('面部拟合独立导出带底色的皮肤和双眼，和分件 OBJ 共用贴图', async () => {
+  const glb = fixture('Skin', true)
+  const options = { glb, stem: 'OneCap' }
+  const files = unzipSync(await (await convert({ ...options, formats: ['fit', 'obj'] })).bytes())
+  const fit = strFromU8(files['OneCap-fit.obj'])
+  assert.deepEqual(fit.match(/^o .+$/gm), ['o Skin', 'o left_eye', 'o right_eye'])
+  assert.match(fit, /^mtllib OneCap-fit\.mtl$/m)
+  assert.match(strFromU8(files['OneCap.obj']), /^o Hair$/m)
+  assert.match(strFromU8(files['OneCap-fit.mtl']), /^map_Kd textures\/Skin_BaseColor_1.png$/m)
+  const only = unzipSync(await (await convert({ ...options, formats: ['fit'] })).bytes())
+  assert.equal(only['OneCap.obj'], undefined)
+  assert.deepEqual(only['OneCap-fit.obj'], files['OneCap-fit.obj'])
+  assert.deepEqual(only['textures/Skin_BaseColor_1.png'], files['textures/Skin_BaseColor_1.png'])
+  await assert.rejects(convert({ glb: fixture('Skin'), stem: 'test', formats: ['fit'] }), /眼球/)
+})
+
+test('单选工程原样下载，静态 FBX 附带贴图，多个用途无嵌套包', async () => {
+  const blend = new Blob(['BLENDER'])
+  const fbx = new Blob(['Kaydara FBX Binary'])
+  const options = { glb: fixture(), stem: 'scene', blend, fbx }
+  assert.equal(await convert({ ...options, formats: ['blend'] }), blend)
+  const game = unzipSync(await (await convert({ ...options, formats: ['fbx'] })).bytes())
+  assert.deepEqual(game['scene-static.fbx'], await fbx.bytes())
+  assert.ok(game['textures/Cornea_Normal_1.png'])
+  assert.equal(game['scene.blend'], undefined)
+  const files = unzipSync(await (await convert({ ...options, formats: ['blend', 'fbx', 'textures', 'glb'] })).bytes())
+  assert.deepEqual(Object.keys(files).sort(), ['README.txt', 'scene-static.fbx', 'scene.blend', 'scene.glb', 'textures/Cornea_Normal_1.png'])
+  assert.deepEqual(files['scene.blend'], await blend.bytes())
+  await assert.rejects(convert({ ...options, blend: undefined, formats: ['blend', 'obj'] }), /工程文件/)
 })

@@ -1,0 +1,19 @@
+---
+import { deliverables } from './deliverables'
+
+const { preview = false } = Astro.props
+const label = preview ? 'delivery-title' : 'format-label'
+---
+<div class="row format-heading">
+  {preview ? <h2 id={label}>选择用途</h2> : <strong id={label}>选择用途</strong>}
+  <button type="button" id={preview ? undefined : 'select-all'} class="link pick-all">全选</button>
+</div>
+<div id={preview ? undefined : 'formats'} class="deliverables" role="group" aria-labelledby={label}>
+  {Object.entries(deliverables).filter(([key]) => !preview || key !== 'png').map(([key, { name, file, detail }]) => (
+    <label title={detail}>
+      <input type="checkbox" name={preview ? 'preference' : 'format'} value={key} checked={key === 'glb'} aria-description={detail} />
+      <span>{name}</span>
+      <span class="extension">{file}</span>
+    </label>
+  ))}
+</div>

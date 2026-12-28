@@ -53,6 +53,7 @@ export function settings(env = process.env) {
     swiftPython: env.WALNUT_SWIFTCAP_PYTHON || conda('SwiftCap'),
     checkpoint: env.WALNUT_CHECKPOINT || join(swift, 'checkpoints', 'train.pt'),
     one: root('OneCap'),
+    blenderPython: env.WALNUT_BLENDER_PYTHON || join(home, 'blender', 'bin', 'python'),
     dist: env.WALNUT_DIST ? resolve(env.WALNUT_DIST) : join(repo, 'service', 'dist'),
   }
 }

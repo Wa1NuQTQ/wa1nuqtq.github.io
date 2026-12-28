@@ -54,6 +54,15 @@ corepack pnpm demo
 
 未设置 `WALNUT_ORIGIN` 时访问 <http://127.0.0.1:4323/>。部署时可用 `WALNUT_DIST` 指向仓库外的独立目录，先复制 `service/dist/` 中的 `_astro/` 和 `onecap.svg`，再原子替换 `index.html`。个人站单独运行 `corepack pnpm build`。
 
+如需提供 Blender 工程和静态 FBX，先在 Walnut 仓库根目录运行以下命令，再启动访客服务。转换环境与 OneCap 推理环境相互独立。
+
+```sh
+python3.11 -m venv ../.walnut-demos/blender
+../.walnut-demos/blender/bin/python -m pip install -r service/requirements-blender.txt
+```
+
+自定义路径用 `WALNUT_BLENDER_PYTHON` 指向解释器的绝对路径。启动时未检测到兼容的导出器，网页会隐藏这两项。FBX 的相对路径处理依赖 Blender 4.5.3 的导出接口。升级时同步检查 [导出脚本](blender_export.py) 和 [启动探测](native.mjs)，用可信的头模或全身 GLB 运行 `../.walnut-demos/blender/bin/python -I -B service/tests/blender_check.py /path/to/head.glb`，核对网格、UV、法线、贴图和路径。
+
 [启动适配代码](algorithms.mjs) 每次从 `WALNUT_ONECAP_DIR`（默认 `../OneCap`）直接执行该项目的 `./onecap run`。多图附加 `--left`、`--right` 或 `--triptych`。模型、推理环境、密钥均由 OneCap 项目维护。只改算法实现，新任务直接使用新版本。如果更改命令参数、阶段输出、启动所需文件或 `head.glb` 的位置，需同步更新服务适配和测试。
 
 访客提交前需同意将人像和参考图交给 OpenAI Images 处理。当前通常产生 3 次付费请求。双图的主图如果被识别为与第二张同侧，可能需要第 4 次请求，用户仍按双图固定价扣分。费用从服务端配置的 API 账户支付。
@@ -64,21 +73,24 @@ corepack pnpm demo
 
 首页的「材质」「白模」共用博客已公开的旋转成片，按播放或拖动时才加载视频。「全身模板」是可以旋转、缩放和换色的无脸人台。上传照片后会显示本地缩略图，提交后显示实际任务阶段。OneCap 写出最终头模后，浏览器才会加载本人的三维结果。
 
-**务必先保存带发的原始头模 GLB。** 服务器仅保留这份结果 24 小时。之后可用「打开本地头模」重新打开 OneCap 原始 GLB（不超过 256 MiB），文件留在本机。预览、换装、重新导出都不扣积分。没有 WebGL 2 也可下载模型，转换较大的发丝网格时建议使用桌面浏览器。
+**建议先保存原始头模 GLB。** 服务器保留结果 24 小时。需要 Blender 工程或 FBX 时，请在任务到期或删除前导出。之后可用「打开本地头模」重新打开 OneCap 原始 GLB（不超过 256 MiB），文件留在本机。预览、换装、重新导出都不扣积分。没有 WebGL 2 也可下载模型，转换较大的发丝网格时建议使用桌面浏览器。
 
-- 在「导出格式」中勾选所需文件。单选直接下载对应文件（OBJ 与材质、贴图集各自打包为 ZIP），多选合为一个 ZIP，OBJ 和贴图共用同一份图片。「皮肤 OBJ」仅限头模，PNG 需要三维预览加载完成。
-- 拖动旋转，滚轮或双指缩放，右键拖动或双指平移，双击复位。「材质」「白模」「线框」和「存图」只影响查看和 PNG 快照。线框隐藏发丝，减轻遮挡。关闭「包含头发」才会把发丝从模型文件中移除。
+- 上传前可在「选择用途」中多选，当前标签页记住偏好。打开任务后可以改选、全选或取消。单个独立文件直接下载，带配套文件的选项和多选结果都打包成一个 ZIP，共享同一份外部贴图。「雕刻底模」「面部拟合」仅限头模，后者需要双眼网格。
+- 拖动旋转，滚轮或双指缩放，右键拖动或双指平移，双击复位。「材质」「白模」「线框」和「存图」只影响查看和 PNG 快照。线框隐藏发丝。模型带有头发时，可选择是否在 GLB、Blender 工程、分件 OBJ 和 PLY 中保留头发。
 - 全身模式把重建头部搭配固定姿势的着装模板，可调身高（150–195 cm）、体型和外套颜色。身高从鞋底量到头顶，不含发型。手部颜色取自皮肤底色贴图。衣领附近将头模肩部收进衣内，头身仍是独立网格。身体、衣服和身高均由模板或用户设置提供，不能用于量体，没有骨骼、动画或可直接打印的封闭表面。
-- 只有头模原件用于重新编辑。全身场景、体型、颜色和导出副本不写回服务器，离开页面前请自行下载。网页不向访客提供拟合参数、原图或算法缓存。
+- 只有头模原件用于重新编辑。全身场景、体型、颜色和导出副本不会存入任务，离开页面前请自行下载。网页不向访客提供拟合参数、原图或算法缓存。
 
 | 交付物 | 适合的用途 | 包含的内容 |
 | --- | --- | --- |
 | [GLB](https://www.khronos.org/gltf/) | 网页展示、保留材质 | 默认头模原样下载。全身版追加衣服和身体，保留灯光、眼睛透射层和皮肤 PBR 材质 |
+| Blender 工程 | 场景精修 | 内嵌贴图，按头部、眼睛、口腔、发丝、灯光等分组。皮肤合并接缝重合点，保留 UV 和法线 |
 | [OBJ 与 MTL](https://docs.blender.org/manual/en/4.4/files/import_export/obj.html) | Blender 等软件二次编辑 | ZIP 内含分件网格、法线、UV、MTL 与原图。解压后保持相对路径，部分软件会忽略发色或透射效果 |
 | 头部表面 OBJ | 只处理皮肤拓扑 | 只在头模模式下可选。坐标完全相同的顶点共享一个位置索引，UV 独立编号，保留三角面顺序，不带眼球、口腔、发丝和材质 |
+| 去发 OBJ | 面部拟合 | 只保留皮肤、双眼和底色，附 MTL，可作为 MetaHuman 等工具的拟合参考。没有模板拓扑或绑定 |
+| 静态 FBX | 游戏素材 | 去除发丝、角膜和泪线，内嵌皮肤底色、法线和双眼底色，另附贴图。导入引擎后需检查材质。无骨骼、蒙皮和表情绑定 |
 | [PLY](https://www.paulbourke.org/dataformats/ply/) | 几何分析 | 二进制三角网格，把底色采样到顶点，略过透明角膜与泪线。没有高光或法线贴图 |
-| 贴图 ZIP | 贴图编辑 | 直接提取模型内嵌的原图，附底色、法线和打包通道说明。头发的顶点色不在贴图里 |
-| PNG | 保存当前取景 | 点「存图」保存透明背景的截图，长边 1800 像素 |
+| PBR 贴图 | 材质绘制 | 保留模型内嵌原图和通道说明。若有 ORM_Specular 贴图，另将遮蔽、粗糙度、金属度、镜面强度拆为四张灰度 PNG。头发的顶点色不在贴图里 |
+| PNG | 保存当前取景 | 三维预览就绪后，可单独「存图」或加入下载包，透明背景，长边 1800 像素 |
 
 ### 格式和拓扑的区别
 
@@ -86,7 +98,7 @@ OneCap 使用 [GNM Head](https://github.com/google/GNM/blob/main/gnm/shape/READM
 
 [VRM 的人形骨骼规范](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md)、[Unity 的人形动画映射](https://docs.unity3d.com/es/current/Manual/ConfiguringtheAvatar.html)和 [Unreal 的骨骼网格导入流程](https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-skeletal-mesh-pipeline-in-unreal-engine)都涉及骨骼层级或骨骼映射。当前静态模板没有蒙皮权重，因此没有提供可驱动角色。[Apple Quick Look](https://developer.apple.com/quick-look-gallery/) 使用的 USDZ 也未列入当前交付格式。
 
-[身体模板](src/body.ts)、[头颈对齐](src/model.ts)、[场景拼装](src/assemble.ts)和[格式转换](src/exports.worker.ts)均在 Walnut 网站中实现。切换视角、换装和下载不再调用 OneCap。转换在同源 Web Worker 内完成，退出任务就终止转换。
+[身体模板](src/body.ts)、[头颈对齐](src/model.ts)、[场景拼装](src/assemble.ts)和[格式转换](src/exports.worker.ts)均在 Walnut 中实现。切换视角、换装和下载不再调用 OneCap。本地头模仅在浏览器处理。在线任务选择 Blender 工程或 FBX 时，浏览器只发送任务凭据和装配选项，Walnut 在私有临时目录中读取该任务的原始 GLB 并转换。传输结束、取消或任务到期后清理临时副本。其余转换和 ZIP 打包均在浏览器中完成。
 
 ## 数据和部署
 

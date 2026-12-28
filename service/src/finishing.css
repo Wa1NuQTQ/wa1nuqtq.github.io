@@ -55,28 +55,51 @@
 .fabric button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--ink); }
 #hair-option { gap: .6rem; margin: 1rem 0 0; cursor: pointer; width: fit-content; }
 #hair-option:has(:disabled) { color: var(--muted); cursor: default; }
-#hair-option input, #formats input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); cursor: inherit; }
-.format-heading { margin: 1rem 0 .3rem; }
+#hair-option input, .deliverables input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); cursor: inherit; }
+.format-heading { margin: .9rem 0 .35rem; }
 .format-heading strong { font-size: 1rem; font-weight: 600; }
-#formats { display: flex; flex-wrap: wrap; gap: .56rem; }
-#formats label {
-  flex: 1 0 30%;
-  display: flex;
-  align-items: center;
+#delivery-options { width: min(31rem, 93vw); }
+#delivery-options .format-heading { margin: 0 0 1.2rem; }
+#delivery-options .note { margin: .8rem 0 0; }
+.deliverables { display: flex; flex-wrap: wrap; gap: .54rem; }
+.deliverables label {
+  display: grid;
+  grid-template-columns: 1rem auto;
+  align-content: center;
   justify-content: center;
-  gap: .45rem;
-  min-height: 2.9rem;
-  border-radius: .72rem;
+  align-items: center;
+  column-gap: .44rem;
+  row-gap: .18rem;
+  flex: 1 0 30%;
+  min-height: 4.25rem;
+  margin: 0;
+  border-radius: .8rem;
   border: 1px solid var(--line);
-  cursor: pointer;
-  font-size: .875rem;
-  font-weight: 500;
+  font-size: .9rem;
+  line-height: 1.45;
+  font-weight: 550;
   white-space: nowrap;
+  cursor: pointer;
+  color: var(--ink);
 }
-#formats label:hover { border-color: var(--sun); }
-#formats label:has(:checked) { background: var(--orange-wash); border-color: var(--sun); color: var(--accent); }
-#formats label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-#formats input:focus-visible { outline: none; }
+.deliverables .extension { grid-column: 2; font-size: .8rem; font-weight: 400; color: var(--muted); }
+.deliverables label:hover { border-color: var(--sun); }
+.deliverables label:has(:checked) { background: var(--orange-wash); border-color: var(--sun); color: var(--accent); }
+.deliverables label:has(:checked) .extension { color: var(--accent); }
+.deliverables label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deliverables input:focus-visible { outline: none; }
+#choose-delivery {
+  padding: .65rem 0 .85rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: .55rem;
+  color: var(--ink);
+  font-size: .96rem;
+  font-weight: 550;
+  gap: .36rem;
+}
+#choose-delivery span { margin-left: auto; font-weight: 450; font-size: .91rem; }
+#choose-delivery :is(svg, span) { color: var(--accent); }
+#choose-delivery:hover span { text-decoration: underline; text-underline-offset: .22rem; }
 #task #output:not([hidden]) + .actions { padding-top: 1.2rem; margin: auto 0 0; }
 #task #download { flex: 1; }
 #task :is(#deadline,#reference,#remove) { font-size: .875rem; color: var(--muted); }
@@ -92,7 +115,11 @@
   .model-actions { bottom: .7rem; }
   #task .instructions { padding: 1rem; }
   #task-head { font-size: 1.22rem; }
+  #choose-delivery { padding: .28rem 0 .68rem; margin-bottom: .36rem; }
+  .deliverables label { min-height: 3.9rem; font-size: .86rem; column-gap: .32rem; }
+  #output { padding-top: .8rem; margin-top: .8rem; }
+  .format-heading { margin-top: .52rem; }
 }
 @container page (max-width: 21rem) {
-  #formats label { flex-basis: 45%; }
+  .deliverables label { flex-basis: 45%; }
 }

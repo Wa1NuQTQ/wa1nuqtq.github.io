@@ -6,6 +6,7 @@ import { available, execute, results } from './algorithms.mjs'
 import { DemoError, hex, privateState, requireThat } from './common.mjs'
 import { bearer, html, listen, noBody, send } from './http.mjs'
 import { fileSizes, prepareInputs, receive } from './media.mjs'
+import { NativeExports } from './native.mjs'
 import { Queue } from './queue.mjs'
 import { jobPrice, ownQueue, Store, ticketHash } from './store.mjs'
 
@@ -19,20 +20,23 @@ const types = {
   '.webp': 'image/webp',
   '.csv': 'text/csv; charset=utf-8',
   '.glb': 'model/gltf-binary',
+  '.blend': 'application/octet-stream',
+  '.fbx': 'application/octet-stream',
   '.obj': 'application/octet-stream',
   '.zip': 'application/zip',
 }
 
-async function serveFile(res, path, download) {
+async function serveFile(res, path, download, signal) {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null)
   requireThat(file, 404, '未找到文件。')
   try {
     const stat = await file.stat()
+    signal?.throwIfAborted()
     requireThat(stat.isFile(), 404, '未找到文件。')
     if (download)
       res.setHeader('Content-Disposition', `attachment; filename="${download}"`)
     res.writeHead(200, { 'Content-Length': stat.size, 'Content-Type': types[extname(path)] })
-    await pipeline(file.createReadStream({ autoClose: false }), res)
+    await pipeline(file.createReadStream({ autoClose: false }), res, { signal })
   }
   finally {
     await file.close()
@@ -41,7 +45,7 @@ async function serveFile(res, path, download) {
 
 // Publish only the demo document and its compiled static assets, never the
 // checkout, result directories, raw Markdown or an Astro development server.
-async function publicPage(config, req, res) {
+async function publicPage(config, req, res, native) {
   const path = req.url.split('?', 1)[0]
   if (['/demos', '/demos/'].includes(path)) {
     res.writeHead(302, { Location: '/' })
@@ -49,7 +53,7 @@ async function publicPage(config, req, res) {
   }
   else if (path === '/') {
     const page = await readFile(join(config.dist, 'index.html'), 'utf8')
-    html(res, page.replace('<html ', `<html data-workbench="${config.enabled.join(',')}" `))
+    html(res, page.replace('<html ', `<html data-workbench="${config.enabled.join(',')}" ${native.ready ? 'data-native="yes" ' : ''}`))
   }
   else if (path === '/onecap.svg' || /^\/(?:_astro|fonts|favicon)\/[\w.@-]+\.(?:woff2|css|js|svg|png|webp|mp4)$/.test(path)) {
     await serveFile(res, join(config.dist, path))
@@ -59,9 +63,10 @@ async function publicPage(config, req, res) {
   }
 }
 
-function routes(config, store, queue) {
+function routes(config, store, queue, native) {
   // Limit simultaneous decodes and avoid two large uploads for the same code.
   const uploading = new Set()
+  const removing = new Set()
   const newClaims = new Map()
   const cookieName = config.origin ? '__Secure-walnut-onecap' : 'walnut-onecap'
   const cookieFlags = `Path=/api/claim; SameSite=Strict; HttpOnly${config.origin ? '; Secure' : ''}`
@@ -168,7 +173,7 @@ function routes(config, store, queue) {
       if (path === '/api/projects') {
         return send(res, { projects: config.enabled })
       }
-      return publicPage(config, req, res)
+      return publicPage(config, req, res, native)
     }
     if (req.method === 'POST' && /^\/api\/claim(?:\/(?:current|use|forget))?$/.test(path))
       return claim(req, res, ip)
@@ -194,6 +199,7 @@ function routes(config, store, queue) {
       ? store.ownedJob(store.verify(raw).id, req.headers['x-job'])
       : store.byReceipt(ticketHash(raw))
     requireThat(job, 404, '未找到任务，请在「我的任务」中刷新查看。')
+    requireThat(!removing.has(job.id), 410, '正在清理结果。')
     const status = store.status(job)
     if (path === '/api/status') {
       if (job.state === 'running')
@@ -202,10 +208,21 @@ function routes(config, store, queue) {
     }
     if (path === '/api/remove') {
       requireThat(['done', 'failed'].includes(job.state), 409, '任务结束后才能清理。')
-      await queue.remove(job.id)
+      removing.add(job.id)
+      try {
+        await native.cancel(job.id)
+        await queue.remove(job.id)
+      }
+      finally {
+        removing.delete(job.id)
+      }
       return send(res, { removed: true })
     }
     const file = path.slice('/api/files/'.length)
+    if (file === 'scene.blend' || file === 'scene.fbx') {
+      requireThat(req.headers['x-job'] && job.project === 'onecap' && status.state === 'done', 404, '未找到文件。')
+      return native.download(job, file, req.headers['x-outfit'], res, serveFile)
+    }
     requireThat(status.state === 'done' && results(job.project).includes(file), 404, '未找到文件。')
     await serveFile(res, join(queue.root, job.id, 'result', file), file)
   }
@@ -222,14 +239,16 @@ export async function serve(options, runner = execute) {
   const lock = ownQueue(config.state)
   const store = new Store(config.state)
   const queue = new Queue(config, store, runner)
+  const native = new NativeExports(config, queue)
   const close = async () => {
-    await queue.stop()
+    await Promise.all([queue.stop(), native.cancel()])
     store.close()
     lock.close()
   }
   try {
     await queue.recover()
-    const server = await listen(config.port, config.origin, routes(config, store, queue))
+    await native.prepare()
+    const server = await listen(config.port, config.origin, routes(config, store, queue, native))
     // No queued job (including a paid one) should start if the port is taken.
     queue.kick()
     return {

@@ -1,12 +1,5 @@
 ---
-const formats = [
-  ['glb', 'GLB', '完整三维场景，保留材质和灯光'],
-  ['obj', 'OBJ', '模型、MTL 和贴图'],
-  ['ply', 'PLY', '带顶点色的三角网格'],
-  ['surface', '皮肤 OBJ', '仅头部皮肤网格，保留 UV'],
-  ['textures', '贴图', '头模原始贴图和通道说明'],
-  ['png', 'PNG', '当前视角的透明背景截图'],
-]
+import Deliverables from './Deliverables.astro'
 ---
 
 <div id="task" class="workspace-grid" hidden>
@@ -55,21 +48,12 @@ const formats = [
         </div>
       </div>
       <label id="hair-option"><input type="checkbox" id="with-hair" checked />包含头发</label>
-      <div class="row format-heading">
-        <strong id="format-label">导出格式</strong>
-        <button type="button" id="select-all" class="link">全选</button>
-      </div>
-      <div id="formats" role="group" aria-labelledby="format-label">
-        {formats.map(([value, label, title]) => (
-          <label title={title} hidden={value === 'png'}>
-            <input type="checkbox" name="format" value={value} checked={value === 'glb'} aria-description={title} />
-            {label}
-          </label>
-        ))}
-      </div>
+      <Deliverables />
+      <p id="engine-note" class="note" hidden>FBX 不含头发、骨骼和表情绑定。</p>
     </section>
     <div class="actions">
       <button id="download" type="button" class="primary" hidden>下载结果</button>
+      <button id="cancel-export" type="button" class="secondary" hidden>取消</button>
       <button id="another" type="button" class="secondary" hidden>再做一次</button>
       <button id="retry" type="button" class="secondary" hidden>重新查询</button>
     </div>

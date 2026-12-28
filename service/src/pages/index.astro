@@ -1,6 +1,7 @@
 ---
 import turntable from '../../../public/images/OneCap/gnm-turntable.mp4?url'
 import poster from '../../../public/images/OneCap/gnm-turntable.webp?url'
+import Deliverables from '../Deliverables.astro'
 import { pricing } from '../pricing'
 import QQContact from '../QQContact.astro'
 import Workbench from '../Workbench.astro'
@@ -93,6 +94,11 @@ const choices = [
                 <option value="front-left-right">三联图 · 正左右</option>
               </select>
             </div>
+            <button type="button" id="choose-delivery" class="row" aria-haspopup="dialog" aria-controls="delivery-options">
+              选择用途
+              <span>三维展示</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+            </button>
             <div class="row upload-heading">
               <h2>上传照片</h2>
               <span class="note" id="requirements">JPG / PNG · 每张 ≤ 10 MB</span>
@@ -139,6 +145,15 @@ const choices = [
         <noscript>请启用 JavaScript 后再使用 OneCap。</noscript>
       </section>
 
+      <dialog id="delivery-options" aria-labelledby="delivery-title">
+        <Deliverables preview />
+        <p class="note">可多选，重建后也能更改，不额外扣积分。</p>
+        <p id="pre-engine-note" class="note" hidden>FBX 不含头发、骨骼和表情绑定。</p>
+        <div class="actions">
+          <button type="button" class="secondary" data-close>取消</button>
+          <button type="button" id="apply-delivery" class="primary">确定</button>
+        </div>
+      </dialog>
       <Workbench />
       <footer>
         <QQContact />

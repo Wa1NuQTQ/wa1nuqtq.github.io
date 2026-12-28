@@ -1,8 +1,9 @@
 import type { Model } from './export-surfaces.ts'
-import type { ExportFormat } from './exports'
+import type { ExportFormat, ExtraFiles } from './exports'
 import { Color } from 'three'
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'three/addons/libs/fflate.module.js'
 import { filename, surfaces } from './export-surfaces.ts'
+import { splitMaps } from './texture-maps.ts'
 
 // Stream chunks of OBJ text directly into the compressor. Building one string
 // for a dense hair mesh can exhaust the browser's maximum string length.
@@ -127,23 +128,40 @@ async function addFile(zip: Zip, path: string, blob: Blob) {
   file.push(new Uint8Array(), true)
 }
 
-async function writeMaps(zip: Zip, model: Model, withOBJ: boolean) {
-  for (const { path, blob } of model.images)
+// A fitting scan needs visible eyes and a clean silhouette. Deliver the
+// coloured head as a separate OBJ even if the full scene was also selected.
+function fittingScan(model: Model): Model {
+  const names = ['Skin', 'left_eye', 'right_eye']
+  const parts = model.parts.filter(p => names.includes(p.name))
+  if (!names.every(name => parts.some(p => p.name === name)))
+    throw new Error('模型缺少面部拟合所需的眼球或皮肤。')
+  const materials = model.materials.filter(m => parts.some(p => p.material === m))
+    .map(m => ({ ...m, normalMap: undefined }))
+  const images = model.images.filter(image => materials.some(m => m.map === image))
+  return { parts, materials, images }
+}
+
+async function writeMaps(zip: Zip, model: Model, selected: Set<ExportFormat>) {
+  const { images } = model
+  const channels = selected.has('textures') || selected.has('fbx') ? await splitMaps(images) : []
+  for (const { path, blob } of [...images, ...channels])
     await addFile(zip, path, blob)
-  const note = new ZipPassThrough('README.txt')
-  zip.add(note)
-  note.push(strToU8([
-    'OneCap · 贴图',
-    'BaseColor 为 sRGB 底色，Normal 为切线空间法线（+Y）。',
-    'ORM_Specular 为线性数据。R 遮蔽，G 粗糙度，B 金属度，A 镜面强度。',
-    '贴图按 GLB 原图保存。头发等部件的顶点色不在贴图中。',
-    ...(withOBJ
-      ? [
-          '解压后保持目录结构再导入 OBJ，模型单位为米，Y 轴向上。',
-          'MTL 提供基础材质。透射、光照和完整 PBR 效果请使用 GLB。',
-        ]
-      : []),
-  ].join('\n')), true)
+  const notes = ['OneCap', 'BaseColor 为 sRGB 底色。']
+  if (images.some(m => m.path.includes('_Normal_')))
+    notes.push('Normal 为切线空间法线（+Y）。')
+  if (images.some(m => m.path.includes('_ORM_Specular_')))
+    notes.push('ORM_Specular 为线性数据。R 遮蔽，G 粗糙度，B 金属度，A 镜面强度。')
+  if (channels.length)
+    notes.push('textures/channels 中是拆分后的灰度贴图，按非颜色数据读取。')
+  if (selected.has('obj') || selected.has('fit'))
+    notes.push('解压后保持目录结构再导入 OBJ。模型单位为米，Y 轴向上。')
+  if (selected.has('obj'))
+    notes.push('MTL 提供基础材质。透射、光照和完整 PBR 效果请使用 GLB。')
+  if (selected.has('fit'))
+    notes.push('文件名以 -fit 结尾的 OBJ 只保留头部皮肤、双眼和底色，供面部拟合参考，不含 MetaHuman 模板或绑定。')
+  if (selected.has('fbx'))
+    notes.push('FBX 为静态分件模型，去除头发和眼部透明层。没有蒙皮或表情绑定。按目标引擎检查材质通道。')
+  await addFile(zip, 'README.txt', new Blob([notes.join('\n')]))
 }
 
 async function sampleTexture(blob: Blob) {
@@ -219,15 +237,19 @@ async function ply(model: Model) {
   return new Blob([header, data], { type: 'application/octet-stream' })
 }
 
-interface ExportRequest { glb: Blob, formats: ExportFormat[], stem: string, png?: Blob }
+interface ExportRequest extends ExtraFiles { glb: Blob, formats: ExportFormat[], stem: string }
 
-export async function convert({ glb, formats, stem, png }: ExportRequest) {
+export async function convert({ glb, formats, stem, png, blend, fbx }: ExportRequest) {
   const selected = new Set(formats)
   if (!selected.size)
     throw new Error('请选择导出格式。')
   if (selected.has('png') && !png)
     throw new Error('未能获取预览图。')
+  if ((selected.has('blend') && !blend) || (selected.has('fbx') && !fbx))
+    throw new Error('缺少工程文件。')
   const single = selected.size === 1
+  if (single && selected.has('blend'))
+    return blend!
   if (single && selected.has('glb'))
     return glb
   if (single && selected.has('png'))
@@ -241,15 +263,20 @@ export async function convert({ glb, formats, stem, png }: ExportRequest) {
   })
   const name = filename(stem)
   const obj = selected.has('obj')
-  const meshes = obj || selected.has('ply') || selected.has('surface')
-  if (meshes || selected.has('textures')) {
+  const fit = selected.has('fit')
+  const maps = obj || selected.has('textures') || selected.has('fbx')
+  const meshes = obj || fit || selected.has('ply') || selected.has('surface')
+  if (meshes || maps) {
     const model = await surfaces(glb, !meshes)
     if (selected.has('textures') && !model.images.length)
       throw new Error('模型没有内嵌贴图。')
     if (obj)
       writeOBJ(zip, model, name)
-    if (obj || selected.has('textures'))
-      await writeMaps(zip, model, obj)
+    const scan = fit ? fittingScan(model) : null
+    if (scan)
+      writeOBJ(zip, scan, name.endsWith('-fit') ? name : `${name}-fit`)
+    if (maps || scan)
+      await writeMaps(zip, maps ? model : scan!, selected)
     if (selected.has('surface')) {
       const surface = surfaceOBJ(model)
       if (single)
@@ -263,6 +290,10 @@ export async function convert({ glb, formats, stem, png }: ExportRequest) {
       await addFile(zip, `${name}.ply`, mesh)
     }
   }
+  if (selected.has('blend'))
+    await addFile(zip, `${name}.blend`, blend!)
+  if (selected.has('fbx'))
+    await addFile(zip, `${name}-static.fbx`, fbx!)
   if (selected.has('glb'))
     await addFile(zip, `${name}.glb`, glb)
   if (selected.has('png'))

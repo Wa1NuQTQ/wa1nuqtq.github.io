@@ -1,3 +1,4 @@
+import type { BodyOptions } from './body'
 import type { Project } from './catalog'
 import type { Mode } from './pricing'
 import { views } from './pricing'
@@ -59,10 +60,10 @@ export function makeTicket() {
   return Array.from(crypto.getRandomValues(new Uint8Array(24)), n => n.toString(16).padStart(2, '0')).join('')
 }
 
-async function request(path: string, credential: string, jobId?: string, signal?: AbortSignal) {
+async function request(path: string, credential: string, jobId?: string, signal?: AbortSignal, outfit?: string) {
   const response = await fetch(`/api/${path}`, {
     method: 'POST',
-    headers: credential ? { Authorization: `Bearer ${credential}`, ...(jobId && { 'X-Job': jobId }) } : {},
+    headers: credential ? { Authorization: `Bearer ${credential}`, ...(jobId && { 'X-Job': jobId }), ...(outfit && { 'X-Outfit': outfit }) } : {},
     credentials: path.startsWith('claim') ? 'same-origin' : 'omit',
     cache: 'no-store',
     redirect: 'error',
@@ -73,6 +74,16 @@ async function request(path: string, credential: string, jobId?: string, signal?
     throw new RequestError(response.status, data?.error)
   }
   return response
+}
+
+export interface SceneOptions { hair: boolean, body: BodyOptions | null }
+export type SceneExport = (format: 'blend' | 'fbx', outfit: SceneOptions, signal: AbortSignal) => Promise<Blob>
+
+export function sceneExport(code: string, id: string): SceneExport {
+  return async (format, outfit, signal) => {
+    const response = await request(`files/scene.${format}`, code, id, signal, JSON.stringify(outfit))
+    return response.blob()
+  }
 }
 
 export interface Account {

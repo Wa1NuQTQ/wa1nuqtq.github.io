@@ -24,6 +24,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { save } from './finishing'
 
 export interface Viewer {
+  capture: () => Promise<Blob>
   dress: (outfit: Outfit, reframe: boolean) => void
 }
 
@@ -305,21 +306,35 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
       spin.click()
     reset()
   })
-  const snapshot = action(toolbar, '存图', () => {
-    // Render the full-resolution hair once, independent of the screen DPR.
+  function capture() {
+    // Render full-resolution hair once, independent of the screen DPR.
     const ratio = renderer.getPixelRatio()
-    detail?.(false)
-    renderer.setPixelRatio(1800 / Math.max(container.clientWidth, container.clientHeight))
-    renderer.render(scene, camera)
-    canvas.toBlob((blob) => {
-      if (!signal.aborted && blob)
+    try {
+      detail?.(false)
+      renderer.setPixelRatio(1800 / Math.max(container.clientWidth, container.clientHeight))
+      renderer.render(scene, camera)
+      return new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法保存预览图。')))
+      })
+    }
+    finally {
+      renderer.setPixelRatio(ratio)
+      detail?.(controls.autoRotate || moving)
+      render()
+    }
+  }
+  const snapshot = action(toolbar, '存图', async () => {
+    try {
+      const blob = await capture()
+      if (!signal.aborted)
         save(blob, 'OneCap.png')
-    })
-    renderer.setPixelRatio(ratio)
-    detail?.(controls.autoRotate || moving)
-    render()
+    }
+    catch {
+      snapshot.textContent = '重试存图'
+    }
   })
   snapshot.title = '当前角度另存为透明 PNG'
+  canvas.title = '拖动旋转，滚轮缩放，双击复位'
   canvas.tabIndex = 0
   canvas.setAttribute('aria-label', '三维预览。方向键旋转，加减键缩放，回车复位。')
   canvas.ondblclick = reset
@@ -404,5 +419,5 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
   dress(outfit, true)
   resize()
   observer.observe(container)
-  return { dress }
+  return { dress, capture }
 }

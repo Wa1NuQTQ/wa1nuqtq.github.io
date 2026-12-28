@@ -42,10 +42,7 @@ const choices = [
 
       <section id="desk">
         <div class="heading">
-          <div>
-            <h1>三维人像重建</h1>
-            <p>从照片生成头模，可选配全身着装模板。</p>
-          </div>
+          <h1>三维人像重建</h1>
           <button id="open-model" type="button" class="secondary">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v3M2 10h20l-2 10H4Z" /></svg>打开本地头模
           </button>
@@ -76,10 +73,7 @@ const choices = [
             </div>
           </section>
           <section class="checkout" aria-label="重建设置">
-            <div class="row">
-              <h2>输入视角</h2>
-              <span class="note">1 元 = {pricing.pointsPerYuan} 积分</span>
-            </div>
+            <h2>选择视角</h2>
             <div class="tiers" role="group" aria-label="选择视角数量">
               {choices.map(([key, name, points], idx) => (
                 <button type="button" data-tier={key} aria-pressed={idx === 0 ? 'true' : 'false'}>
@@ -123,7 +117,7 @@ const choices = [
                       {index > 0 && <img src="/onecap.svg" alt="" />}
                       {index === 3 && <img src="/onecap.svg" alt="" />}
                     </div>
-                    <span class="pick-label"><b>+</b>{['正面照', '鼻尖向左', '鼻尖向右', '横向三联图'][index]}</span>
+                    <span class="pick-label"><b>+</b>{['正面照', '鼻尖向左', '鼻尖向右', '等宽三联图'][index]}</span>
                     <img class="preview" alt="" hidden />
                   </button>
                   <button type="button" class="cut" aria-label="移除照片" hidden>×</button>
@@ -132,37 +126,21 @@ const choices = [
             </div>
             <input id="file-input" type="file" accept="image/jpeg,image/png" hidden />
             <div class="row caption">
-              <p class="note" id="drop-hint">点击或拖入照片，正脸清晰、光线均匀。</p>
+              <button type="button" class="link" id="top-up" disabled>领取或导入使用码</button>
               <button type="button" class="link" id="swap" hidden>交换左右</button>
               <button type="button" class="link" id="clear" hidden>清空</button>
             </div>
             <p id="upload-warning" role="alert" hidden></p>
-            <div class="summary">
-              <div class="row"><span>本次消耗</span><strong id="price">{pricing.front} 积分</strong></div>
-              <div class="row"><span id="credit-label">可用积分</span><button type="button" class="link" id="top-up" disabled>领取使用码</button></div>
-            </div>
             <button id="submit-job" class="primary" type="button" disabled>开始重建</button>
-            <p id="estimate" class="note">成功扣分 · 结果保留 24 小时</p>
+            <p id="estimate" class="note" hidden></p>
             <p id="entry-message" role="alert" hidden></p>
           </section>
         </div>
-        <button id="in-progress" type="button" hidden></button>
-        <details class="guide">
-          <summary>交付说明 <span>GLB · OBJ · PLY · 贴图 · PNG</span></summary>
-          <div>
-            <p><b>GLB</b> 保留材质、灯光和各部件，适合实时展示。</p>
-            <p><b>OBJ</b> 含材质与贴图，也可单独提取合并重合顶点的头部表面。</p>
-            <p><b>PLY</b> 带顶点色的三角网格，适合几何处理。</p>
-            <p><b>贴图</b> 单独打包头模原始贴图与通道说明。</p>
-          </div>
-          <p>头模按照片重建。全身使用可调身高和体型的着装模板，头身分件，无骨骼。点「存图」可另存透明 PNG。保存原始头模 GLB 后，可用「打开本地头模」重新编辑，无需上传。</p>
-        </details>
         <noscript>请启用 JavaScript 后再使用 OneCap。</noscript>
       </section>
 
       <Workbench />
       <footer>
-        <span>OneCap</span>
         <QQContact />
         <QQContact chat />
       </footer>
@@ -170,7 +148,6 @@ const choices = [
       <dialog id="account" aria-labelledby="account-title">
         <div class="row"><h2 id="account-title">我的积分</h2><button type="button" class="close" aria-label="关闭" data-close>×</button></div>
         <section id="signed-out">
-          <p class="note">一个码用来充值、重建和查看结果。请保存好完整码。</p>
           <button type="button" id="claim-code" class="primary">领取使用码</button>
           <form id="enter" method="post" autocomplete="off">
             <label for="credential">已有使用码</label>
@@ -183,14 +160,14 @@ const choices = [
         <section id="signed-in" hidden>
           <div class="row balance-line"><strong id="credit"></strong><button type="button" class="link" id="refresh-balance">刷新余额</button></div>
           <div class="row number"><span>充值编号</span><code id="short-id"></code><button type="button" class="link" id="copy-id">复制编号</button></div>
-          <p>私聊发送编号和充值积分，付款后刷新余额。</p>
+          <p>私聊 QQ，发送充值编号和积分数。请勿发送完整码。</p>
           <QQContact />
-          <p class="note">1 元 = {pricing.pointsPerYuan} 积分。只发编号，请勿发送完整码。</p>
+          <p class="note">1 元 = {pricing.pointsPerYuan} 积分</p>
           <details id="secret">
             <summary>保存完整使用码</summary>
             <code id="full-code" tabindex="0"></code>
             <button type="button" class="link" id="copy-code">复制完整码</button>
-            <p class="note">浏览器会记住此码。换设备或网址后请粘贴原码。</p>
+            <p class="note">换设备或网址时，粘贴原码即可。</p>
           </details>
           <button type="button" class="link" id="forget-code">退出此码</button>
         </section>
@@ -206,7 +183,7 @@ const choices = [
       </dialog>
       <dialog id="records" aria-labelledby="record-title">
         <div class="row"><h2 id="record-title">我的任务</h2><button type="button" class="close" aria-label="关闭" data-close>×</button></div>
-        <p class="note">结果保留 24 小时，点击查看进度或下载。</p>
+        <p class="note">结果保留 24 小时</p>
         <div id="jobs" role="status"></div>
       </dialog>
       <dialog id="confirm-job" aria-labelledby="order-title">
@@ -215,7 +192,7 @@ const choices = [
         <p id="after"></p>
         <label><input id="authorized" type="checkbox" />我有权上传并处理这些照片。</label>
         <label><input id="paid" type="checkbox" />我同意将人像和参考图发送给 OpenAI Images 处理。<span id="requests"></span></label>
-        <p class="note">成功才扣分。本站在任务结束后删除输入，模型保留 24 小时。</p>
+        <p class="note">成功后扣分。任务结束即删除上传照片，结果保留 24 小时。</p>
         <div class="actions">
           <button type="button" class="secondary" data-close>取消</button>
           <button type="button" id="confirm-submit" class="primary" disabled>确认提交</button>

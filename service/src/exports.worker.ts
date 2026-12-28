@@ -112,22 +112,24 @@ export function surfaceOBJ(model: Model) {
   return new Blob([lines.join('\n'), '\n'], { type: 'text/plain' })
 }
 
-async function archive(model: Model, mapsOnly: boolean, stem: string) {
-  const chunks: BlobPart[] = []
-  const zip = new Zip((error, bytes) => {
-    if (error)
-      throw error
-    chunks.push(bytes as Uint8Array<ArrayBuffer>)
-  })
-  if (!mapsOnly)
-    writeOBJ(zip, model, stem)
-  if (!model.images.length && mapsOnly)
-    throw new Error('模型没有内嵌贴图。')
-  for (const { path, blob } of model.images) {
-    const file = new ZipPassThrough(path)
-    zip.add(file)
-    file.push(new Uint8Array(await blob.arrayBuffer()), true)
+// Keep binary entries in their original form. Read them sequentially so a
+// large head, its PLY and the textures don't need separate full-size buffers.
+async function addFile(zip: Zip, path: string, blob: Blob) {
+  const file = new ZipPassThrough(path)
+  zip.add(file)
+  const reader = blob.stream().getReader()
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done)
+      break
+    file.push(value)
   }
+  file.push(new Uint8Array(), true)
+}
+
+async function writeMaps(zip: Zip, model: Model, withOBJ: boolean) {
+  for (const { path, blob } of model.images)
+    await addFile(zip, path, blob)
   const note = new ZipPassThrough('README.txt')
   zip.add(note)
   note.push(strToU8([
@@ -135,15 +137,13 @@ async function archive(model: Model, mapsOnly: boolean, stem: string) {
     'BaseColor 为 sRGB 底色，Normal 为切线空间法线（+Y）。',
     'ORM_Specular 为线性数据。R 遮蔽，G 粗糙度，B 金属度，A 镜面强度。',
     '贴图按 GLB 原图保存。头发等部件的顶点色不在贴图中。',
-    ...(mapsOnly
-      ? []
-      : [
+    ...(withOBJ
+      ? [
           '解压后保持目录结构再导入 OBJ，模型单位为米，Y 轴向上。',
           'MTL 提供基础材质。透射、光照和完整 PBR 效果请使用 GLB。',
-        ]),
+        ]
+      : []),
   ].join('\n')), true)
-  zip.end()
-  return new Blob(chunks, { type: 'application/zip' })
 }
 
 async function sampleTexture(blob: Blob) {
@@ -219,14 +219,56 @@ async function ply(model: Model) {
   return new Blob([header, data], { type: 'application/octet-stream' })
 }
 
-interface ExportRequest { glb: Blob, format: ExportFormat, stem: string }
+interface ExportRequest { glb: Blob, formats: ExportFormat[], stem: string, png?: Blob }
 
-export async function convert({ glb, format, stem }: ExportRequest) {
-  const mapsOnly = format === 'textures'
-  const model = await surfaces(glb, mapsOnly)
-  if (format === 'surface')
-    return surfaceOBJ(model)
-  return format === 'ply' ? ply(model) : archive(model, mapsOnly, filename(stem))
+export async function convert({ glb, formats, stem, png }: ExportRequest) {
+  const selected = new Set(formats)
+  if (!selected.size)
+    throw new Error('请选择导出格式。')
+  if (selected.has('png') && !png)
+    throw new Error('未能获取预览图。')
+  const single = selected.size === 1
+  if (single && selected.has('glb'))
+    return glb
+  if (single && selected.has('png'))
+    return png!
+
+  const chunks: BlobPart[] = []
+  const zip = new Zip((error, bytes) => {
+    if (error)
+      throw error
+    chunks.push(new Blob([bytes as Uint8Array<ArrayBuffer>]))
+  })
+  const name = filename(stem)
+  const obj = selected.has('obj')
+  const meshes = obj || selected.has('ply') || selected.has('surface')
+  if (meshes || selected.has('textures')) {
+    const model = await surfaces(glb, !meshes)
+    if (selected.has('textures') && !model.images.length)
+      throw new Error('模型没有内嵌贴图。')
+    if (obj)
+      writeOBJ(zip, model, name)
+    if (obj || selected.has('textures'))
+      await writeMaps(zip, model, obj)
+    if (selected.has('surface')) {
+      const surface = surfaceOBJ(model)
+      if (single)
+        return surface
+      await addFile(zip, `${name}-surface.obj`, surface)
+    }
+    if (selected.has('ply')) {
+      const mesh = await ply(model)
+      if (single)
+        return mesh
+      await addFile(zip, `${name}.ply`, mesh)
+    }
+  }
+  if (selected.has('glb'))
+    await addFile(zip, `${name}.glb`, glb)
+  if (selected.has('png'))
+    await addFile(zip, `${name}.png`, png!)
+  zip.end()
+  return new Blob(chunks, { type: 'application/zip' })
 }
 
 globalThis.onmessage = async ({ data }: MessageEvent<ExportRequest>) => {

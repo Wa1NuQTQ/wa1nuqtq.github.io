@@ -19,7 +19,6 @@ export function init() {
   const deletion = element<HTMLDialogElement>('confirm-removal')
   const progress = element<HTMLProgressElement>('progress')
   const start = button('submit-job')
-  const active = button('in-progress')
   const steps = Array.from(document.querySelectorAll('#steps li'))
   const nav = element('wallet').parentElement!
   const online = document.documentElement.dataset.workbench?.split(',').includes('onecap')
@@ -50,20 +49,11 @@ export function init() {
     const cost = views[upload.mode()].cost
     const available = balance ? balance.remaining - balance.held : 0
     const stopped = !online || balance?.available === false || balance?.paused || balance?.expired
-    note('price', `${cost} 积分`)
-    note('credit-label', balance ? `可用 ${available} 积分` : '专属使用码')
-    note('top-up', balance ? '充值积分' : '领取或导入')
-    active.hidden = !balance?.held
-    if (balance?.held)
-      active.textContent = `有一项重建正在进行，已预留 ${balance.held} 积分 · 查看进度 →`
-    start.disabled = stopped || (!balance?.held && !upload.ready()) || uploading
-    start.textContent = stopped ? '暂停提交' : balance?.held ? '查看进行中的任务' : !balance && upload.ready() ? '使用专属码重建' : balance && available < cost ? '充值积分' : '开始重建'
-    let hint = '成功扣分 · 结果保留 24 小时'
-    if (stopped)
-      hint = balance?.paused ? '使用码已暂停，请私聊核对。' : balance?.expired ? '使用码已过期。' : '暂停接收新任务，已有结果仍可查看。'
-    else if (balance && !balance.held)
-      hint = available < cost ? `还差 ${cost - available} 积分 · 私聊 QQ 充值` : `成功后剩余 ${available - cost} 积分 · 结果保留 24 小时`
-    note('estimate', hint)
+    const short = balance && !balance.held && available < cost
+    note('top-up', !balance ? '领取或导入使用码' : short ? `充值积分（还差 ${cost - available}）` : '充值积分')
+    start.disabled = uploading || (!balance?.held && (stopped || !!short || !upload.ready()))
+    start.textContent = balance?.held ? '查看进度' : stopped ? '暂停提交' : '开始重建'
+    note('estimate', !stopped ? '' : balance?.paused ? '使用码已暂停，请私聊核对。' : balance?.expired ? '使用码已过期。' : '暂停接收新任务，已有结果仍可查看。')
   }
 
   function exit() {
@@ -93,7 +83,7 @@ export function init() {
     clearTimeout(timer)
     access.sync(job.balance)
     button('retry').hidden = true
-    note('reference', `任务 ${job.ref}`)
+    note('reference', job.state === 'done' ? '' : `任务 ${job.ref}`)
     note('task-head', views[job.mode].label)
     const running = job.state === 'running'
     element('steps').hidden = !running
@@ -110,7 +100,7 @@ export function init() {
       timer = window.setTimeout(poll, document.hidden ? 12000 : 2000)
       return
     }
-    button('another').hidden = false
+    button('another').hidden = job.state !== 'failed'
     note('elapsed')
     if (job.state === 'failed') {
       phase('重建未完成', '未扣积分', false)
@@ -120,10 +110,10 @@ export function init() {
     element('waiting').hidden = true
     element('result').hidden = false
     button('remove').hidden = false
-    note('task-note', `已扣 ${job.cost} 积分，余额 ${job.balance.remaining} 积分。`)
+    note('task-note', `已扣 ${job.cost} 积分`)
     if (job.expires) {
       const time = new Date(job.expires).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-      note('deadline', `${time} 前可下载，过期自动清理。`)
+      note('deadline', `${time} 到期`)
       timer = window.setTimeout(() => {
         exit()
         note('entry-message', '结果已到期。')
@@ -227,8 +217,8 @@ export function init() {
       return access.show()
     note('order-mode', label)
     note('order-price', `${cost} 积分`)
-    note('after', `本次成功后将剩余 ${balance.remaining - cost} 积分。`)
-    note('requests', views[mode].count === 2 ? '通常 3 次付费生图请求，最多 4 次，积分固定。' : '会发起 3 次付费生图请求。')
+    note('after', `完成后剩余 ${balance.remaining - cost} 积分`)
+    note('requests', views[mode].count === 2 ? '通常付费生图 3 次，最多 4 次，积分不变。' : '共 3 次付费生图。')
     input('authorized').checked = input('paid').checked = false
     button('confirm-submit').disabled = true
     order.showModal()
@@ -292,7 +282,7 @@ export function init() {
       element('waiting').hidden = true
       element('result').hidden = false
       note('task-head', '本地头模')
-      note('task-note', '文件仅在本机处理，不上传、不扣积分。')
+      note('task-note')
       dispose = delivery('onecap', '', '', 'local', file)
     }
     catch {
@@ -301,7 +291,6 @@ export function init() {
   }
 
   button('history').onclick = () => showJobs()
-  active.onclick = () => showJobs(true)
   button('retry').onclick = poll
   button('exit-studio').onclick = exit
   button('another').onclick = exit

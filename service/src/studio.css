@@ -51,7 +51,7 @@ button:hover:not(:disabled), .link, summary { color: var(--accent); }
 .link, .plain { padding: .4rem 0; font-weight: 500; }
 .link:hover, summary:hover { text-decoration: underline; text-underline-offset: .25em; }
 [role='alert'] { color: var(--accent); margin-top: .75rem; }
-.note, footer, .heading p { color: var(--muted); }
+.note, footer { color: var(--muted); }
 header, nav, .row, .actions, .brand, nav button, footer, .options { display: flex; align-items: center; gap: .72rem; }
 header, .row, .options { justify-content: space-between; }
 header { padding-block: 1.1rem; border-bottom: 1px solid var(--line); }
@@ -65,7 +65,6 @@ nav svg { width: 1.25rem; stroke: currentColor; stroke-width: 1.7; fill: none; s
 h1, h2, strong { color: var(--ink); }
 h1 { font: 600 clamp(1.9rem, 3vw, 2.35rem)/1.4 var(--display); letter-spacing: -.035em; }
 h2 { font-size: 1.12rem; letter-spacing: .015em; }
-.heading p { margin-top: .3rem; font-size: .96rem; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(23rem, 38%); gap: clamp(1.2rem, 2vw, 1.7rem); }
 .checkout, .stage, .instructions {
   min-width: 0;
@@ -87,7 +86,7 @@ h2 { font-size: 1.12rem; letter-spacing: .015em; }
 }
 #slots[data-count='2'] { --columns: 2; }
 #slots[data-count='3'] { --columns: 3; }
-.slot { position: relative; min-height: 10rem; }
+.slot { position: relative; min-height: 12rem; }
 .pick {
   position: absolute;
   inset: 0;
@@ -123,8 +122,9 @@ h2 { font-size: 1.12rem; letter-spacing: .015em; }
 .filled .pose, .filled b { display: none; }
 .cut { position: absolute; z-index: 2; background: #10243cda; color: white; width: 2.12rem; height: 2.12rem; border-radius: 50%; top: .56rem; right: .56rem; font-size: 1.33rem; line-height: 1; }
 .cut:hover:not(:disabled) { color: white; background: #a74818; }
-.caption { min-height: 1.5rem; margin-top: .55rem; }
-.caption p { flex: 1; }
+.caption { min-height: 1.7rem; margin: .75rem 0 1rem; }
+#top-up { margin-right: auto; }
+#upload-warning:not([hidden]) { margin: 0 0 .8rem; }
 .tiers { display: grid; grid-template-columns: repeat(3,minmax(0, 1fr)); gap: .52rem; margin-block: .78rem .65rem; }
 .tiers button { border: 1px solid var(--line); padding: .61rem .1rem; border-radius: .85rem; }
 .tiers button[aria-pressed='true'] { border-color: var(--sun); background: var(--orange-wash); }
@@ -135,11 +135,7 @@ h2 { font-size: 1.12rem; letter-spacing: .015em; }
 .options { font-size: .87rem; margin-bottom: .4rem; }
 select, #credential { background: var(--paper); border: 1px solid var(--line); border-radius: .68rem; padding: .55rem .65rem; color: var(--ink); min-width: 0; }
 select { cursor: pointer; }
-.summary { margin-top: auto; padding: .55rem 0 1rem; font-size: .94rem; }
-.summary .row:first-child { padding-top: .78rem; border-top: 1px solid var(--line); }
-#price { font-size: 1.35rem; font-weight: 630; }
 #estimate { text-align: center; margin-top: .65rem; }
-#in-progress { display: block; margin: 1rem auto 0; width: 100%; background: var(--orange-wash); border-radius: .8rem; padding: 1rem; color: var(--accent); }
 .actions { flex-wrap: wrap; }
 .primary, .secondary {
   display: inline-flex;
@@ -158,8 +154,9 @@ select { cursor: pointer; }
 .secondary { background: transparent; color: var(--ink); border-color: var(--desk-border); }
 #submit-job { min-height: 3.1rem; font-size: 1rem; }
 #submit-job:disabled { opacity: .7; }
-footer { gap: 1.4rem; border-top: 1px solid var(--line); margin-top: 1.4rem; padding: 1.1rem 0; flex-wrap: wrap; }
-footer > span { margin-right: auto; font: 600 1rem Georgia, serif; }
+footer { justify-content: center; gap: 1.4rem; border-top: 1px solid var(--line); margin-top: 1.4rem; padding: 1.1rem 0; flex-wrap: wrap; }
+[data-copy-qq] svg { vertical-align: -.15em; margin-left: .18rem; }
+[data-copy-qq]:has(small:not(:empty)) svg, [data-copy-qq] small:empty { display: none; }
 [data-copy-qq] span { user-select: all; font-variant-numeric: tabular-nums; }
 [data-copy-qq] small { margin-left: .2rem; color: var(--accent); }
 dialog { width: min(27rem, 93vw); padding: clamp(1.15rem, 3vw, 1.85rem); background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 1.25rem; box-shadow: 0 2rem 5rem #0612221f; }
@@ -186,8 +183,7 @@ dialog .actions { justify-content: flex-end; margin-top: 1.4rem; }
 #jobs button span:last-child { color: var(--accent); }
 #jobs button span:nth-child(2) { color: var(--muted); }
 #task { margin-top: 2.2rem; }
-#task-head { font-size: 1.55rem; margin-bottom: .5rem; }
-#exit-studio { align-self: flex-start; margin-bottom: 1.3rem; }
+#task-head { font-size: 1.4rem; }
 #task .actions { margin: 1.5rem 0; }
 #task .note { margin-top: .7rem; }
 #task .row { flex-wrap: wrap; }
@@ -293,10 +289,7 @@ html:has(#full-preview[open]) { overflow: hidden; }
 
   .tiers { margin: .75rem 0; }
   .tiers button { padding: .48rem .1rem; }
-  .summary { padding: .3rem 0 .6rem; }
-  .summary .row:first-child { padding-top: .65rem; }
   #estimate { margin-top: .4rem; }
-  #price { font-size: 1.12rem; }
   #slots { margin-top: .8rem; }
   .pose { width: min(82%, 4.7rem); }
   [data-slot='sheet'] .pose { width: min(84%, 22rem); }
@@ -310,8 +303,8 @@ html:has(#full-preview[open]) { overflow: hidden; }
   nav { gap: 1rem; font-size: .84rem; }
   .wallet { padding-inline: .62rem; }
   nav svg { width: 1.05rem; }
-  #history svg, footer > span { display: none; }
-  .note, .heading p, .plain, .link { font-size: .8rem; }
+  #history svg { display: none; }
+  .note, .plain, .link { font-size: .8rem; }
   h1 { font-size: 1.65rem; }
   h2 { font-size: 1rem; }
   .checkout, .instructions, .stage { padding: 1rem; border-radius: 1rem; }
@@ -324,7 +317,7 @@ html:has(#full-preview[open]) { overflow: hidden; }
   .filled .pick-label { font-size: .7rem; padding-inline: .48rem; }
   .cut { right: .28rem; top: .28rem; }
   .actions { gap: .6rem; }
-  .summary, .tiers strong { font-size: .92rem; }
+  .tiers strong { font-size: .92rem; }
   #submit-job { min-height: 2.8rem; }
   footer { justify-content: center; gap: .1rem .75rem; margin-top: 1.2rem; }
   footer .plain { font-size: .78rem; }

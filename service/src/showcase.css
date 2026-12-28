@@ -70,11 +70,6 @@
 #angle::-webkit-slider-thumb { appearance: none; border: none; border-radius: 50%; background: #ffad75; width: .84rem; height: .84rem; }
 #angle::-moz-range-thumb { border: 0; background: #ffad75; }
 #angle:focus-visible, #showcase button:focus-visible { outline-color: #ffc99a; }
-.guide { color: var(--muted); margin: 1.05rem 0; font-size: .88rem; }
-.guide summary { color: var(--ink); padding-block: .42rem; width: fit-content; }
-.guide span { margin-left: .8rem; color: var(--muted); font-size: .82rem; }
-.guide div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,24rem), 1fr)); gap: .5rem 1rem; margin: .6rem 0; }
-.guide b { color: var(--ink); }
 @container page (max-width: 51rem) {
   #showcase { height: clamp(16rem, 40vh, 25rem); }
   #turntable { width: min(100cqw, 84cqh, 100cqh - 4.8rem); margin-top: .55rem; }
@@ -84,15 +79,12 @@
 }
 @container page (max-width: 37rem) {
   .heading { display: grid; grid-template-columns: 1fr auto; gap: .25rem; }
-  .heading div { display: contents; }
-  .heading p { grid-row: 2; grid-column: 1/-1; margin: 0; }
   #open-model { padding: .35rem .7rem; font-size: .78rem; min-height: 2.23rem; gap: .36rem; }
   #open-model svg { width: 1rem; }
   #showcase { height: clamp(14.5rem, 32vh, 19rem); border-radius: 1.1rem; }
   .segments button { padding: .53rem .78rem; font-size: .77rem; }
   .demo-heading { font-size: .77rem; }
   #play-demo { width: 2.15rem; height: 2.15rem; }
-  .guide { font-size: .82rem; }
 }
 @container page (max-width: 21rem) {
   #open-model svg { display: none; }

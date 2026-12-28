@@ -1,17 +1,22 @@
+import type { ExportFormat } from './exports'
 import type { Outfit } from './model'
 import type { Viewer } from './viewer'
 import { assemble } from './assemble'
 import { collar, inspectHead } from './model'
 import { button, element, input, note, RequestError } from './request'
 
-const formats = {
-  glb: { label: 'GLB', ext: 'glb', hint: '保留三维材质、灯光和独立部件。' },
-  obj: { label: 'OBJ', ext: 'zip', hint: '含 MTL 和原始贴图。透明与反光效果取决于导入软件。' },
-  surface: { label: '头部表面 · OBJ', ext: 'obj', hint: '仅导出皮肤表面。合并坐标完全相同的顶点，保留独立 UV，不含头发和眼球。' },
-  ply: { label: 'PLY', ext: 'ply', hint: '三角网格，颜色采样到顶点，不含贴图、透明角膜和泪线。' },
-  textures: { label: '贴图', ext: 'zip', hint: '仅打包头模原始贴图与通道说明。' },
+const extensions: Record<ExportFormat, string> = {
+  glb: 'glb',
+  obj: 'zip',
+  surface: 'obj',
+  ply: 'ply',
+  textures: 'zip',
+  png: 'png',
 }
-type Format = keyof typeof formats
+
+function includesModel(formats: ExportFormat[]) {
+  return formats.some(key => key === 'glb' || key === 'obj' || key === 'ply')
+}
 
 export function save(blob: Blob, name: string) {
   const link = document.createElement('a')
@@ -24,7 +29,9 @@ export function save(blob: Blob, name: string) {
 export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortSignal) {
   const output = element('output')
   const download = button('download')
-  const format = element<HTMLSelectElement>('format')
+  const formats = element('formats')
+  const options = Array.from(formats.querySelectorAll<HTMLInputElement>('input'))
+  const selectAll = button('select-all')
   const height = input('stature')
   const build = input('build')
   const hair = input('with-hair')
@@ -39,22 +46,33 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
   let handTone: Promise<string | undefined> | undefined
   let revision = 0
   let pending = 0
+  let changing = false
 
-  function label() {
-    const surface = format.querySelector<HTMLOptionElement>('[value="surface"]')!
-    surface.hidden = !!outfit.body
-    if (surface.hidden && format.value === 'surface')
-      format.value = 'glb'
-    const key = format.value as Format
-    hair.disabled = key === 'surface' || key === 'textures'
-    const mode = hair.disabled ? '' : outfit.body ? '全身 · ' : '头模 · '
-    if (!output.inert)
-      download.textContent = `下载${mode}${formats[key].label}`
-    const hint = key === 'glb' && !outfit.body && outfit.hair
-      ? '保存原始头模后，可随时在本地重新打开。'
-      : formats[key].hint
-    note('format-summary', hint)
+  function available() {
+    return options.filter(option => !option.disabled)
   }
+
+  function selected() {
+    return available().filter(option => option.checked).map(option => option.value as ExportFormat)
+  }
+
+  function update() {
+    for (const option of options) {
+      const hidden = (option.value === 'surface' && !!outfit.body) || (option.value === 'png' && !view)
+      option.disabled = option.parentElement!.hidden = hidden
+      if (hidden)
+        option.checked = false
+    }
+    const keys = selected()
+    selectAll.textContent = keys.length === available().length ? '取消全选' : '全选'
+    hair.disabled = !includesModel(keys) && !keys.includes('png')
+    download.disabled = changing || output.inert || !keys.length
+    if (output.inert)
+      return
+    const label = options.find(option => option.value === keys[0])?.parentElement?.textContent?.trim()
+    download.textContent = !keys.length ? '请选择格式' : keys.length === 1 ? `下载 ${label}` : `打包下载 · ${keys.length} 项`
+  }
+
   function disposeBody() {
     for (const node of outfit.body?.children ?? []) {
       if ('geometry' in node && 'material' in node) {
@@ -69,7 +87,7 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
     cancelAnimationFrame(pending)
     const cm = height.valueAsNumber
     const width = build.valueAsNumber / 100
-    download.disabled = true
+    changing = download.disabled = true
     note('cm', `${cm} cm`)
     note('shape', width < -0.25 ? '偏瘦' : width > 0.25 ? '宽厚' : '适中')
     try {
@@ -89,7 +107,6 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
       for (const tint of colors)
         tint.setAttribute('aria-pressed', String(tint === shade))
       view?.dress(outfit, reframe)
-      label()
       note('task-warning')
     }
     catch {
@@ -97,8 +114,10 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
         note('task-warning', '无法装配这份头模，请下载原始 GLB。')
     }
     finally {
-      if (!signal.aborted && version === revision)
-        download.disabled = output.inert
+      if (!signal.aborted && version === revision) {
+        changing = false
+        update()
+      }
     }
   }
 
@@ -107,12 +126,12 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
   output.hidden = true
   output.inert = false
   download.hidden = false
-  download.disabled = false
-  format.value = 'glb'
+  for (const option of options)
+    option.checked = option.value === 'glb'
   height.value = '172'
   build.value = '0'
   hair.checked = true
-  label()
+  update()
   void load().then(inspectHead).then((data) => {
     if (signal.aborted)
       return
@@ -135,29 +154,45 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
   }
   build.oninput = height.oninput = () => {
     cancelAnimationFrame(pending)
-    download.disabled = true
+    changing = download.disabled = true
     pending = requestAnimationFrame(() => change(true))
   }
-  format.onchange = label
+  formats.onchange = update
+  selectAll.onclick = () => {
+    const choices = available()
+    const all = choices.every(option => option.checked)
+    for (const option of choices)
+      option.checked = !all
+    update()
+  }
   download.onclick = async () => {
+    const keys = selected()
+    if (!keys.length || download.disabled)
+      return
     download.disabled = output.inert = true
     note('task-warning')
-    const key = format.value as Format
-    const prefix = `OneCap-${ref}-`
-    const asset = key === 'textures' || key === 'surface'
-    const stem = prefix + (asset ? key : (outfit.body ? 'body' : 'head') + (outfit.hair ? '' : '-no-hair'))
-    download.textContent = '正在准备文件…'
+    const single = keys.length === 1 ? keys[0] : null
+    const { body, hair, offset, scale, skin } = outfit
+    const scope = single === 'textures' || single === 'surface' ? single : (body ? 'body' : 'head') + (hair ? '' : '-no-hair')
+    const stem = `OneCap-${ref}-${scope}`
+    download.textContent = single ? '正在导出…' : '正在打包…'
     try {
+      const png = keys.includes('png') ? await view!.capture() : undefined
+      if (signal.aborted)
+        return
+      if (single === 'png') {
+        save(png!, `${stem}.png`)
+        return
+      }
       const raw = await load()
       if (signal.aborted)
         return
-      const { body, hair, offset, scale, skin } = outfit
-      const source = asset ? raw : await assemble(raw, body, offset, scale, hair, skin)
+      const source = includesModel(keys) ? await assemble(raw, body, offset, scale, hair, skin) : raw
       if (signal.aborted)
         return
-      const blob = key === 'glb' ? source : await (await import('./exports')).exportModel(source, key, stem, signal)
+      const blob = single === 'glb' ? source : await (await import('./exports')).exportModel(source, keys, stem, signal, png)
       if (!signal.aborted)
-        save(blob, `${stem}.${formats[key].ext}`)
+        save(blob, `${stem}.${single ? extensions[single] : 'zip'}`)
     }
     catch (error) {
       if (!signal.aborted)
@@ -165,8 +200,8 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
     }
     finally {
       if (!signal.aborted) {
-        download.disabled = output.inert = false
-        label()
+        output.inert = false
+        update()
       }
     }
   }
@@ -175,12 +210,13 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
     output.hidden = true
     if (!view)
       disposeBody()
-    head.onclick = full.onclick = format.onchange = height.oninput = build.oninput = hair.onchange = null
+    head.onclick = full.onclick = selectAll.onclick = formats.onchange = height.oninput = build.oninput = hair.onchange = null
     for (const tint of colors)
       tint.onclick = null
   }, { once: true })
   return (viewer: Viewer) => {
     view = viewer
     view.dress(outfit, true)
+    update()
   }
 }

@@ -114,10 +114,8 @@ export function delivery(project: Project, code: string, id: string, ref: string
         if (signal.aborted)
           return
         const model = await viewer(display, project === 'onecap', load, signal)
-        if (!signal.aborted && model) {
+        if (!signal.aborted && model)
           editor?.(model)
-          note('view-hint', '拖动旋转 · 滚轮或双指缩放 · 双击复位')
-        }
         return
       }
       const blob = await load(file)

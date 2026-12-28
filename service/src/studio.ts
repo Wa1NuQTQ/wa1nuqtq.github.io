@@ -1,14 +1,17 @@
 import type { Task } from './request'
 import { accessPanel } from './access'
+import { inspectHead } from './model'
 import { views } from './pricing'
 import { button, element, errorText, history, input, note, remove, RequestError, status, submit, verify } from './request'
 import { delivery } from './results'
+import { showcase } from './showcase'
 import { uploader } from './upload'
 
 const stages = ['references', 'geometry', 'material', 'hair', 'export']
 const labels = { queued: '排队中', running: '重建中', failed: '未完成', done: '查看模型' }
 
 export function init() {
+  showcase()
   const desk = element('desk')
   const task = element('task')
   const records = element<HTMLDialogElement>('records')
@@ -34,6 +37,7 @@ export function init() {
   })
   let timer = 0
   let selected = ''
+  let revision = 0
   let dispose: (() => void) | undefined
   let uploading = false
   let checking = false
@@ -63,6 +67,7 @@ export function init() {
   }
 
   function exit() {
+    revision++
     clearTimeout(timer)
     selected = ''
     dispose?.()
@@ -73,6 +78,7 @@ export function init() {
       element(key).hidden = true
     element('waiting').hidden = false
     note('entry-message')
+    note('local-error')
     update()
     window.scrollTo(0, 0)
   }
@@ -131,14 +137,15 @@ export function init() {
     const id = selected
     if (!id)
       return
+    const version = ++revision
     button('retry').disabled = true
     try {
       const job = await status(access.code(), id)
-      if (id === selected)
+      if (version === revision)
         render(job)
     }
     catch (error) {
-      if (id !== selected)
+      if (version !== revision)
         return
       if (error instanceof RequestError && [400, 403, 404, 410].includes(error.status)) {
         exit()
@@ -262,6 +269,34 @@ export function init() {
       nav.inert = false
       button('exit-studio').disabled = false
       update()
+    }
+  }
+
+  const local = input('local-model')
+  button('open-model').onclick = () => local.click()
+  local.onchange = async () => {
+    const file = local.files?.[0]
+    local.value = ''
+    if (!file)
+      return
+    note('local-error')
+    try {
+      if (file.size > 256 * 1024 * 1024)
+        throw new Error('头模大小超过限制。')
+      await inspectHead(file)
+      if (!deskIsActive())
+        return
+      exit()
+      desk.hidden = true
+      task.hidden = false
+      element('waiting').hidden = true
+      element('result').hidden = false
+      note('task-head', '本地头模')
+      note('task-note', '文件仅在本机处理，不上传、不扣积分。')
+      dispose = delivery('onecap', '', '', 'local', file)
+    }
+    catch {
+      note('local-error', '请打开 OneCap 导出的原始头模 GLB（最大 256 MB）。')
     }
   }
 

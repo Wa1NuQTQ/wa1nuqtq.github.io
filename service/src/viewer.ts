@@ -1,4 +1,5 @@
 import type { Object3D } from 'three'
+import type { Outfit } from './model'
 import {
   Box3,
   BufferAttribute,
@@ -8,6 +9,7 @@ import {
   LoadingManager,
   MathUtils,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
@@ -18,6 +20,12 @@ import {
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+
+import { save } from './finishing'
+
+export interface Viewer {
+  dress: (outfit: Outfit, reframe: boolean) => void
+}
 
 export type LoadFile = (file: string) => Promise<Blob>
 
@@ -98,109 +106,227 @@ function movingHair(model: Object3D) {
   const source = geometry.index?.array
   if (!source || source.length < 500000)
     return
-  const vertices = geometry.getAttribute('position').count
-  const strands = vertices / 2 - source.length / 6
-  const width = vertices / strands
-  if (!(strands > 0) || width < 10 || width % 2 !== 0 || source[0] !== 0 || source[3 * width - 6] !== width)
+  // Strands can have different sample counts. Detect breaks in the ribbon
+  // indices instead of treating the whole haircut as equal-length strands.
+  const strands = geometry.getAttribute('position').count / 2 - source.length / 6
+  if (strands < 1 || !Number.isInteger(strands))
     return
-  const count = strands * Math.ceil((width - 2) / 8) * 6
-  const indices = new Uint32Array(source.length + count)
-  indices.set(source)
-  let i = source.length
-  for (let root = 0; root < vertices; root += width) {
-    const tip = root + width - 2
+  const low = new Uint32Array(Math.ceil(source.length / 4) + strands * 6)
+  let count = 0
+  for (let i = 0; i < source.length;) {
+    const root = source[i]
+    if (source[i + 2] !== root + 2)
+      return
+    i += 6
+    while (i < source.length && source[i] === source[i - 6] + 2)
+      i += 6
+    const tip = source[i - 6] + 2
     for (let j = root; j < tip; j += 8) {
       const end = Math.min(j + 8, tip)
-      indices.set([j, j + 1, end, j + 1, end + 1, end], i)
-      i += 6
+      if (count + 6 > low.length)
+        return
+      low.set([j, j + 1, end, j + 1, end + 1, end], count)
+      count += 6
     }
   }
+  const indices = new Uint32Array(source.length + count)
+  indices.set(source)
+  indices.set(low.subarray(0, count), source.length)
   geometry.setIndex(new BufferAttribute(indices, 1))
   geometry.setDrawRange(0, source.length)
   return (moving: boolean) => geometry.setDrawRange(moving ? source.length : 0, moving ? count : source.length)
 }
 
 export async function viewer(container: HTMLElement, head: boolean, load: LoadFile, signal: AbortSignal) {
-  const canvas = document.createElement('canvas')
-  const context = canvas.getContext('webgl2', { alpha: true, antialias: true })
-  if (!context)
-    throw new Error('WebGL 2')
   const object = await (head ? readHead(load) : readFace(load))
   if (signal.aborted) {
     dispose(object)
     return
   }
-  const renderer = new WebGLRenderer({ canvas, context, antialias: true, alpha: true })
+  return stage(container, object, head, signal)
+}
+
+export async function example(container: HTMLElement, signal: AbortSignal) {
+  const { mannequin } = await import('./body')
+  if (!signal.aborted)
+    stage(container, mannequin(), false, signal, true)
+}
+
+function stage(container: HTMLElement, object: Object3D, head: boolean, signal: AbortSignal, example = false) {
+  // Do not hold a WebGL context idle while a large GLB is downloading.
+  const canvas = document.createElement('canvas')
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, head ? 1.5 : 2))
+  // Only the thin tearline and cornea sample this second pass.
+  renderer.transmissionResolutionScale = 0.5
   const scene = new Scene()
   scene.add(object)
-  const detail = head && movingHair(object)
+  const detail = head ? movingHair(object) : undefined
   if (!scene.getObjectByProperty('isLight', true)) {
     const key = new DirectionalLight(0xFFFAF4, 1.8)
     key.position.set(-3, 4, 5)
     scene.add(key, new HemisphereLight(0xFFFDF9, 0xC3CFDD, 1.95))
   }
   const box = new Box3()
-  object.traverse((item) => {
-    if (item instanceof Mesh)
-      box.expandByObject(item)
-  })
-  const center = box.getCenter(new Vector3())
-  const size = box.getSize(new Vector3())
-  const length = size.length()
-  const camera = new PerspectiveCamera(28, 1, length / 1000, length * 30)
+  const center = new Vector3()
+  const size = new Vector3()
+  const camera = new PerspectiveCamera(28, 1, 0.001, 90)
   const controls = new OrbitControls(camera, canvas)
-  controls.target.copy(center)
-  controls.minDistance = length * 0.28
-  controls.maxDistance = length * 5
-  controls.enablePan = false
+  controls.enablePan = true
+  controls.screenSpacePanning = true
   controls.rotateSpeed = 0.72
   controls.zoomSpeed = 0.78
-  // Controls can emit several changes per display frame. A dense head model
-  // needs only the latest pose, and no drawing at all while the view is still.
+  controls.autoRotateSpeed = 1.65
+
+  const hair = object.getObjectByName('Hair')
+  const face = object.getObjectByName('Skin')
+  const positions = face instanceof Mesh ? face.geometry.getAttribute('position') : null
+  const raw = positions?.array.slice()
+  const clay = new MeshStandardMaterial({ color: 0xCFD6DE, side: DoubleSide, roughness: 0.87 })
+  const wire = new MeshBasicMaterial({ color: 0xB6D5EB, wireframe: true })
+  let outfit: Outfit = { body: null, offset: [0, 0, 0], scale: 1, hair: true }
+  let lastW = 0
+  let lastH = 0
   let frame = 0
+  let lastTime = 0
+  let moving = false
+  let refine = 0
+  let settle = 0
   function render() {
     if (frame || signal.aborted)
       return
-    frame = requestAnimationFrame(() => {
-      frame = 0
+    frame = requestAnimationFrame((now) => {
+      if (controls.autoRotate)
+        controls.update(Math.min((now - lastTime) / 1000, 0.08))
+      lastTime = now
       renderer.render(scene, camera)
+      frame = 0
+      if (controls.autoRotate)
+        render()
     })
   }
 
-  function distance() {
-    const dim = Math.max(size.y, size.x / camera.aspect)
-    return dim * 0.56 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + size.z * 0.33
+  function distance(height = lastH) {
+    // Leave the head and the shoes clear of the controls on short screens.
+    const reserve = Math.min(0.42, 146 / Math.max(1, height))
+    const dim = Math.max(size.y / (1 - reserve), size.x * 1.14 / camera.aspect)
+    return dim * 0.5 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + size.z * 0.2
   }
   function reset() {
+    controls.target.copy(center)
     camera.position.copy(center).add(new Vector3(0.14, 0.015, 1).normalize().multiplyScalar(distance()))
     controls.update()
     render()
   }
-  const resetButton = document.createElement('button')
-  resetButton.type = 'button'
-  resetButton.className = 'reset-model'
-  resetButton.textContent = '复位'
-  resetButton.onclick = reset
-  // Compare shape and texture at the same angle without a second model download.
-  const clay = head ? null : new MeshStandardMaterial({ color: 0xD6D4CF, side: DoubleSide, roughness: 0.92 })
-  const shape = document.createElement('button')
-  shape.type = 'button'
-  shape.className = 'show-geometry'
-  shape.textContent = '白模'
-  shape.setAttribute('aria-pressed', 'false')
-  shape.onclick = () => {
-    scene.overrideMaterial = scene.overrideMaterial ? null : clay
-    shape.setAttribute('aria-pressed', String(!!scene.overrideMaterial))
+  function applyStyle() {
+    if (hair)
+      hair.visible = outfit.hair && scene.overrideMaterial !== wire
     render()
   }
+  function dress(next: Outfit, reframe: boolean) {
+    if (outfit.body)
+      scene.remove(outfit.body)
+    outfit = next
+    if (next.body)
+      scene.add(next.body)
+    object.position.fromArray(next.offset)
+    object.scale.setScalar(next.scale)
+    if (raw && positions && face instanceof Mesh) {
+      positions.array.set(next.skin ?? raw)
+      positions.needsUpdate = true
+      face.geometry.computeBoundingBox()
+      face.geometry.computeBoundingSphere()
+    }
+    applyStyle()
+    if (detail && !reframe && outfit.body) {
+      clearTimeout(settle)
+      detail(true)
+      settle = window.setTimeout(() => {
+        detail(moving || controls.autoRotate)
+        render()
+      }, 150)
+    }
+    const old = size.y
+    const previous = center.clone()
+    box.makeEmpty()
+    scene.updateMatrixWorld()
+    for (const root of [object, next.body]) {
+      root?.traverse((item) => {
+        if (item instanceof Mesh)
+          box.expandByObject(item)
+      })
+    }
+    box.getCenter(center)
+    box.getSize(size)
+    controls.minDistance = size.y * 0.19
+    controls.maxDistance = size.length() * 8
+    if (reframe || !old) {
+      reset()
+    }
+    else {
+      controls.target.sub(previous).multiplyScalar(size.y / old).add(center)
+      camera.position.sub(previous).multiplyScalar(size.y / old).add(center)
+      controls.update()
+    }
+  }
+
+  const modes = document.createElement('div')
+  modes.className = 'model-tools segments'
+  function action(parent: HTMLElement, title: string, onClick: () => void) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = title
+    button.onclick = onClick
+    parent.append(button)
+    return button
+  }
+  for (const [title, material] of [['材质', null], ['白模', clay], ['线框', wire]] as const) {
+    const mode = action(modes, title, () => {
+      scene.overrideMaterial = material
+      for (const b of modes.querySelectorAll('button'))
+        b.setAttribute('aria-pressed', String(b === mode))
+      applyStyle()
+    })
+    mode.setAttribute('aria-pressed', String(material === null))
+    if (material === wire)
+      mode.title = '查看网格拓扑，隐藏密集发丝'
+  }
+  const toolbar = document.createElement('div')
+  toolbar.className = 'model-actions'
+  const spin = action(toolbar, '旋转', () => {
+    controls.autoRotate = !controls.autoRotate
+    spin.setAttribute('aria-pressed', String(controls.autoRotate))
+    detail?.(controls.autoRotate || moving)
+    render()
+  })
+  spin.setAttribute('aria-pressed', 'false')
+  action(toolbar, '复位', () => {
+    if (controls.autoRotate)
+      spin.click()
+    reset()
+  })
+  const snapshot = action(toolbar, '存图', () => {
+    // Render the full-resolution hair once, independent of the screen DPR.
+    const ratio = renderer.getPixelRatio()
+    detail?.(false)
+    renderer.setPixelRatio(1800 / Math.max(container.clientWidth, container.clientHeight))
+    renderer.render(scene, camera)
+    canvas.toBlob((blob) => {
+      if (!signal.aborted && blob)
+        save(blob, 'OneCap.png')
+    })
+    renderer.setPixelRatio(ratio)
+    detail?.(controls.autoRotate || moving)
+    render()
+  })
+  snapshot.title = '当前角度另存为透明 PNG'
   canvas.tabIndex = 0
   canvas.setAttribute('aria-label', '三维预览。方向键旋转，加减键缩放，回车复位。')
   canvas.ondblclick = reset
   canvas.onkeydown = (e) => {
     if (e.key === 'Enter')
       return reset()
-    const offset = camera.position.clone().sub(center)
+    const offset = camera.position.clone().sub(controls.target)
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
       offset.applyAxisAngle(camera.up, e.key === 'ArrowRight' ? 0.15 : -0.15)
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp')
@@ -210,55 +336,73 @@ export async function viewer(container: HTMLElement, head: boolean, load: LoadFi
     else
       return
     e.preventDefault()
-    camera.position.copy(center).add(offset)
+    camera.position.copy(controls.target).add(offset)
     controls.update()
   }
-  let lastW = 0
-  let lastH = 0
+
   function resize() {
     const { clientWidth: w, clientHeight: h } = container
     if (w && h && (w !== lastW || h !== lastH)) {
+      const previous = distance()
       lastW = w
       lastH = h
       renderer.setSize(w, h, false)
-      const previous = distance()
       camera.aspect = w / h
       camera.updateProjectionMatrix()
-      camera.position.sub(center).multiplyScalar(distance() / previous).add(center)
+      camera.position.sub(controls.target).multiplyScalar(distance() / previous).add(controls.target)
       controls.update()
       render()
     }
   }
   const observer = new ResizeObserver(resize)
-  let refine: number
-  if (detail) {
-    controls.addEventListener('start', () => {
-      clearTimeout(refine)
-      detail(true)
-    })
-    controls.addEventListener('end', () => {
-      refine = window.setTimeout(() => {
-        detail(false)
-        render()
-      }, 120)
-    })
-  }
+  controls.addEventListener('start', () => {
+    clearTimeout(refine)
+    moving = true
+    detail?.(true)
+  })
+  controls.addEventListener('end', () => {
+    moving = false
+    refine = window.setTimeout(() => {
+      detail?.(controls.autoRotate)
+      render()
+    }, 110)
+  })
   controls.addEventListener('change', render)
   signal.addEventListener('abort', () => {
     clearTimeout(refine)
+    clearTimeout(settle)
     cancelAnimationFrame(frame)
     observer.disconnect()
     controls.removeEventListener('change', render)
     controls.dispose()
-    clay?.dispose()
+    clay.dispose()
+    wire.dispose()
     dispose(scene)
     renderer.dispose()
     renderer.forceContextLoss()
   }, { once: true })
-  container.replaceChildren(canvas, resetButton)
-  if (clay)
-    container.append(shape)
+  if (example) {
+    const tint = action(toolbar, '换色', () => {
+      const swatches = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-color]'))
+      const index = (Number(tint.dataset.current ?? 0) + 1) % swatches.length
+      tint.dataset.current = String(index)
+      for (const part of object.children) {
+        if (part instanceof Mesh && ['Jacket', 'Rib'].includes(part.name)) {
+          part.material.color.set(swatches[index].dataset.color)
+          if (part.name === 'Rib')
+            part.material.color.multiplyScalar(0.62)
+        }
+      }
+      render()
+    })
+    snapshot.remove()
+    container.replaceChildren(canvas, toolbar)
+  }
+  else {
+    container.replaceChildren(canvas, modes, toolbar)
+  }
+  dress(outfit, true)
   resize()
-  reset()
   observer.observe(container)
+  return { dress }
 }

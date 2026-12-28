@@ -82,7 +82,7 @@ export function uploader(update: () => void) {
     button('swap').hidden = active.length !== 3 || (!photos.has('left') && !photos.has('right'))
     note('drop-hint', active[0] === 'sheet'
       ? '三格等宽、无边框，按鼻尖方向选择布局。'
-      : active.length === 1 ? '点击或拖入照片，多张按正、左、右排列。' : '按鼻尖朝向放置同一人的照片，可一次选择多张。')
+      : active.length === 1 ? '点击或拖入照片，正脸清晰、光线均匀。' : '按鼻尖朝向放置同一人的照片，可一次选择多张。')
     update()
   }
 

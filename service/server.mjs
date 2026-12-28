@@ -16,6 +16,7 @@ const types = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.mp4': 'video/mp4',
+  '.webp': 'image/webp',
   '.csv': 'text/csv; charset=utf-8',
   '.glb': 'model/gltf-binary',
   '.obj': 'application/octet-stream',
@@ -50,7 +51,7 @@ async function publicPage(config, req, res) {
     const page = await readFile(join(config.dist, 'index.html'), 'utf8')
     html(res, page.replace('<html ', `<html data-workbench="${config.enabled.join(',')}" `))
   }
-  else if (path === '/onecap.svg' || /^\/(?:_astro|fonts|favicon)\/[\w.@-]+\.(?:woff2|css|js|svg|png)$/.test(path)) {
+  else if (path === '/onecap.svg' || /^\/(?:_astro|fonts|favicon)\/[\w.@-]+\.(?:woff2|css|js|svg|png|webp|mp4)$/.test(path)) {
     await serveFile(res, join(config.dist, path))
   }
   else {

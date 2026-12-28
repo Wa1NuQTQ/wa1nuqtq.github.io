@@ -1,8 +1,12 @@
 ---
+import turntable from '../../../public/images/OneCap/gnm-turntable.mp4?url'
+import poster from '../../../public/images/OneCap/gnm-turntable.webp?url'
 import { pricing } from '../pricing'
 import QQContact from '../QQContact.astro'
 import Workbench from '../Workbench.astro'
 import '../studio.css'
+import '../showcase.css'
+import '../finishing.css'
 
 const choices = [
   ['front', '单图', pricing.front],
@@ -17,7 +21,7 @@ const choices = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>OneCap · 三维头模重建</title>
+    <title>OneCap · 三维人像工作台</title>
     <link rel="icon" href="/onecap.svg" />
   </head>
   <body>
@@ -38,12 +42,64 @@ const choices = [
 
       <section id="desk">
         <div class="heading">
-          <h1>三维头模重建</h1>
-          <p>从人像照片生成带材质和头发的 GLB 模型</p>
+          <div>
+            <h1>三维人像重建</h1>
+            <p>从照片生成头模，可选配全身着装模板。</p>
+          </div>
+          <button id="open-model" type="button" class="secondary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v3M2 10h20l-2 10H4Z" /></svg>打开本地头模
+          </button>
+          <input hidden type="file" id="local-model" accept=".glb" />
         </div>
+        <p id="local-error" role="alert" hidden></p>
         <div class="workspace-grid">
-          <div class="canvas">
+          <section id="showcase" aria-label="头模旋转示例">
+            <div id="turntable" data-view="material">
+              <img src={poster} alt="同一人像的头模和白模" draggable="false" />
+              <video muted playsinline loop data-src={turntable} hidden></video>
+            </div>
+            <div id="dress-form" hidden></div>
+            <div class="demo-heading">
+              <span>效果示例</span>
+              <div class="segments">
+                <button type="button" data-look="material" aria-pressed="true">材质</button>
+                <button type="button" data-look="clay" aria-pressed="false">白模</button>
+                <button type="button" data-look="body" aria-pressed="false">全身模板</button>
+              </div>
+            </div>
+            <div class="scrub">
+              <button id="play-demo" type="button" aria-label="播放旋转示例" title="播放旋转示例">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M7 4v16l13-8Z" /><path class="pause" d="M6 4h4v16H6Zm8 0h4v16h-4Z" /></svg>
+              </button>
+              <input id="angle" type="range" min="0" max="359" value="0" aria-label="拖动查看示例角度" />
+              <output id="degrees" for="angle" aria-live="off">0°</output>
+            </div>
+          </section>
+          <section class="checkout" aria-label="重建设置">
             <div class="row">
+              <h2>输入视角</h2>
+              <span class="note">1 元 = {pricing.pointsPerYuan} 积分</span>
+            </div>
+            <div class="tiers" role="group" aria-label="选择视角数量">
+              {choices.map(([key, name, points], idx) => (
+                <button type="button" data-tier={key} aria-pressed={idx === 0 ? 'true' : 'false'}>
+                  <strong>{name}</strong><span>{points} 积分</span>
+                </button>
+              ))}
+            </div>
+            <div id="pair-options" class="options" hidden>
+              <label for="side">侧面方向</label>
+              <select id="side"><option value="left">鼻尖向左</option><option value="right">鼻尖向右</option></select>
+            </div>
+            <div id="triple-options" class="options" hidden>
+              <label for="layout">照片布局</label>
+              <select id="layout">
+                <option value="separate">三张独立照片</option>
+                <option value="left-front-right">三联图 · 左正右</option>
+                <option value="front-left-right">三联图 · 正左右</option>
+              </select>
+            </div>
+            <div class="row upload-heading">
               <h2>上传照片</h2>
               <span class="note" id="requirements">JPG / PNG · 每张 ≤ 10 MB</span>
             </div>
@@ -76,36 +132,11 @@ const choices = [
             </div>
             <input id="file-input" type="file" accept="image/jpeg,image/png" hidden />
             <div class="row caption">
-              <p class="note" id="drop-hint">点击或拖入照片，多张按正、左、右排列。</p>
+              <p class="note" id="drop-hint">点击或拖入照片，正脸清晰、光线均匀。</p>
               <button type="button" class="link" id="swap" hidden>交换左右</button>
               <button type="button" class="link" id="clear" hidden>清空</button>
             </div>
             <p id="upload-warning" role="alert" hidden></p>
-          </div>
-          <section class="checkout" aria-label="重建设置">
-            <div class="row">
-              <h2>输入视角</h2>
-              <span class="note">1 元 = {pricing.pointsPerYuan} 积分</span>
-            </div>
-            <div class="tiers" role="group" aria-label="选择视角数量">
-              {choices.map(([key, name, points], idx) => (
-                <button type="button" data-tier={key} aria-pressed={idx === 0 ? 'true' : 'false'}>
-                  <strong>{name}</strong><span>{points} 积分</span>
-                </button>
-              ))}
-            </div>
-            <div id="pair-options" class="options" hidden>
-              <label for="side">侧面方向</label>
-              <select id="side"><option value="left">鼻尖向左</option><option value="right">鼻尖向右</option></select>
-            </div>
-            <div id="triple-options" class="options" hidden>
-              <label for="layout">照片布局</label>
-              <select id="layout">
-                <option value="separate">三张独立照片</option>
-                <option value="left-front-right">三联图 · 左正右</option>
-                <option value="front-left-right">三联图 · 正左右</option>
-              </select>
-            </div>
             <div class="summary">
               <div class="row"><span>本次消耗</span><strong id="price">{pricing.front} 积分</strong></div>
               <div class="row"><span id="credit-label">可用积分</span><button type="button" class="link" id="top-up" disabled>领取使用码</button></div>
@@ -116,6 +147,16 @@ const choices = [
           </section>
         </div>
         <button id="in-progress" type="button" hidden></button>
+        <details class="guide">
+          <summary>交付说明 <span>GLB · OBJ · PLY · 贴图 · PNG</span></summary>
+          <div>
+            <p><b>GLB</b> 保留材质、灯光和各部件，适合实时展示。</p>
+            <p><b>OBJ</b> 含材质与贴图，也可单独提取合并重合顶点的头部表面。</p>
+            <p><b>PLY</b> 带顶点色的三角网格，适合几何处理。</p>
+            <p><b>贴图</b> 单独打包头模原始贴图与通道说明。</p>
+          </div>
+          <p>头模按照片重建。全身使用可调身高和体型的着装模板，头身分件，无骨骼。点「存图」可另存透明 PNG。保存原始头模 GLB 后，可用「打开本地头模」重新编辑，无需上传。</p>
+        </details>
         <noscript>请启用 JavaScript 后再使用 OneCap。</noscript>
       </section>
 

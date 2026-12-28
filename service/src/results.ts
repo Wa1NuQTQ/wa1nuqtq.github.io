@@ -1,5 +1,6 @@
 import type { Project } from './catalog'
 import { catalog } from './catalog'
+import { finishing, save } from './finishing'
 import { artifact, button, element, errorText, note } from './request'
 import { review } from './review'
 
@@ -9,7 +10,7 @@ const previews = {
   onecap: [['head.glb', '三维头模']],
 } as const
 
-export function delivery(project: Project, code: string, id: string, ref: string) {
+export function delivery(project: Project, code: string, id: string, ref: string, local?: File) {
   const files = new Map<string, Promise<Blob>>()
   const control = new AbortController()
   const display = element('display')
@@ -78,16 +79,24 @@ export function delivery(project: Project, code: string, id: string, ref: string
   }
 
   function load(name: string) {
+    if (local)
+      return Promise.resolve<Blob>(local)
     const pending = files.get(name)
     if (pending)
       return pending
-    const next = artifact(code, id, name, control.signal).catch((error) => {
+    function loading(percent: number) {
+      if (!control.signal.aborted && !display.children.length)
+        display.textContent = percent === 100 ? '正在解析头模…' : `载入头模 ${percent}%`
+    }
+    const next = artifact(code, id, name, control.signal, name === 'head.glb' ? loading : undefined).catch((error) => {
       files.delete(name)
       throw error
     })
     files.set(name, next)
     return next
   }
+
+  const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, control.signal) : null
 
   async function preview(file: string, label: string, selected: HTMLButtonElement) {
     if (selected.getAttribute('aria-pressed') === 'true' && display.querySelector('canvas, img, video'))
@@ -104,9 +113,11 @@ export function delivery(project: Project, code: string, id: string, ref: string
         const { viewer } = await import('./viewer')
         if (signal.aborted)
           return
-        await viewer(display, project === 'onecap', load, signal)
-        if (!signal.aborted)
-          note('view-hint', '拖动旋转，滚轮或双指缩放。')
+        const model = await viewer(display, project === 'onecap', load, signal)
+        if (!signal.aborted && model) {
+          editor?.(model)
+          note('view-hint', '拖动旋转 · 滚轮或双指缩放 · 双击复位')
+        }
         return
       }
       const blob = await load(file)
@@ -165,33 +176,26 @@ export function delivery(project: Project, code: string, id: string, ref: string
     views.append(option)
   }
   views.querySelector('button')?.click()
-  const name = catalog[project].bundle
-  download.hidden = false
-  download.disabled = false
-  const title = name.endsWith('.glb') ? '下载头模 · GLB' : '下载全部 · ZIP'
-  download.textContent = title
-  download.onclick = async () => {
-    download.disabled = true
-    download.textContent = '正在准备文件…'
-    note('task-warning')
-    try {
-      const blob = await load(name)
-      if (control.signal.aborted)
-        return
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(blob)
-      link.download = `${catalog[project].name}-${ref}-${name}`
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
-    }
-    catch (error) {
-      if (!control.signal.aborted)
-        note('task-warning', errorText(error))
-    }
-    finally {
-      if (!control.signal.aborted) {
-        download.disabled = false
-        download.textContent = title
+  if (!editor) {
+    const name = catalog[project].bundle
+    download.hidden = false
+    download.disabled = false
+    download.textContent = '下载全部 · ZIP'
+    download.onclick = async () => {
+      download.disabled = true
+      note('task-warning')
+      try {
+        const blob = await load(name)
+        if (!control.signal.aborted)
+          save(blob, `${catalog[project].name}-${ref}-${name}`)
+      }
+      catch (error) {
+        if (!control.signal.aborted)
+          note('task-warning', errorText(error))
+      }
+      finally {
+        if (!control.signal.aborted)
+          download.disabled = false
       }
     }
   }

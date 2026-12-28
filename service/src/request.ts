@@ -102,8 +102,23 @@ export async function status(code: string, id: string): Promise<Task> {
 export async function remove(code: string, id: string) {
   return request('remove', code, id)
 }
-export async function artifact(code: string, id: string, name: string, signal: AbortSignal) {
-  return (await request(`files/${name}`, code, id, signal)).blob()
+export async function artifact(code: string, id: string, name: string, signal: AbortSignal, progress?: (value: number) => void) {
+  const response = await request(`files/${name}`, code, id, signal)
+  const total = Number(response.headers.get('Content-Length'))
+  if (!progress || !response.body || !total || typeof TransformStream === 'undefined')
+    return response.blob()
+  let received = 0
+  let last = -1
+  const stream = response.body.pipeThrough(new TransformStream({
+    transform(chunk: Uint8Array, controller) {
+      received += chunk.length
+      const percent = Math.min(100, Math.floor(100 * received / total))
+      if (percent !== last)
+        progress(last = percent)
+      controller.enqueue(chunk)
+    },
+  }))
+  return new Response(stream, { headers: { 'Content-Type': 'model/gltf-binary' } }).blob()
 }
 
 export function submit(code: string, mode: Mode, files: File[], progress: (percent: number) => void) {

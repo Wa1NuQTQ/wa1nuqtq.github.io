@@ -26,6 +26,35 @@
     <ol id="steps" hidden>
       {['生成参考图', '重建几何', '生成材质', '眼睛与头发', '打包模型'].map(step => <li>{step}</li>)}
     </ol>
+    <section id="output" hidden>
+      <div class="part-switch" role="group" aria-label="交付范围">
+        <button type="button" id="head-only" aria-pressed="true">头模</button>
+        <button type="button" id="full-body" aria-pressed="false">全身</button>
+      </div>
+      <div id="tailor" hidden>
+        <p class="note">身体和衣服为静态模板，不从照片推断身材。</p>
+        <label for="stature">身高<input type="range" id="stature" min="150" max="195" value="172" /><output id="cm" for="stature">172 cm</output></label>
+        <label for="build">体型<input type="range" id="build" min="-100" max="100" value="0" step="5" /><output id="shape" for="build">适中</output></label>
+        <div class="fabric" role="group" aria-label="外套颜色">
+          <span>外套</span>
+          {[['海蓝', '#426285'], ['岩灰', '#38404a'], ['松绿', '#437468'], ['赤陶', '#b46244'], ['米白', '#e2d9c6']].map(([name, tint], i) => (
+            <button type="button" title={name} aria-label={name} data-color={tint} style={`--tint: ${tint}`} aria-pressed={i === 0 ? 'true' : 'false'}></button>
+          ))}
+        </div>
+      </div>
+      <label id="hair-option"><input type="checkbox" id="with-hair" checked />包含头发</label>
+      <div class="row export-row">
+        <label for="format">导出格式</label>
+        <select id="format">
+          <option value="glb">GLB · 三维场景</option>
+          <option value="obj">OBJ · 模型与材质</option>
+          <option value="surface">OBJ · 头部表面</option>
+          <option value="ply">PLY · 顶点色网格</option>
+          <option value="textures">贴图 · ZIP</option>
+        </select>
+      </div>
+      <p id="format-summary" class="note"></p>
+    </section>
     <div class="actions">
       <button id="download" type="button" class="primary" hidden>下载结果</button>
       <button id="another" type="button" class="secondary" hidden>再做一次</button>

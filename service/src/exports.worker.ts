@@ -1,0 +1,239 @@
+import type { Model } from './export-surfaces.ts'
+import type { ExportFormat } from './exports'
+import { Color } from 'three'
+import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'three/addons/libs/fflate.module.js'
+import { filename, surfaces } from './export-surfaces.ts'
+
+// Stream chunks of OBJ text directly into the compressor. Building one string
+// for a dense hair mesh can exhaust the browser's maximum string length.
+function writeOBJ(zip: Zip, { materials, parts }: Model, stem: string) {
+  const mtl = new ZipPassThrough(`${stem}.mtl`)
+  zip.add(mtl)
+  for (const m of materials) {
+    const lines = [
+      `newmtl ${m.name}`,
+      `Kd ${m.color.toArray().join(' ')}`,
+      `Pr ${m.roughness}`,
+      `Pm ${m.metallic}`,
+      `d ${m.opacity}`,
+    ]
+    if (m.map)
+      lines.push(`map_Kd ${m.map.path}`)
+    if (m.normalMap)
+      lines.push(`norm ${m.normalMap.path}`)
+    mtl.push(strToU8(`${lines.join('\n')}\n\n`))
+  }
+  mtl.push(new Uint8Array(), true)
+
+  const obj = new ZipDeflate(`${stem}.obj`, { level: 1 })
+  zip.add(obj)
+  let text = `# OneCap | metres, +Y up\nmtllib ${stem}.mtl\n`
+  function line(row: string) {
+    text += `${row}\n`
+    if (text.length > 256 * 1024) {
+      obj.push(strToU8(text))
+      text = ''
+    }
+  }
+  let vertex = 1
+  let tex = 1
+  let norm = 1
+  const colors = parts.some(p => p.color)
+  for (const p of parts) {
+    line(`o ${p.name}`)
+    if (p.material)
+      line(`usemtl ${p.material.name}`)
+    for (let i = 0; i < p.vertices; ++i) {
+      const { x, y, z } = p.point(i)
+      let rgb = ''
+      if (p.color) {
+        const c = p.color(i).convertLinearToSRGB()
+        rgb = ` ${c.r.toFixed(5)} ${c.g.toFixed(5)} ${c.b.toFixed(5)}`
+      }
+      else if (colors) {
+        rgb = ' 1 1 1'
+      }
+      line(`v ${x.toFixed(8)} ${y.toFixed(8)} ${z.toFixed(8)}${rgb}`)
+    }
+    if (p.uv) {
+      for (let i = 0; i < p.vertices; ++i)
+        line(`vt ${p.uv(i).toFixed(8)} ${(1 - p.uv(i, 1)).toFixed(8)}`)
+    }
+    if (p.normal) {
+      for (let i = 0; i < p.vertices; ++i) {
+        const { x, y, z } = p.normal(i)
+        line(`vn ${x.toFixed(7)} ${y.toFixed(7)} ${z.toFixed(7)}`)
+      }
+    }
+    const corner = (i: number) => {
+      const j = p.indexAt(i)
+      if (p.normal)
+        return `${vertex + j}/${p.uv ? tex + j : ''}/${norm + j}`
+      return p.uv ? `${vertex + j}/${tex + j}` : String(vertex + j)
+    }
+    for (let i = 0; i < p.count; i += 3)
+      line(`f ${corner(i)} ${corner(i + 1)} ${corner(i + 2)}`)
+    vertex += p.vertices
+    if (p.uv)
+      tex += p.vertices
+    if (p.normal)
+      norm += p.vertices
+  }
+  obj.push(strToU8(text), true)
+}
+
+// OBJ can share a spatial vertex across a UV seam without sharing its
+// per-corner UV. No proximity threshold, smoothing or remeshing is used.
+export function surfaceOBJ(model: Model) {
+  const mesh = model.parts.find(p => p.name === 'Skin')
+  if (!mesh?.uv)
+    throw new Error('缺少头部表面或 UV。')
+  const spatial = new Map<string, number>()
+  const indices = new Uint32Array(mesh.vertices)
+  const lines = ['# OneCap | metres, +Y up', 'o Skin']
+  for (let i = 0; i < mesh.vertices; i++) {
+    const { x, y, z } = mesh.point(i)
+    const key = `${x} ${y} ${z}`
+    if (!spatial.has(key)) {
+      spatial.set(key, spatial.size + 1)
+      lines.push(`v ${key}`)
+    }
+    indices[i] = spatial.get(key)!
+  }
+  for (let i = 0; i < mesh.vertices; i++)
+    lines.push(`vt ${mesh.uv(i)} ${1 - mesh.uv(i, 1)}`)
+  lines.push('s 1')
+  const corner = (i: number) => {
+    const j = mesh.indexAt(i)
+    return `${indices[j]}/${j + 1}`
+  }
+  for (let i = 0; i < mesh.count; i += 3)
+    lines.push(`f ${corner(i)} ${corner(i + 1)} ${corner(i + 2)}`)
+  return new Blob([lines.join('\n'), '\n'], { type: 'text/plain' })
+}
+
+async function archive(model: Model, mapsOnly: boolean, stem: string) {
+  const chunks: BlobPart[] = []
+  const zip = new Zip((error, bytes) => {
+    if (error)
+      throw error
+    chunks.push(bytes as Uint8Array<ArrayBuffer>)
+  })
+  if (!mapsOnly)
+    writeOBJ(zip, model, stem)
+  if (!model.images.length && mapsOnly)
+    throw new Error('模型没有内嵌贴图。')
+  for (const { path, blob } of model.images) {
+    const file = new ZipPassThrough(path)
+    zip.add(file)
+    file.push(new Uint8Array(await blob.arrayBuffer()), true)
+  }
+  const note = new ZipPassThrough('README.txt')
+  zip.add(note)
+  note.push(strToU8([
+    'OneCap · 贴图',
+    'BaseColor 为 sRGB 底色，Normal 为切线空间法线（+Y）。',
+    'ORM_Specular 为线性数据。R 遮蔽，G 粗糙度，B 金属度，A 镜面强度。',
+    '贴图按 GLB 原图保存。头发等部件的顶点色不在贴图中。',
+    ...(mapsOnly
+      ? []
+      : [
+          '解压后保持目录结构再导入 OBJ，模型单位为米，Y 轴向上。',
+          'MTL 提供基础材质。透射、光照和完整 PBR 效果请使用 GLB。',
+        ]),
+  ].join('\n')), true)
+  zip.end()
+  return new Blob(chunks, { type: 'application/zip' })
+}
+
+async function sampleTexture(blob: Blob) {
+  const bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none' })
+  const { width, height } = bitmap
+  const canvas = new OffscreenCanvas(width, height)
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  const { data } = ctx.getImageData(0, 0, width, height)
+  const color = new Color()
+  return (u: number, v: number) => {
+    const x = Math.max(0, Math.min(width - 1, Math.floor(u * width)))
+    const y = Math.max(0, Math.min(height - 1, Math.floor(v * height)))
+    const pos = 4 * (x + y * width)
+    return color.setRGB(data[pos] / 255, data[pos + 1] / 255, data[pos + 2] / 255).convertSRGBToLinear()
+  }
+}
+
+async function ply(model: Model) {
+  // PLY viewers normally draw opaque triangles. Omit refractive overlays so
+  // the sampled eye colours remain visible through the cornea.
+  const parts = model.parts.filter(p => (p.material?.opacity ?? 1) > 0.5)
+  const vertices = parts.reduce((n, p) => n + p.vertices, 0)
+  const faces = parts.reduce((n, p) => n + p.count / 3, 0)
+  const header = [
+    'ply',
+    'format binary_little_endian 1.0',
+    'comment OneCap | metres, +Y up, sRGB',
+    `element vertex ${vertices}`,
+    'property float x',
+    'property float y',
+    'property float z',
+    'property uchar red',
+    'property uchar green',
+    'property uchar blue',
+    `element face ${faces}`,
+    'property list uchar int vertex_indices',
+    'end_header\n',
+  ].join('\n')
+  const data = new DataView(new ArrayBuffer(vertices * 15 + faces * 13))
+  let vertex = 0
+  let face = vertices * 15
+  const c = new Color()
+  for (const p of parts) {
+    const map = p.material?.map && p.uv ? await sampleTexture(p.material.map.blob) : undefined
+    for (let i = 0; i < p.vertices; ++i) {
+      const { x, y, z } = p.point(i)
+      const j = (vertex + i) * 15
+      data.setFloat32(j, x, true)
+      data.setFloat32(j + 4, y, true)
+      data.setFloat32(j + 8, z, true)
+      c.setRGB(1, 1, 1)
+      if (p.material)
+        c.copy(p.material.color)
+      if (map && p.uv)
+        c.multiply(map(p.uv(i), p.uv(i, 1)))
+      if (p.color)
+        c.multiply(p.color(i))
+      c.convertLinearToSRGB()
+      data.setUint8(j + 12, Math.round(c.r * 255))
+      data.setUint8(j + 13, Math.round(c.g * 255))
+      data.setUint8(j + 14, Math.round(c.b * 255))
+    }
+    for (let i = 0; i < p.count; i += 3) {
+      data.setUint8(face, 3)
+      for (let k = 0; k < 3; ++k)
+        data.setInt32(face + 1 + 4 * k, vertex + p.indexAt(i + k), true)
+      face += 13
+    }
+    vertex += p.vertices
+  }
+  return new Blob([header, data], { type: 'application/octet-stream' })
+}
+
+interface ExportRequest { glb: Blob, format: ExportFormat, stem: string }
+
+export async function convert({ glb, format, stem }: ExportRequest) {
+  const mapsOnly = format === 'textures'
+  const model = await surfaces(glb, mapsOnly)
+  if (format === 'surface')
+    return surfaceOBJ(model)
+  return format === 'ply' ? ply(model) : archive(model, mapsOnly, filename(stem))
+}
+
+globalThis.onmessage = async ({ data }: MessageEvent<ExportRequest>) => {
+  try {
+    globalThis.postMessage(await convert(data))
+  }
+  catch {
+    globalThis.postMessage('无法转换此模型，请下载原始 GLB。')
+  }
+}

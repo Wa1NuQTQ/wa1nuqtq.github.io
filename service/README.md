@@ -60,6 +60,33 @@ corepack pnpm demo
 
 「我的任务」显示当前码的任务。前台任务页每 2 秒查询进度，后台每 12 秒查询。参考图数量来自已完成的生图回执，阶段来自 OneCap 实际输出。原始日志、内部地址和回执不会返回浏览器。刷新时自动恢复进行中的任务。结果可用 WebGL 2 查看并下载 GLB。
 
+## 预览和交付
+
+首页的「材质」「白模」共用博客已公开的旋转成片，按播放或拖动时才加载视频。「全身模板」是可以旋转、缩放和换色的无脸人台。上传照片后会显示本地缩略图，提交后显示实际任务阶段。OneCap 写出最终头模后，浏览器才会加载本人的三维结果。
+
+**务必先保存带发的原始头模 GLB。** 服务器仅保留这份结果 24 小时。之后可用「打开本地头模」重新打开 OneCap 原始 GLB（不超过 256 MiB），文件留在本机。预览、换装、重新导出都不扣积分。没有 WebGL 2 也可下载模型，转换较大的发丝网格时建议使用桌面浏览器。
+
+- 拖动旋转，滚轮或双指缩放，右键拖动或双指平移，双击复位。「材质」「白模」「线框」和「存图」只影响查看和 PNG 快照。线框隐藏发丝，减轻遮挡。关闭「包含头发」才会把发丝从模型文件中移除。
+- 全身模式把重建头部搭配固定姿势的着装模板，可调身高（150–195 cm）、体型和外套颜色。身高从鞋底量到头顶，不含发型。手部颜色取自皮肤底色贴图。衣领附近将头模肩部收进衣内，头身仍是独立网格。身体、衣服和身高均由模板或用户设置提供，不能用于量体，没有骨骼、动画或可直接打印的封闭表面。
+- 只有头模原件用于重新编辑。全身场景、体型、颜色和导出副本不写回服务器，离开页面前请自行下载。网页不向访客提供拟合参数、原图或算法缓存。
+
+| 交付物 | 适合的用途 | 包含的内容 |
+| --- | --- | --- |
+| [GLB](https://www.khronos.org/gltf/) | 网页展示、保留材质 | 默认头模原样下载。全身版追加衣服和身体，保留灯光、眼睛透射层和皮肤 PBR 材质 |
+| [OBJ 与 MTL](https://docs.blender.org/manual/en/4.4/files/import_export/obj.html) | Blender 等软件二次编辑 | ZIP 内含分件网格、法线、UV、MTL 与原图。解压后保持相对路径，部分软件会忽略发色或透射效果 |
+| 头部表面 OBJ | 只处理皮肤拓扑 | 只在头模模式下可选。坐标完全相同的顶点共享一个位置索引，UV 独立编号，保留三角面顺序，不带眼球、口腔、发丝和材质 |
+| [PLY](https://www.paulbourke.org/dataformats/ply/) | 几何分析 | 二进制三角网格，把底色采样到顶点，略过透明角膜与泪线。没有高光或法线贴图 |
+| 贴图 ZIP | 贴图编辑 | 直接提取模型内嵌的原图，附底色、法线和打包通道说明。头发的顶点色不在贴图里 |
+| PNG | 保存当前取景 | 点「存图」保存透明背景的截图，长边 1800 像素 |
+
+### 格式和拓扑的区别
+
+OneCap 使用 [GNM Head](https://github.com/google/GNM/blob/main/gnm/shape/README_HEAD.md) 拟合，实际交付的是经过拆件、UV 展开并加入其他几何的静态场景。文件中的顶点序号不能直接当作原始模板编号。[FLAME](https://flame.is.tue.mpg.de/) 和 [SMPL-X](https://smpl-x.is.tue.mpg.de/) 各自定义了形状空间、表情或姿态参数。换文件格式不会建立这些模型的顶点对应关系。
+
+[VRM 的人形骨骼规范](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md)、[Unity 的人形动画映射](https://docs.unity3d.com/es/current/Manual/ConfiguringtheAvatar.html)和 [Unreal 的骨骼网格导入流程](https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-skeletal-mesh-pipeline-in-unreal-engine)都涉及骨骼层级或骨骼映射。当前静态模板没有蒙皮权重，因此没有提供可驱动角色。[Apple Quick Look](https://developer.apple.com/quick-look-gallery/) 使用的 USDZ 也未列入当前交付格式。
+
+[身体模板](src/body.ts)、[头颈对齐](src/model.ts)、[场景拼装](src/assemble.ts)和[格式转换](src/exports.worker.ts)均在 Walnut 网站中实现。切换视角、换装和下载不再调用 OneCap。转换在同源 Web Worker 内完成，退出任务就终止转换。
+
 ## 数据和部署
 
 - 完整使用码保存在独立站的 HttpOnly Cookie，路径限定为 `/api/claim`，有效期 365 天。换设备、清理浏览器、退出或更换域名后，用原码登录。每个 IP 每小时最多新领 5 个，全站每小时最多 150 个。

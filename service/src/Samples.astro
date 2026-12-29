@@ -38,9 +38,9 @@ const samples = await Promise.all([
       <article class="sample" data-sample={name} data-src={model} data-hdr={name === 'Juniper' ? environment : undefined}>
         <button type="button" class="sample-start" aria-label={`试用 ${name} 三维模型`}>
           <span class="sample-cover">
-            <img class="cover-front" src={front} alt="" width="1000" height="910" loading="lazy" />
-            <img class="cover-side" src={side} alt="" width="1000" height="910" loading="lazy" />
-            <img class="cover-photo" src={photo} alt="" width="512" height="512" loading="lazy" />
+            <img class="cover-front" src={front} alt="" width="1000" height="910" loading="lazy" fetchpriority="low" />
+            <img class="cover-side" data-src={side} alt="" width="1000" height="910" />
+            <img class="cover-photo" data-src={photo} alt="" width="512" height="512" />
           </span>
           <span class="sample-name">{name}</span>
           <span class="sample-go"><Icon name="cube" />3D 试用<Icon name="arrow" /></span>

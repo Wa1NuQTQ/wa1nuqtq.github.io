@@ -19,6 +19,20 @@ export type LoadLight = (reference: unknown) => Promise<Blob | undefined>
 
 export class WebGLUnavailable extends Error {}
 
+// Check once, before requesting a public model. Some browsers expose the
+// WebGL2 constructor even when their GPU or browser policy blocks contexts.
+let available: boolean | undefined
+export function canPreview3D() {
+  if (available === undefined) {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true })
+    available = !!gl
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  }
+  return available
+}
+
 export interface Outfit extends HairStyle {
   body: Group | null
   offset: [number, number, number]

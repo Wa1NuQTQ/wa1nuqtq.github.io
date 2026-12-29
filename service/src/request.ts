@@ -2,7 +2,7 @@ import type { BodyOptions } from './body'
 import type { Project } from './catalog'
 import type { Mode } from './pricing'
 import type { HairStyle } from './strands'
-import { price } from './pricing'
+import { price } from './pricing.ts'
 
 export interface Balance {
   id: string
@@ -116,7 +116,8 @@ export async function artifact(code: string, id: string, name: string, signal: A
 }
 
 export function readModel(response: Response, progress?: (value: number) => void) {
-  const total = Number(response.headers.get('Content-Length'))
+  // Fetch emits decoded bytes even when Content-Length is the wire size.
+  const total = Number(response.headers.get('X-Model-Bytes') ?? response.headers.get('Content-Length'))
   if (!progress || !response.body || !total || typeof TransformStream === 'undefined')
     return response.blob()
   let received = 0

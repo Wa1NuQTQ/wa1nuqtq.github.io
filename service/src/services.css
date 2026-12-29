@@ -161,18 +161,21 @@ header h1 { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; 
 }
 .maps-only button:hover { filter: brightness(1.09); }
 #task:has(.intake) #result #display { min-height: clamp(24rem, 54svh, 36rem); }
-#task:has(#desk:not([hidden])) #display:empty::before {
+#result:has(.exhibit:not([hidden])) #display:is(:empty, :has(> .scan-clip[hidden]))::before {
   content: '';
   position: absolute;
   inset: 0;
   background: var(--still) 50% 36% / cover no-repeat;
 }
-[data-project="swiftcap"] #task:has(#desk:not([hidden])) #display:empty::before {
-  inset-block: min(21%, 4.7rem);
-  background-size: contain;
-  background-position: center;
+[data-project="swiftcap"] #result:has(#swift-example:not([hidden])) #display:is(:empty, :has(> .scan-clip[hidden]))::before {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  height: min(79cqw, max(60%, 104% - 152px));
+  aspect-ratio: 5 / 4;
+  background-size: 400% 200%;
+  background-position: var(--pose, 0% 0%);
 }
-#task:has(#desk:not([hidden])) #display:empty::after {
+#result:has(.exhibit:not([hidden])) #display:empty::after {
   content: '';
   position: absolute;
   left: 1.25rem;
@@ -184,7 +187,7 @@ header h1 { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; 
   height: 1rem;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #task:has(#desk:not([hidden])) #display:empty::after { animation: route-orbit .85s linear infinite; }
+  #result:has(.exhibit:not([hidden])) #display:empty::after { animation: route-orbit .85s linear infinite; }
 }
 :root[data-project="eyegaze"] #result #display { background: #101520; }
 #full-preview .exhibit { max-width: 48rem; width: 100%; margin-inline: auto; }

@@ -2,6 +2,7 @@
 import { getImage } from 'astro:assets'
 import photo from '../../public/images/OneCap/portrait.jpg'
 import Icon from './Icon.astro'
+import body from './media/body-angles.webp?url'
 import turntable from './media/juniper-turntable.mp4?url'
 import poster from './media/juniper-turntable.webp?url'
 import angles from './media/turntable-angles.webp?url'
@@ -20,6 +21,16 @@ const portrait = (await getImage({ src: photo, format: 'webp', quality: 88 })).s
       </div>
     </div>
     <div id="dress-form" hidden></div>
+    <template id="body-preview">
+      <div class="body-orbit" role="img" aria-label="全身示例，拖动旋转">
+        <div><img src={body} alt="" draggable="false" fetchpriority="high" /></div>
+      </div>
+      <div class="model-actions orbit-actions" role="group" aria-label="全身视角">
+        <button type="button" aria-label="向左旋转"><Icon name="next" /></button>
+        <button type="button" class="load-body">载入 3D</button>
+        <button type="button" aria-label="向右旋转"><Icon name="next" /></button>
+      </div>
+    </template>
     <div id="sample-split" class="split" hidden></div>
     <div class="demo-heading">
       <span class="demo-label"><i></i>效果示例</span>

@@ -69,12 +69,31 @@ test('SwiftCap 和 EyeGaze 共用余额，跨页回看，视线只交付视频',
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     return p
   }
+  // Pause the geometry transfer. The eight poses and fullscreen must work
+  // from the first paint and preserve the viewing angle through the swap.
+  const mesh = Promise.withResolvers()
+  await context.route(/swift-face\.[\w-]+\.obj$/, async (route) => {
+    await mesh.promise
+    await route.fallback()
+  })
   const face = await tab('swiftcap')
+  try {
+    await face.click('#frame-strip button:nth-child(6)')
+    await face.click('#expand-result')
+    await face.waitForSelector('#full-preview[open] #frame-strip')
+    assert.equal(await face.locator('#display canvas').count(), 0)
+    assert.match(await face.locator('#display').evaluate(el => getComputedStyle(el, '::before').backgroundPosition), /33\.3.*% 100%/)
+    await face.keyboard.press('Escape')
+  }
+  finally {
+    mesh.resolve()
+  }
   await face.click('#appearance')
   const appearance = await face.getAttribute('html', 'data-tone')
   const eye = await tab('eyegaze')
   assert.equal(await eye.getAttribute('html', 'data-tone'), appearance)
   await face.waitForSelector('#display canvas')
+  assert.equal(await face.getAttribute('#frame-strip button:nth-child(6)', 'aria-pressed'), 'true')
   await face.click('.view-tools')
   const light = face.locator('.light-ball')
   const pitch = face.locator('[data-light-pitch]')
@@ -295,15 +314,38 @@ test('禁用 WebGL 仍能看 SwiftCap 漫反射、导出 OneCap 原始贴图和 
     const url = new URL(req.url())
     if (url.pathname.startsWith('/api/') && url.pathname !== '/api/claim/current')
       failures.push(url.pathname)
+    if (/\/swift-face\.[\w-]+\.obj$/.test(url.pathname))
+      failures.push(url.pathname)
   })
   await page.goto(`${base}swiftcap/`)
-  await page.waitForSelector('#display video')
+  const orbit = page.locator('#display video')
+  await page.click('#frame-strip button:nth-child(6)')
+  assert.match(await page.locator('#display').evaluate(el => getComputedStyle(el, '::before').backgroundPosition), /33\.3.*% 100%/)
+  await page.getByRole('button', { name: '播放转台' }).click()
+  await orbit.waitFor({ state: 'visible' })
+  await page.waitForFunction(() => document.querySelector('#display video').currentTime > 0)
+  await page.click('#frame-strip button:nth-child(2)')
+  assert(await orbit.isHidden())
+  assert(await orbit.evaluate(el => el.paused))
+  assert.equal(await page.getAttribute('#frame-strip button:nth-child(2)', 'aria-pressed'), 'true')
   await page.setInputFiles('#local-model', resolve('service/src/media/swift-face.zip'))
   await page.click('.maps-only button')
   await page.waitForSelector('#map-size:text("4096")')
   assert.equal(await page.textContent('#map-title'), '漫反射贴图')
   await page.keyboard.press('Escape')
   await page.click('.services a[href="/"]')
+  const previews = []
+  page.on('request', (req) => {
+    if (req.url().endsWith('.glb'))
+      previews.push(req.url())
+  })
+  await page.click('[data-look=body]')
+  await page.getByRole('button', { name: '回到正面', exact: true }).waitFor()
+  await page.click('#dress-form [aria-label=向右旋转]')
+  assert.match(await page.locator('.body-orbit img').evaluate(el => el.style.transform), /-50%/)
+  await page.click('#dress-form .load-body')
+  assert.match(await page.locator('.body-orbit img').evaluate(el => el.style.transform), /translate\(0%, 0%\)/)
+  assert.deepEqual(previews, [])
   await page.click('[data-sample="Juniper"] .sample-start')
   await page.click('.maps-only button')
   await page.waitForSelector('#map-size:text("2048")')

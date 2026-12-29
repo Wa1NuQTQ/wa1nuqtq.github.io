@@ -3,7 +3,9 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { gzipSync } from 'node:zlib'
 import { serve } from '../server.mjs'
+import { readModel } from '../src/request.ts'
 
 async function sampleSite(t) {
   const root = await mkdtemp(join(tmpdir(), 'onecap-samples-'))
@@ -18,6 +20,8 @@ async function sampleSite(t) {
   await symlink('OneCap-Other.glb', join(samples, 'OneCap-Ash.glb'))
   for (const name of ['trial-reed.X1.glb', 'head.X1.glb', 'face_landmarker-H1.task', 'vision_wasm_module_internal-G1.wasm', 'tracking.worker-a1.js', 'notices.txt', 'private.txt', 'juniper-light.HDR1.hdr', 'head.HDR1.hdr', 'swift-face.ZIP1.zip', 'swift-face.ZIP1.obj', 'private.X1.obj', 'private.ZIP1.zip', 'gaze.VID1.mp4'])
     await writeFile(join(assets, name), 'asset')
+  for (const name of ['trial-reed.X1.glb', 'swift-face.ZIP1.obj', 'tracking.worker-a1.js', 'vision_wasm_module_internal-G1.wasm', 'private.X1.obj', 'gaze.VID1.mp4'])
+    await writeFile(join(assets, `${name}.gz`), gzipSync('asset'))
   for (const project of ['swiftcap', 'eyegaze']) {
     await mkdir(join(dist, project))
     await writeFile(join(dist, project, 'index.html'), `<html lang="zh" data-project="${project}"><head></head></html>`)
@@ -83,6 +87,28 @@ test('静态模型、跟随模型及 WASM 同源加载，WebAssembly 仅限检�
   assert.equal((await visit('/_astro/other.html')).status, 404)
   assert.equal((await visit('/_astro/private.X1.obj')).status, 404)
   assert.equal((await visit('/_astro/swift-face.ZIP1.obj')).status, 200)
+})
+
+test('静态预览按浏览器能力传输，模型进度按解压后的字节数计算', async (t) => {
+  const visit = await sampleSite(t)
+  const url = '/_astro/trial-reed.X1.glb'
+  for (const accept of ['identity', 'br, gzip;q=0', 'gzip;q=0.000, deflate']) {
+    const result = await visit(url, { headers: { 'Accept-Encoding': accept } })
+    assert.equal(result.headers.get('Vary'), 'Accept-Encoding')
+    assert.equal(result.headers.get('Content-Encoding'), null)
+    assert.equal(await result.text(), 'asset')
+  }
+  const encoded = await visit(url, { headers: { 'Accept-Encoding': 'br, gzip;q=0.8' } })
+  assert.equal(encoded.headers.get('Content-Encoding'), 'gzip')
+  assert.equal(encoded.headers.get('X-Model-Bytes'), '5')
+  const progress = []
+  assert.equal(await (await readModel(encoded, value => progress.push(value))).text(), 'asset')
+  assert.equal(progress.at(-1), 100)
+  for (const path of [url, '/_astro/swift-face.ZIP1.obj', '/_astro/private.X1.obj'])
+    assert.equal((await visit(`${path}.gz`)).status, 404)
+  const clip = await visit('/_astro/gaze.VID1.mp4', { headers: { range: 'bytes=0-2' } })
+  assert.equal(clip.headers.get('Content-Encoding'), null)
+  assert.equal(await clip.text(), 'ass')
 })
 
 test('两个独立入口支持无尾斜杠直达，只提供公开样品和按需读取的视频片段', async (t) => {

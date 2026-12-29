@@ -20,6 +20,14 @@ export interface TrialEdits {
   motion?: { take: Take, pose: Pose, cursor: number, example: boolean, clip?: Blob }
 }
 
+function cover(image: HTMLImageElement) {
+  if (!image.src) {
+    image.onload = () => image.classList.add('ready')
+    image.src = image.dataset.src!
+  }
+  return image.src
+}
+
 export function sampleShelf(open: (item: HTMLElement) => void) {
   const list = element('samples')
   const rail = list.querySelector<HTMLElement>('.sample-list')!
@@ -35,8 +43,14 @@ export function sampleShelf(open: (item: HTMLElement) => void) {
   }
   button('about-samples').onclick = () => element<HTMLDialogElement>('sample-info').showModal()
   for (const option of views) {
+    const view = option.dataset.sampleView!
+    const prepare = () => {
+      list.querySelectorAll<HTMLImageElement>(`.cover-${view}`).forEach(cover)
+    }
+    option.onpointerenter = option.onfocus = prepare
     option.onclick = () => {
-      list.dataset.angle = option.dataset.sampleView
+      prepare()
+      list.dataset.angle = view
       for (const other of views)
         other.setAttribute('aria-pressed', String(other === option))
     }
@@ -65,7 +79,7 @@ export function sampleShelf(open: (item: HTMLElement) => void) {
 }
 
 export async function trialModel(item: HTMLElement, high: boolean, signal: AbortSignal, progress: (value: number) => void) {
-  const image = item.querySelector<HTMLImageElement>('.cover-photo')!
+  const image = cover(item.querySelector<HTMLImageElement>('.cover-photo')!)
   async function file(url: string, name: string, mesh = false) {
     const response = await fetch(url, { signal, credentials: 'omit' })
     if (!response.ok)
@@ -90,5 +104,5 @@ export async function trialModel(item: HTMLElement, high: boolean, signal: Abort
   }
   original.download = link.download
   original.querySelector('span')!.textContent = `下载${link.textContent!.trim()}`
-  return { local, environment, references: [{ file: image.src, angle: 0, label: '合成示例原图', marks: sampleMarks(item.dataset.sample!) }] }
+  return { local, environment, references: [{ file: image, angle: 0, label: '合成示例原图', marks: sampleMarks(item.dataset.sample!) }] }
 }

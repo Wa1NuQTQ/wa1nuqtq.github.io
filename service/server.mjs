@@ -56,7 +56,7 @@ async function serveFile(res, path, download, signal, request) {
       }
       res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
     }
-    res.writeHead(range ? 206 : 200, { 'Content-Length': end - start + 1, 'Content-Type': types[extname(path)] })
+    res.writeHead(range ? 206 : 200, { 'Content-Length': end - start + 1, 'Content-Type': types[extname(path.replace(/\.gz$/, ''))] })
     if (res.req.method === 'HEAD' || !size)
       return res.end()
     await pipeline(file.createReadStream({ autoClose: false, start, end }), res, { signal })
@@ -64,6 +64,26 @@ async function serveFile(res, path, download, signal, request) {
   finally {
     await file.close()
   }
+}
+
+// Only versioned, public assets have prebuilt encodings. Range downloads,
+// task results and all account responses keep their original representation.
+async function asset(req, res, path) {
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  if (/\.(?:css|js|wasm|task|glb|obj|hdr)$/.test(path)) {
+    res.setHeader('Vary', 'Accept-Encoding')
+    const gzip = req.headers['accept-encoding']?.split(',').some((item) => {
+      const [encoding, quality = '1'] = item.trim().toLowerCase().split(/\s*;\s*q=/)
+      return encoding === 'gzip' && Number(quality) > 0
+    })
+    if (gzip && (await lstat(`${path}.gz`).catch(() => null))?.isFile()) {
+      if (path.endsWith('.glb'))
+        res.setHeader('X-Model-Bytes', (await lstat(path)).size)
+      res.setHeader('Content-Encoding', 'gzip')
+      return serveFile(res, `${path}.gz`)
+    }
+  }
+  return serveFile(res, path, undefined, undefined, path.endsWith('.mp4') ? req : undefined)
 }
 
 // No listing of a directory. Only explicitly published synthetic samples
@@ -119,15 +139,15 @@ async function publicPage(config, req, res, native) {
     await serveFile(res, original, file, undefined, req)
   }
   else if (/^\/_astro\/(?:juniper-light\.[\w-]+\.hdr|swift-face\.[\w-]+\.(?:zip|obj)|trial-(?:juniper|reed|ash)\.[\w-]+\.glb|face_landmarker[.-][\w-]+\.task|vision_wasm_module_internal[.-][\w-]+\.wasm)$/.test(path)) {
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
-    await serveFile(res, join(config.dist, path))
+    await asset(req, res, join(config.dist, path))
   }
   else if (path === '/onecap.svg' || /^\/(?:_astro|fonts|favicon)\/[\w.@-]+\.(?:woff2|css|js|svg|png|webp|mp4)$/.test(path)) {
     if (path.startsWith('/_astro/tracking.worker-'))
       res.setHeader('Content-Security-Policy', 'default-src \'none\'; script-src \'self\' \'wasm-unsafe-eval\'; connect-src \'self\'')
     if (path.startsWith('/_astro/'))
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
-    await serveFile(res, join(config.dist, path), undefined, undefined, path.endsWith('.mp4') ? req : undefined)
+      await asset(req, res, join(config.dist, path))
+    else
+      await serveFile(res, join(config.dist, path))
   }
   else {
     throw new DemoError(404, '未找到页面。')

@@ -32,7 +32,7 @@ import { lights, prepareMaterials, sourceLight } from './lighting'
 import trialLight from './media/juniper-light.hdr?url'
 import trial from './media/trial-juniper.glb?url'
 import { collar, inspectHead, WebGLUnavailable } from './model'
-import { note } from './request'
+import { note, readModel } from './request'
 import { canPose, faceRig } from './rig'
 import { contactSheet } from './sheet'
 import { splitter } from './split'
@@ -201,17 +201,22 @@ export async function viewer(container: HTMLElement, head: boolean, load: LoadFi
   return model
 }
 
-export async function example(container: HTMLElement, signal: AbortSignal) {
-  const response = await fetch(trial, { signal })
-  if (!response.ok)
-    throw new Error('没有找到全身示例。')
-  const glb = await response.blob()
+export async function example(container: HTMLElement, signal: AbortSignal, progress?: (value: number) => void) {
+  const [glb, light] = await Promise.all([
+    fetch(trial, { signal }).then((response) => {
+      if (!response.ok)
+        throw new Error('没有找到全身示例。')
+      return readModel(response, progress)
+    }),
+    fetch(trialLight, { signal }).then(res => res.blob()).catch(() => undefined),
+  ])
+  signal.throwIfAborted()
   const mesh = await inspectHead(glb)
   const [object, { body }, handColor, hdr] = await Promise.all([
     readHead(async () => glb),
     import('./body'),
     mesh.handColor().catch(() => undefined),
-    fetch(trialLight, { signal }).then(res => res.blob()).then(sourceLight).catch(() => undefined),
+    light && sourceLight(light).catch(() => undefined),
   ])
   if (signal.aborted) {
     hdr?.dispose()
@@ -223,7 +228,7 @@ export async function example(container: HTMLElement, signal: AbortSignal) {
     body: body({ height: 172, build: -0.45, color: '#426285', handColor }),
     hair: true,
   }
-  stage(container, object, signal, undefined, outfit, { hdr })
+  return stage(container, object, signal, undefined, outfit, { hdr })
 }
 
 function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, head?: () => Promise<Blob>, example?: Outfit, environment?: { hdr?: Awaited<ReturnType<typeof sourceLight>>, source?: Blob }, diffuse?: () => Promise<Blob>) {
@@ -256,6 +261,9 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
 
   const face = object.getObjectByName('Skin')
   const positions = face instanceof Mesh ? face.geometry.getAttribute('position') : null
+  const faceMesh = diffuse && object.getObjectByName('Face')
+  const scan = faceMesh instanceof Mesh ? faceMesh.geometry : undefined
+  scan?.computeBoundingSphere()
   const raw = positions?.array.slice()
   const clay = new MeshStandardMaterial({ color: 0xCFD6DE, side: DoubleSide, roughness: 0.87 })
   const wire = new MeshBasicMaterial({ color: 0x274563, wireframe: true })
@@ -348,9 +356,14 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     if (portrait)
       return Math.max(0.61, 0.44 / camera.aspect) * 0.5 / Math.tan(MathUtils.degToRad(camera.fov / 2))
     // Leave the head and the shoes clear of the controls on short screens.
-    const reserve = Math.min(0.42, 146 / Math.max(1, height))
+    const reserve = Math.min(0.42, (outfit.body ? 164 : 146) / Math.max(1, height))
     const dim = Math.max(size.y / (1 - reserve), size.x * 1.14 / camera.aspect)
-    return dim * 0.5 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + size.z * 0.2
+    const slope = Math.tan(MathUtils.degToRad(camera.fov / 2))
+    const fit = dim * 0.5 / slope + size.z * 0.2
+    // In portrait a turned ear can go outside the frontal bounding box.
+    // The tangent to the scan's bounding sphere fits every yaw at one zoom.
+    const span = scan?.boundingSphere?.radius ?? 0
+    return Math.max(fit, span * Math.hypot(1, 1 / (0.9 * slope * camera.aspect)))
   }
   function orbit(angle: number, pitch: number) {
     return new Vector3().setFromSphericalCoords(distance(), MathUtils.degToRad(90 - pitch), MathUtils.degToRad(angle))
@@ -660,8 +673,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     camera.updateProjectionMatrix()
     const extent = Math.max(size.y, Math.max(size.x, size.z) / camera.aspect)
     const radius = performing ? distance() : extent * 0.56 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + 0.25 * size.z
-    const mesh = diffuse && object.getObjectByName('Face')
-    const arc = mesh instanceof Mesh && faceOrbit(mesh.geometry.getAttribute('position').array, center, size.z, camera.fov)
+    const arc = scan && faceOrbit(scan.getAttribute('position').array, center, size.z, camera.fov)
     const pivot = arc ? center.clone().setZ(arc.z) : focus
     return {
       draw(angle: number, pitch = 0) {

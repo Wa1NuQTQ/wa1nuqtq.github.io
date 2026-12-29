@@ -1,3 +1,4 @@
+import { bodyPreview } from './body-preview'
 import { button, element, input, note } from './request'
 import { splitter } from './split'
 
@@ -81,23 +82,9 @@ export function showcase() {
     preview = undefined
     display.replaceChildren()
   }
-  async function dress() {
-    const controller = new AbortController()
-    preview = controller
-    display.textContent = '正在载入全身示例…'
-    try {
-      const { example } = await import('./viewer')
-      await example(display, controller.signal)
-    }
-    catch {
-      if (controller.signal.aborted)
-        return
-      const retry = document.createElement('button')
-      retry.type = 'button'
-      retry.textContent = '重新载入全身示例'
-      retry.onclick = dress
-      display.replaceChildren(retry)
-    }
+  function dress() {
+    preview = new AbortController()
+    bodyPreview(display, preview.signal)
   }
   new MutationObserver(() => {
     if (panel.hidden) {
@@ -105,7 +92,7 @@ export function showcase() {
       closePreview()
     }
     else if (!display.hidden && !preview && !desk.hidden) {
-      void dress()
+      dress()
     }
   }).observe(panel, { attributes: true, attributeFilter: ['hidden'] })
   // Release the example when opening a job to leave the GPU for its model.
@@ -119,7 +106,7 @@ export function showcase() {
       closePreview()
     }
     else if (!panel.hidden && !display.hidden && !preview) {
-      void dress()
+      dress()
     }
   }).observe(desk, { attributes: true, attributeFilter: ['hidden'] })
   for (const option of modes) {
@@ -135,7 +122,7 @@ export function showcase() {
       note('demo-state')
       if (body) {
         pause()
-        void dress()
+        dress()
       }
       else {
         closePreview()

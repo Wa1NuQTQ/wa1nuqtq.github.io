@@ -27,7 +27,11 @@
 .sample-cover { position: relative; display: block; width: 100%; aspect-ratio: 1.18; background: radial-gradient(ellipse at 38% 38%, var(--haze), var(--shade) 90%); overflow: hidden; }
 .sample-cover img { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 47%; transition: transform .42s, opacity .22s; }
 .sample-cover .cover-photo { object-position: 50% 42%; }
-#samples[data-angle="front"] .cover-front, #samples[data-angle="side"] .cover-side, #samples[data-angle="photo"] .cover-photo { opacity: 1; }
+.sample-cover .cover-front,
+#samples[data-angle="side"] .cover-side.ready,
+#samples[data-angle="photo"] .cover-photo.ready { opacity: 1; }
+#samples[data-angle="side"] .sample-cover:has(.cover-side.ready) .cover-front,
+#samples[data-angle="photo"] .sample-cover:has(.cover-photo.ready) .cover-front { opacity: 0; }
 .sample-name {
   position: absolute; left: 1rem; top: 1rem; border: 1px solid #ffffff24; border-radius: 99px;
   color: #fff; background: #1218208a; font: 500 .86rem/1.3 var(--mono); padding: .32rem .72rem;

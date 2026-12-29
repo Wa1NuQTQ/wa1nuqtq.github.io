@@ -6,7 +6,7 @@ import { nativeAvailable, preferred } from './deliverables'
 import { facePack } from './face-pack'
 import { finishing, save } from './finishing'
 import { icon } from './icons'
-import { WebGLUnavailable } from './model'
+import { canPreview3D, WebGLUnavailable } from './model'
 import { expressionsPanel } from './motion'
 import { comparePhotos } from './reference'
 import { artifact, button, element, errorText, note, sceneExport } from './request'
@@ -168,12 +168,100 @@ export function delivery(project: Project, code: string, id: string, ref: string
     display.replaceChildren(panel)
   }
 
+  // The small sheet has eight renders in exactly the camera order of
+  // the tray. A tap made during the first download also sets the 3D view.
+  function sampleAngles() {
+    const tray = element('frame-strip')
+    tray.inert = tray.hidden = false
+    const tiles = Array.from(tray.querySelectorAll<HTMLButtonElement>('[data-angle]'))
+    const poses = tiles.map((tile, i) => ({
+      file: tile.dataset.photo!,
+      marks: sampleMarks(i),
+      label: `示例照片 ${i + 1}`,
+      angle: Number(tile.dataset.angle),
+      pitch: Number(tile.dataset.pitch),
+    }))
+    references = poses
+    let current = 0
+    let rotate: ((angle: number, pitch: number) => void) | undefined
+    let still: (() => void) | undefined
+    function mark(index: number) {
+      current = index
+      tiles.forEach((tile, i) => tile.setAttribute('aria-pressed', String(index === i)))
+    }
+    function show(index: number) {
+      still?.()
+      mark(index)
+      const { angle, pitch } = poses[index]
+      if (rotate)
+        rotate(angle, pitch)
+      else
+        display.style.setProperty('--pose', `${index % 4 * 100 / 3}% ${index < 4 ? 0 : 100}%`)
+    }
+    tiles.forEach((tile, i) => tile.addEventListener('click', () => show(i), { signal }))
+    display.addEventListener('pointerdown', (event) => {
+      if (event.target instanceof HTMLCanvasElement)
+        mark(-1)
+    }, { signal })
+    show(0)
+    return {
+      activePhoto: () => current,
+      attach(snap: (angle: number, pitch: number) => void) {
+        rotate = snap
+        show(current)
+      },
+      fallback() {
+        // Keep the angle picker even without 3D. Load the recorded orbit
+        // only when requested and return to stills on any thumbnail tap.
+        rotate = undefined
+        const clip = document.createElement('video')
+        clip.className = 'scan-clip'
+        clip.playsInline = clip.muted = clip.loop = clip.controls = true
+        clip.preload = 'none'
+        clip.poster = sample.dataset.poster!
+        clip.src = sample.dataset.movie!
+        clip.setAttribute('aria-label', 'SwiftCap 人脸网格和漫反射贴图')
+        const controls = document.createElement('div')
+        controls.className = 'model-actions'
+        const play = document.createElement('button')
+        play.type = 'button'
+        play.append(icon('play'), '播放转台')
+        controls.append(play)
+        still = () => {
+          clip.pause()
+          clip.hidden = true
+          controls.hidden = !clip.canPlayType('video/mp4') || !!clip.error
+        }
+        play.onclick = () => {
+          controls.hidden = true
+          clip.hidden = false
+          const selected = current
+          mark(-1)
+          clip.play().catch(() => {
+            if (!signal.aborted && !clip.hidden)
+              show(selected)
+          })
+        }
+        signal.addEventListener('abort', () => clip.pause(), { once: true })
+        show(Math.max(0, current))
+        display.replaceChildren(clip, controls)
+      },
+      snap(angle = 0, pitch = 0) {
+        mark(poses.findIndex(p => p.angle === angle && p.pitch === pitch))
+        rotate?.(angle, pitch)
+      },
+    }
+  }
+
   async function preview() {
     display.textContent = example ? '' : '正在载入预览…'
     note('view-hint')
+    const views = swift && example ? sampleAngles() : undefined
     try {
       if (project === 'eyegaze')
         return await video()
+      if (views && !canPreview3D())
+        return views.fallback()
       const { viewer } = await import('./viewer')
       if (signal.aborted)
         return
@@ -181,38 +269,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
       const model = await viewer(display, !swift, load, signal, swift ? undefined : light, preview)
       if (signal.aborted || !model)
         return
-      let activePhoto: (() => number) | undefined
-      let snap = model.snap
-      if (swift && example) {
-        element('frame-strip').inert = element('frame-strip').hidden = false
-        const angles = Array.from(sample.querySelectorAll<HTMLButtonElement>('[data-angle]'))
-        activePhoto = () => angles.findIndex(tile => tile.getAttribute('aria-pressed') === 'true')
-        const mark = (current?: HTMLButtonElement) => {
-          for (const tile of angles)
-            tile.setAttribute('aria-pressed', String(current === tile))
-        }
-        references = Array.from(angles, (tile, i) => ({
-          file: tile.dataset.photo!,
-          marks: sampleMarks(i),
-          label: `示例照片 ${i + 1}`,
-          angle: Number(tile.dataset.angle),
-          pitch: Number(tile.dataset.pitch),
-        }))
-        snap = (angle = 0, pitch = 0) => {
-          model.snap(angle, pitch)
-          mark(angles.find(tile => Number(tile.dataset.angle) === angle && Number(tile.dataset.pitch) === pitch))
-        }
-        mark(angles[0])
-        for (const tile of angles) {
-          tile.addEventListener('click', () => {
-            snap(Number(tile.dataset.angle), Number(tile.dataset.pitch))
-          }, { signal })
-        }
-        display.addEventListener('pointerdown', (event) => {
-          if (event.target instanceof HTMLCanvasElement)
-            mark()
-        }, { signal })
-      }
+      views?.attach(model.snap)
       if (editor) {
         editor(model)
         if (model.perform) {
@@ -224,24 +281,13 @@ export function delivery(project: Project, code: string, id: string, ref: string
       hideReference = comparePhotos(references, () => {
         if (!overlay.open)
           expanded(true)
-      }, { snap, activePhoto, matchView: model.matchView, watchZoom: model.watchZoom }, signal)
+      }, { snap: views?.snap ?? model.snap, activePhoto: views?.activePhoto, matchView: model.matchView, watchZoom: model.watchZoom }, signal)
     }
     catch (error) {
       if (signal.aborted)
         return
-      if (swift && example) {
-        // Use the identical scan from a recorded orbit on browsers without WebGL.
-        const clip = document.createElement('video')
-        clip.playsInline = clip.muted = clip.loop = clip.controls = true
-        clip.preload = 'none'
-        clip.poster = sample.dataset.poster!
-        clip.src = sample.dataset.movie!
-        clip.setAttribute('aria-label', 'SwiftCap 人脸网格和漫反射贴图')
-        element('frame-strip').hidden = true
-        display.replaceChildren(clip)
-        signal.addEventListener('abort', () => clip.pause(), { once: true })
-        return
-      }
+      if (views)
+        return views.fallback()
       if (error instanceof WebGLUnavailable)
         return showMapsOnly()
       display.textContent = project === 'eyegaze'

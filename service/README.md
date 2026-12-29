@@ -58,7 +58,7 @@ corepack pnpm demo:build
 corepack pnpm demo
 ```
 
-未设置 `WALNUT_ORIGIN` 时访问 <http://127.0.0.1:4323/>。部署时可用 `WALNUT_DIST` 指向仓库外的独立目录，先复制 `service/dist/` 中的 `_astro/` 和 `onecap.svg`，再原子替换 `swiftcap/index.html`、`eyegaze/index.html` 和根目录的 `index.html`。个人站单独运行 `corepack pnpm build`。
+未设置 `WALNUT_ORIGIN` 时访问 <http://127.0.0.1:4323/>。部署时可用 `WALNUT_DIST` 指向仓库外的独立目录，先复制 `service/dist/` 中的 `_astro/` 和 `onecap.svg`，再原子替换 `swiftcap/index.html`、`eyegaze/index.html` 和根目录的 `index.html`。`_astro/` 下的 `.gz` 文件随目录一起发布。服务器按浏览器支持的编码发送公开预览资源，原始下载、视频分段请求和用户结果保持原样。个人站单独运行 `corepack pnpm build`。
 
 ### SwiftCap 和 EyeGaze
 
@@ -68,7 +68,7 @@ corepack pnpm demo
 
 - SwiftCap 设置 `WALNUT_SWIFTCAP_DIR` 和配套的 `WALNUT_CHECKPOINT`。默认使用同级 `SwiftCap`，本机已验证同级 `SwiftCap-spatial` 与其 `checkpoints/train.pt`。切换分支或权重后，先验证网格和贴图。输入同一人的 8 张 JPG 或 PNG，首张正面，其余覆盖左右不同角度。点「打开结果」或把 SwiftCap 原始 ZIP 拖到工作台，可在本地重新查看。
 - SwiftCap 可分批选图，在大图上左右滑动或用方向键检查每一张，点「设为正面」把当前照片移到第一位。桌面上也可以拖动缩略图排序。生成后的「对照图」支持并排、滑动分界线和半透明叠加。在当前结果页，浏览器还能从提交的八张照片中切换对照角度。识别出五官时，预览会根据眼角、鼻尖和嘴角在网格上的投影调整相机。侧脸和遮挡可能导致偏差，可手动旋转修正。退出当前结果页后原图不再保留，回看时可重新从本机选取。对照仅在浏览器内进行，不改动交付模型。
-- SwiftCap 示例使用 8 张 1280 × 1280 的合成人像。构建时从原始 ZIP 取出同一份 OBJ，并生成 2048 × 2048 的 WebP 用于首次预览。查看贴图或下载时会读取原始的 4096 × 4096 PNG。用户的任务和本地 ZIP 始终使用原始贴图。
+- SwiftCap 示例使用 8 张 1280 × 1280 的合成人像。构建时从原始 ZIP 取出同一份 OBJ，并生成 2048 × 2048 的 WebP 用于首次预览。模型载入时，点击缩略图就能切换八个预渲染视角，进入实时预览后保留选中的角度。不支持 WebGL 2 时保留角度选择，也可以点「播放转台」查看录屏。查看贴图或下载时会读取原始的 4096 × 4096 PNG。用户的任务和本地 ZIP 始终使用原始贴图。
 - 两个工作台的示例照片使用 [预先测得的对齐点](src/sample-marks.ts)。替换示例时需同步更新。用户自己的对照图只在本机检测，优先使用 Worker。浏览器只在网页里支持 WebGL 时，改用独立的同源页面运行检测，关闭对照后释放。
 - EyeGaze 设置 `WALNUT_EYEGAZE_DIR`，默认同级 `EyeGaze`。视频为 MP4 或 MOV，1–60 秒、5–60 帧每秒、短边至少 240 像素、最高 1080p、64 MiB 以内。支持的浏览器还可以录制无声视频。选好后主画面切换到本机原片，清空即恢复示例。悬停在时间轴可预览另一帧，拖动时暂停，松开后恢复原来的播放状态。展开播放器可用双指或滚轮放大到 6 倍，拖动平移，点击百分比复位。缩放和慢放不改变交付文件。
 - 视频在确认后才上传。服务统一转为最高 30 帧每秒，调用 `Reconstruction`，按每只眼的 `eye.arrow` 起点、终点在原帧上绘制视线。标记粗细根据视频分辨率和眉眼区域宽度统一调整，接近正视时保留圆点。橙色代表被拍摄者右眼，蓝色代表左眼。眨眼或被遮挡时可能没有箭头。全片没有可用视线、导出帧数不符或编码失败均不扣积分。
@@ -93,7 +93,7 @@ python3.11 -m venv ../.walnut-demos/blender
 
 ## OneCap 预览和交付
 
-首页用 Juniper 高精头模渲染白模和材质转台。点左下角的原图对照正面重建，选择「对比」可拖动白模与材质的分界。播放或拖动时才加载转台，开启省流量或无法播放 H.264 时改用 36 个角度的 WebP。「全身」把同一份头模配到通用身体，支持旋转、缩放、半身取景和换色。「表情」直接打开试用头模的表情面板。
+首页用 Juniper 高精头模渲染白模和材质转台。点左下角的原图对照正面重建，选择「对比」可拖动白模与材质的分界。播放或拖动时才加载转台，开启省流量或无法播放 H.264 时改用 36 个角度的 WebP。「全身」把同一份头模配到通用身体，支持旋转、缩放、半身取景和换色。载入模型时可拖动查看 36 个全身角度。浏览器开启省流量模式时，点「载入 3D」才下载模型。不支持 WebGL 2 时仅载入角度图。「表情」直接打开试用头模的表情面板。
 
 更换 144 帧转台视频后，在仓库根目录同步生成轻量转台。每个角度包含同一视角的白模和材质。
 
@@ -101,6 +101,14 @@ python3.11 -m venv ../.walnut-demos/blender
 ffmpeg -i service/src/media/juniper-turntable.mp4 -an \
   -vf 'select=not(mod(n\,4)),scale=768:384:flags=lanczos,tile=4x9' \
   -frames:v 1 -c:v libwebp -quality 84 service/src/media/turntable-angles.webp
+```
+
+更换全身模板、SwiftCap 示例或预览相机后，在装有 Playwright Chromium 的环境里从仓库根目录运行以下命令。[预览脚本](preview-sheets.mjs) 用独立的临时目录和网页渲染器生成 `body-angles.webp` 与 `swift-still.webp`，不会提交重建任务。第二次构建将新图打包进页面。
+
+```sh
+corepack pnpm demo:build
+node service/preview-sheets.mjs
+corepack pnpm demo:build
 ```
 
 选图支持文件选择、拖放和粘贴。选图后主画面显示本次所选原图，点「查看示例」可临时返回示例。多张独立照可拖动交换位置，手机上点照片后选择新位置。OneCap 和 SwiftCap 都可以在全屏预览中双击、双指或滚轮放大，拖动检查细节。还原到 100% 后，左右滑动可切换照片。确认提交前只在本地预览。任务阶段和参考图完成数来自服务端，只有最终头模生成后才展示本人的三维结果。

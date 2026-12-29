@@ -422,7 +422,7 @@ figcaption { text-align: center; font-size: .82rem; color: var(--text); }
 }
 
 #stage #expand-result .shrink,
-#stage #result:not(:has(#display :is(img, canvas, video))) #expand-result,
+#stage #result:not(:has(#display :is(img, canvas, video), #swift-example:not([hidden]))) #expand-result,
 #full-preview .enlarge { display: none; }
 html:has(#full-preview[open]) { overflow: hidden; }
 #full-preview {

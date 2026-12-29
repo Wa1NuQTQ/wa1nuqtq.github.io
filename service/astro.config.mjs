@@ -1,6 +1,7 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { defineConfig } from 'astro/config'
 import sharp from 'sharp'
 import { unzipSync } from 'three/addons/libs/fflate.module.js'
@@ -23,6 +24,15 @@ export default defineConfig({
           await writeFile(new URL(sample.replace(/\.zip$/, '.obj'), assets), files['mesh.obj'])
           const color = await sharp(files['diffuse.png']).resize(2048).webp({ quality: 94 }).toBuffer()
           await writeFile(new URL(sample.replace(/\.zip$/, '.webp'), assets), color)
+        }
+        // Compress once at build time. In particular, the tunnel can pass
+        // through a binary WASM, GLB or OBJ unchanged even on a slow link.
+        for (const name of await readdir(assets)) {
+          if (!/\.(?:css|js|wasm|task|glb|obj|hdr)$/.test(name))
+            continue
+          const source = await readFile(new URL(name, assets))
+          if (source.length >= 4096)
+            await writeFile(new URL(`${name}.gz`, assets), gzipSync(source))
         }
         const vision = dirname(resolve('@mediapipe/tasks-vision'))
         const three = dirname(dirname(resolve('three')))

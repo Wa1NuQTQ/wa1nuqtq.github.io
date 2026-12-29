@@ -48,13 +48,11 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
 
   function update() {
     const keys = choices.selected()
-    element('engine-note').hidden = !keys.includes('fbx')
     hair.disabled = !includesModel(keys) && !keys.includes('blend') && !keys.includes('png')
     download.disabled = changing || output.inert || !keys.length
     if (output.inert)
       return
-    const file = keys[0] === 'blend' ? 'Blender 工程' : deliverables[keys[0]]?.file
-    download.textContent = !keys.length ? '请选择用途' : keys.length === 1 ? `下载 ${file}` : `打包下载 · ${keys.length} 项`
+    download.textContent = !keys.length ? '请选择格式' : keys.length === 1 ? `下载 ${deliverables[keys[0]].file}` : `打包下载 · ${keys.length} 项`
   }
 
   function disposeBody() {

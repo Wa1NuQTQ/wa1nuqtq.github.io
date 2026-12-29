@@ -11,7 +11,7 @@ function options() {
   return { ...selection, visible, all, group }
 }
 
-test('多选用途保留到预览，切换全身时排除头部专用选项，切回后恢复', () => {
+test('多选格式保留到预览，切换全身时排除头部专用选项，切回后恢复', () => {
   const { configure, selected, visible, all, group, destroy } = options()
   const head = { native: true, body: false, snapshot: false }
   const saved = ['blend', 'surface', 'fit', 'fbx']

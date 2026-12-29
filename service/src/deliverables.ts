@@ -1,14 +1,14 @@
-// Keep the order, audience and file type consistent before and after a job.
+// The download extension can differ from the model format for bundled files.
 export const deliverables = {
-  glb: { name: '三维展示', file: 'GLB', ext: 'glb', detail: '保留场景、材质和灯光' },
-  blend: { name: '场景精修', file: 'Blender', ext: 'blend', detail: '整理分组和贴图的 Blender 工程' },
-  obj: { name: '分件建模', file: 'OBJ + MTL', ext: 'zip', detail: '按部件拆分，附材质和贴图' },
-  surface: { name: '雕刻底模', file: '皮肤 OBJ', ext: 'obj', detail: '合并接缝重合点，保留 UV 的头部三角网格' },
-  fit: { name: '面部拟合', file: '去发 OBJ', ext: 'zip', detail: '头部、眼球与底色，可作为 MetaHuman 拟合参考' },
-  fbx: { name: '游戏素材', file: '静态 FBX', ext: 'zip', detail: '去发分件模型和贴图，无骨骼或表情绑定' },
-  textures: { name: '材质绘制', file: 'PBR 贴图', ext: 'zip', detail: '原始贴图及可独立编辑的材质通道' },
-  ply: { name: '几何分析', file: '顶点色 PLY', ext: 'ply', detail: '底色采样到三角网格的顶点' },
-  png: { name: '当前视角', file: '透明 PNG', ext: 'png', detail: '保存预览区的当前角度与显示模式' },
+  glb: { file: 'GLB', ext: 'glb' },
+  blend: { file: 'BLEND', ext: 'blend' },
+  obj: { file: 'OBJ + MTL', ext: 'zip' },
+  surface: { file: '皮肤 OBJ', ext: 'obj' },
+  fit: { file: '去发 OBJ', ext: 'zip' },
+  fbx: { file: 'FBX', ext: 'zip' },
+  textures: { file: 'PBR 贴图', ext: 'zip' },
+  ply: { file: 'PLY', ext: 'ply' },
+  png: { file: 'PNG', ext: 'png' },
 } as const
 
 export type ExportFormat = keyof typeof deliverables
@@ -76,13 +76,11 @@ export function setupDeliveryOptions() {
   const open = document.querySelector<HTMLButtonElement>('#choose-delivery')!
   const apply = document.querySelector<HTMLButtonElement>('#apply-delivery')!
   const selection = picker(dialog.querySelector('.deliverables')!, dialog.querySelector('.pick-all')!, () => {
-    const keys = selection.selected()
-    apply.disabled = !keys.length
-    document.getElementById('pre-engine-note')!.hidden = !keys.includes('fbx')
+    apply.disabled = !selection.selected().length
   })
   function summary() {
     const keys = selection.selected()
-    open.querySelector('span')!.textContent = keys.length === 1 ? deliverables[keys[0]].name : `已选 ${keys.length} 项`
+    open.querySelector('span')!.textContent = keys.length === 1 ? deliverables[keys[0]].file : `已选 ${keys.length} 项`
   }
   function reset() {
     selection.configure({ body: false, native: nativeAvailable(), snapshot: false }, preferred())

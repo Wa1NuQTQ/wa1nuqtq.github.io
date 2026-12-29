@@ -16,7 +16,7 @@ async function sampleSite(t) {
   await writeFile(join(samples, 'OneCap-Juniper.glb'), '0123456789')
   await writeFile(join(samples, 'OneCap-Other.glb'), 'not published')
   await symlink('OneCap-Other.glb', join(samples, 'OneCap-Ash.glb'))
-  for (const name of ['trial-reed.X1.glb', 'head.X1.glb', 'face_landmarker-H1.task', 'vision_wasm_module_internal-G1.wasm', 'tracking.worker-a1.js', 'notices.txt', 'private.txt', 'juniper-light.HDR1.hdr', 'head.HDR1.hdr', 'swift-face.ZIP1.zip', 'private.ZIP1.zip', 'gaze.VID1.mp4'])
+  for (const name of ['trial-reed.X1.glb', 'head.X1.glb', 'face_landmarker-H1.task', 'vision_wasm_module_internal-G1.wasm', 'tracking.worker-a1.js', 'notices.txt', 'private.txt', 'juniper-light.HDR1.hdr', 'head.HDR1.hdr', 'swift-face.ZIP1.zip', 'swift-face.ZIP1.obj', 'private.X1.obj', 'private.ZIP1.zip', 'gaze.VID1.mp4'])
     await writeFile(join(assets, name), 'asset')
   for (const project of ['swiftcap', 'eyegaze']) {
     await mkdir(join(dist, project))
@@ -61,7 +61,7 @@ test('只公开名单内的常规样品文件，下载不要求使用码，可�
     assert.equal((await visit(other)).status, 404)
 })
 
-test('静态模型、跟随模型及 WASM 同源加载，只有跟随 Worker 需要 WebAssembly', async (t) => {
+test('静态模型、跟随模型及 WASM 同源加载，WebAssembly 仅限检测器', async (t) => {
   const visit = await sampleSite(t)
   for (const [name, type] of [['trial-reed.X1.glb', 'model/gltf-binary'], ['face_landmarker-H1.task', 'application/octet-stream'], ['vision_wasm_module_internal-G1.wasm', 'application/wasm']]) {
     const res = await visit(`/_astro/${name}`)
@@ -75,6 +75,14 @@ test('静态模型、跟随模型及 WASM 同源加载，只有跟随 Worker 需
   const worker = await visit('/_astro/tracking.worker-a1.js')
   assert.match(worker.headers.get('Content-Security-Policy'), /'wasm-unsafe-eval'; connect-src 'self'/)
   assert.doesNotMatch((await visit('/')).headers.get('Content-Security-Policy'), /unsafe-eval/)
+  const frame = await visit('/_astro/tracking.worker-a1.html')
+  assert.equal(frame.headers.get('X-Frame-Options'), 'SAMEORIGIN')
+  assert.match(frame.headers.get('Content-Security-Policy'), /frame-ancestors 'self'/)
+  assert.match(frame.headers.get('Permissions-Policy'), /camera=\(\)/)
+  assert.match(await frame.text(), /src="\/_astro\/tracking\.worker-a1\.js"/)
+  assert.equal((await visit('/_astro/other.html')).status, 404)
+  assert.equal((await visit('/_astro/private.X1.obj')).status, 404)
+  assert.equal((await visit('/_astro/swift-face.ZIP1.obj')).status, 200)
 })
 
 test('两个独立入口支持无尾斜杠直达，只提供公开样品和按需读取的视频片段', async (t) => {

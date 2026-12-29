@@ -24,9 +24,10 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 import { expressionFile } from './expressions'
-import { closestView, faceMarks } from './face-fit'
+import { closestView, faceMarks, faceOrbit } from './face-fit'
 import { save } from './finishing'
 import { icon } from './icons'
+import { lightControl } from './light-control'
 import { lights, prepareMaterials, sourceLight } from './lighting'
 import trialLight from './media/juniper-light.hdr?url'
 import trial from './media/trial-juniper.glb?url'
@@ -36,6 +37,7 @@ import { canPose, faceRig } from './rig'
 import { contactSheet } from './sheet'
 import { splitter } from './split'
 import { simplifyStrands, strandLight } from './strands'
+import { faceSweep, turntable } from './turntable'
 
 export interface Viewer {
   capture: () => Promise<Blob>
@@ -180,8 +182,8 @@ function prepareHair(hair: Mesh) {
   }
 }
 
-export async function viewer(container: HTMLElement, head: boolean, load: LoadFile, signal: AbortSignal, light?: LoadLight) {
-  const object = await (head ? readHead(load) : readFace(load))
+export async function viewer(container: HTMLElement, head: boolean, load: LoadFile, signal: AbortSignal, light?: LoadLight, preview: LoadFile = load) {
+  const object = await (head ? readHead(load) : readFace(preview))
   const source = await light?.(object.userData.environment)
   if (signal.aborted) {
     dispose(object)
@@ -267,10 +269,13 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   let lastH = 0
   let frame = 0
   let lastTime = 0
+  let sweep: number | undefined
+  const limit = MathUtils.degToRad(faceSweep)
   let moving = false
   let refine = 0
   let settle = 0
   let performing = false
+  let exporting = false
   let film: CanvasRenderingContext2D | undefined
 
   // Use one camera for every pass, including a saved PNG. Scissor coordinates
@@ -304,11 +309,22 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     scene.overrideMaterial = null
   }
   function render() {
-    if (frame || signal.aborted)
+    if (frame || signal.aborted || exporting)
       return
     frame = requestAnimationFrame((now) => {
-      if (controls.autoRotate)
-        controls.update(Math.min((now - lastTime) / 1000, 0.08))
+      const seconds = Math.min((now - lastTime) / 1000, 0.08)
+      if (controls.autoRotate) {
+        controls.update(seconds)
+      }
+      else if (sweep !== undefined) {
+        // SwiftCap gives us an open face surface. Ease back into the arc
+        // when starting from a manually inspected angle behind the face.
+        sweep += seconds * 2 * Math.PI / 12
+        const delta = limit * Math.sin(sweep) - controls.getAzimuthalAngle()
+        const turn = MathUtils.clamp(delta, -seconds * 2, seconds * 2)
+        camera.position.sub(controls.target).applyAxisAngle(camera.up, turn).add(controls.target)
+        controls.update()
+      }
       lastTime = now
       draw()
       if (film) {
@@ -321,7 +337,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
         film.drawImage(canvas, (width - w) / 2, (height - h) / 2, w, h)
       }
       frame = 0
-      if (controls.autoRotate || film)
+      if (controls.autoRotate || sweep !== undefined || film)
         render()
     })
   }
@@ -424,7 +440,6 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   const divider = find<HTMLElement>('.model-split')
   const modes = tools.querySelectorAll<HTMLButtonElement>('[data-mode]')
   const maps = find('.texture')
-  const light = find<HTMLInputElement>('#view-settings input')
   const lens = find<HTMLInputElement>('[data-fov]')
   function setLens(fov: number) {
     camera.fov = fov
@@ -439,34 +454,13 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     controls.update()
     render()
   }
-  const heading = find<HTMLInputElement>('[data-light-direction]')
-  const choices = settings.querySelectorAll<HTMLButtonElement>('[data-light]')
   const original = find('[data-light=original]')
   const environmentFile = find('[data-save-light]')
   original.hidden = !lighting.hasSource
   environmentFile.hidden = !environment?.source
   environmentFile.onclick = () => save(environment!.source!, 'head.hdr')
-  let useSource = false
-  function illuminate() {
-    lighting.apply(heading.valueAsNumber, light.valueAsNumber / 100, useSource)
-    light.nextElementSibling!.textContent = `${light.value}%`
-    heading.nextElementSibling!.textContent = `${heading.value}°`
-    for (const choice of choices) {
-      const current = useSource ? choice === original : choice.dataset.light === heading.value
-      choice.setAttribute('aria-pressed', String(current))
-    }
-    render()
-  }
-  for (const choice of choices) {
-    choice.onclick = () => {
-      useSource = choice === original
-      heading.value = useSource ? '0' : choice.dataset.light!
-      light.value = '100'
-      illuminate()
-    }
-  }
-  light.oninput = heading.oninput = illuminate
-  illuminate()
+  const disableLighting = lightControl(settings, lighting.apply, render)
+
   function stats() {
     if (settings.hidden)
       return
@@ -486,8 +480,17 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   function showSettings(show: boolean) {
     settings.hidden = !show
     trigger.setAttribute('aria-expanded', String(show))
-    if (show)
+    if (show) {
       stats()
+      // Keep the face and the light control in view on short screens.
+      if (!container.closest('dialog')) {
+        const view = container.getBoundingClientRect()
+        const bottom = Math.max(view.bottom, settings.getBoundingClientRect().bottom)
+        const space = window.innerHeight - 12
+        if (view.top < 0 || bottom > space)
+          window.scrollBy(0, bottom - view.top > space - 12 ? view.top - 12 : bottom - space)
+      }
+    }
   }
   trigger.onclick = () => showSettings(!!settings.hidden)
   document.addEventListener('keydown', (event) => {
@@ -497,17 +500,18 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       trigger.focus()
     }
   }, { signal })
-  document.addEventListener('pointerdown', (event) => {
-    if (!settings.hidden && !settings.contains(event.target as Node) && !trigger.contains(event.target as Node))
+  document.addEventListener('click', (event) => {
+    if (!settings.hidden && !settings.contains(event.target as Node) && !container.contains(event.target as Node))
       showSettings(false)
   }, { signal })
   function rotate(enabled: boolean) {
-    controls.autoRotate = enabled
+    controls.autoRotate = enabled && !diffuse
+    sweep = enabled && diffuse ? Math.asin(MathUtils.clamp(controls.getAzimuthalAngle() / limit, -1, 1)) : undefined
     spin.setAttribute('aria-pressed', String(enabled))
     detail?.(enabled || moving)
     render()
   }
-  spin.onclick = () => rotate(!controls.autoRotate)
+  spin.onclick = () => rotate(!controls.autoRotate && sweep === undefined)
   function snap(angle = 0, pitch = 0) {
     rotate(false)
     reset(angle, pitch)
@@ -533,6 +537,18 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     return eyes.sort((a, b) => a.x - b.x)
   }
   const surface = diffuse ? surfacePoints(object) : undefined
+  function watchZoom(update: () => void) {
+    let distance = controls.getDistance()
+    function changed() {
+      const current = controls.getDistance()
+      if (Math.abs(current - distance) > 1e-6) {
+        distance = current
+        update()
+      }
+    }
+    controls.addEventListener('change', changed)
+    signal.addEventListener('abort', () => controls.removeEventListener('change', changed), { once: true })
+  }
   function matchView(photo: FacePhoto, orient: boolean) {
     if (!surface) {
       const target = projectedEyes()
@@ -559,9 +575,10 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     }
     return { points: photo.anchors, target: project(camera) }
   }
-  for (const preset of settings.querySelectorAll<HTMLButtonElement>('[data-angle]')) {
+  const presets = settings.querySelectorAll<HTMLButtonElement>('[data-angle]')
+  for (const preset of presets) {
     preset.onclick = () => {
-      snap(Number(preset.dataset.angle))
+      snap(Number(preset.dataset.angle), Number(preset.dataset.pitch))
       showSettings(false)
       trigger.focus({ preventScroll: true })
     }
@@ -595,7 +612,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       divider.hidden = mode !== 'compare'
       if (!divider.hidden)
         setSplit(50)
-      heading.disabled = light.disabled = mode === 'normal'
+      disableLighting(mode === 'normal')
       applyStyle()
     }
   }
@@ -627,46 +644,87 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       render()
     }
   }
+  // A single camera pass serves both the contact sheet and the movie. Keep
+  // the original camera and resolution intact when cancelled or resized.
+  function turntableRig(width: number, height: number) {
+    const previous = camera.clone()
+    const ratio = renderer.getPixelRatio()
+    const focus = performing ? new Vector3(0, 0.287, 0.035).multiplyScalar(outfit.scale).add(new Vector3(...outfit.offset)) : center
+    cancelAnimationFrame(frame)
+    frame = 0
+    exporting = true
+    detail?.(false)
+    renderer.setPixelRatio(1)
+    renderer.setSize(width, height, false)
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+    const extent = Math.max(size.y, Math.max(size.x, size.z) / camera.aspect)
+    const radius = performing ? distance() : extent * 0.56 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + 0.25 * size.z
+    const mesh = diffuse && object.getObjectByName('Face')
+    const arc = mesh instanceof Mesh && faceOrbit(mesh.geometry.getAttribute('position').array, center, size.z, camera.fov)
+    const pivot = arc ? center.clone().setZ(arc.z) : focus
+    return {
+      draw(angle: number, pitch = 0) {
+        const target = pitch ? focus : pivot
+        const length = arc ? arc.distance : radius
+        camera.position.setFromSphericalCoords(length, MathUtils.degToRad(90 - pitch), MathUtils.degToRad(angle)).add(target)
+        camera.lookAt(target)
+        draw()
+        return canvas
+      },
+      restore() {
+        exporting = false
+        if (signal.aborted)
+          return
+        camera.copy(previous)
+        renderer.setPixelRatio(ratio)
+        renderer.setSize(lastW, lastH, false)
+        detail?.(moving || controls.autoRotate)
+        resize()
+        render()
+      },
+    }
+  }
+  const project = diffuse ? 'SwiftCap' : 'OneCap'
+  const movie = find('.turntable')
+  movie.hidden = !(window.VideoEncoder && window.VideoFrame)
+  movie.onclick = async () => {
+    rotate(false)
+    showSettings(false)
+    movie.disabled = true
+    try {
+      await turntable(turntableRig, project, !!outfit.body, container.dataset.backdrop, signal)
+    }
+    finally {
+      movie.disabled = false
+    }
+  }
   find('.sheet').onclick = () => {
     rotate(false)
     showSettings(false)
     contactSheet((ctx, side) => {
-      const ratio = renderer.getPixelRatio()
-      const previous = camera.clone()
-      const focus = performing ? new Vector3(0, 0.287, 0.035).multiplyScalar(outfit.scale).add(new Vector3(...outfit.offset)) : center
       const background = container.dataset.backdrop
       if (background !== 'grid') {
         ctx.fillStyle = background === 'mist' ? '#f0f0ed' : background === 'black' ? '#050607' : '#242b39'
         ctx.fillRect(0, 0, side * 2, side * 2)
       }
+      const camera = turntableRig(side, side)
       try {
-        detail?.(false)
-        renderer.setPixelRatio(1)
-        renderer.setSize(side, side, false)
-        camera.aspect = 1
-        camera.updateProjectionMatrix()
-        const radius = performing ? distance() : Math.max(size.x, size.y, size.z) * 0.56 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + 0.25 * size.z
-        for (const [index, angle] of [0, 90, -90, 180].entries()) {
-          camera.position.set(0, 0, radius).applyAxisAngle(camera.up, MathUtils.degToRad(angle)).add(focus)
-          camera.lookAt(focus)
-          draw()
-          ctx.drawImage(canvas, index % 2 * side, Math.floor(index / 2) * side)
-        }
+        presets.forEach(({ dataset }, index) => {
+          const view = camera.draw(Number(dataset.angle), Number(dataset.pitch))
+          ctx.drawImage(view, index % 2 * side, Math.floor(index / 2) * side)
+        })
       }
       finally {
-        camera.copy(previous)
-        renderer.setPixelRatio(ratio)
-        renderer.setSize(lastW, lastH, false)
-        detail?.(moving || controls.autoRotate)
-        render()
+        camera.restore()
       }
-    }, snap, signal, head ? 'OneCap' : 'SwiftCap')
+    }, snap, signal, project)
   }
   snapshot.onclick = async () => {
     try {
       const blob = await capture()
       if (!signal.aborted)
-        save(blob, head ? 'OneCap.png' : 'SwiftCap.png')
+        save(blob, `${project}.png`)
     }
     catch {
       snapshot.textContent = '重试存图'
@@ -689,11 +747,14 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     else
       return
     e.preventDefault()
+    rotate(false)
     camera.position.copy(controls.target).add(offset)
     controls.update()
   }
 
   function resize() {
+    if (exporting)
+      return
     const { clientWidth: w, clientHeight: h } = container
     if (w && h && (w !== lastW || h !== lastH)) {
       const previous = distance()
@@ -714,7 +775,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   controls.addEventListener('start', () => {
     clearTimeout(refine)
     moving = true
-    detail?.(true)
+    rotate(false)
   })
   controls.addEventListener('end', () => {
     moving = false
@@ -873,5 +934,5 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       },
     }
   }
-  return { dress, capture, snap, matchView, perform: head && canPose(object) ? perform : null }
+  return { dress, capture, snap, matchView, watchZoom, perform: head && canPose(object) ? perform : null }
 }

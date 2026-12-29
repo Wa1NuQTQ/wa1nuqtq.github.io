@@ -19,6 +19,35 @@ export interface FacePhoto {
   aspect: number
 }
 
+// In a square turntable frame, each vertex traces a horizontal circle
+// about the pivot. Its tangent fixes the horizontal clearance, its nearest
+// point the vertical clearance. Fit the entire arc once, without zooming
+// in and out between frames. The exported OBJ has world-space XYZ triples.
+export function faceOrbit(xyz: ArrayLike<number>, center: { x: number, y: number, z: number }, depth: number, fov: number) {
+  const slope = 0.9 * Math.tan(fov * Math.PI / 360)
+  const tangent = Math.hypot(1, 1 / slope)
+  function distance(z: number) {
+    let required = 0
+    for (let i = 0; i < xyz.length; i += 3) {
+      const radius = Math.hypot(xyz[i] - center.x, xyz[i + 2] - z)
+      required = Math.max(required, radius * tangent, radius + Math.abs(xyz[i + 1] - center.y) / slope)
+    }
+    return required
+  }
+  // This maximum of convex functions is convex along the viewing axis.
+  let back = center.z - depth / 2
+  let front = center.z + depth / 2
+  for (let step = 0; step < 14; step++) {
+    const third = (front - back) / 3
+    if (distance(back + third) < distance(front - third))
+      front -= third
+    else
+      back += third
+  }
+  const z = (front + back) / 2
+  return { z, distance: distance(z) }
+}
+
 function mean(points: Point[]) {
   return {
     x: points.reduce((sum, p) => sum + p.x, 0) / points.length,

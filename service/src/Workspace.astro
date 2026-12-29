@@ -3,6 +3,9 @@ import type { Project } from './catalog'
 import { catalog, projects } from './catalog'
 import Consult from './Consult.astro'
 import Icon from './Icon.astro'
+import { projectIcons } from './icons'
+import gazeStill from './media/gaze-hd.webp?url'
+import faceStill from './media/swift-still.webp?url'
 import { pricing } from './pricing'
 import QQContact from './QQContact.astro'
 import Workbench from './Workbench.astro'
@@ -18,6 +21,7 @@ const { project } = Astro.props
 const service = catalog[project]
 const head = project === 'onecap'
 const video = project === 'eyegaze'
+const still = head ? undefined : video ? gazeStill : faceStill
 ---
 
 <!doctype html>
@@ -28,16 +32,53 @@ const video = project === 'eyegaze'
     <meta name="robots" content="noindex, nofollow" />
     <title>{service.name} · {service.title} | Walnut</title>
     <link rel="icon" href="/onecap.svg" />
+    {still && <link rel="preload" href={still} as="image" />}
+    <script is:inline>
+      (() => {
+        const system = matchMedia('(prefers-color-scheme: dark)')
+        let preference
+        try {
+          preference = localStorage.getItem('walnut.appearance')
+        }
+        catch {}
+        function paint() {
+          const tone = preference || (system.matches ? 'dark' : 'light')
+          document.documentElement.dataset.tone = tone
+          const button = document.getElementById('appearance')
+          if (button) {
+            button.title = tone === 'light' ? '切换到深色' : '切换到浅色'
+            button.setAttribute('aria-label', button.title)
+          }
+        }
+        paint()
+        system.addEventListener('change', paint)
+        document.addEventListener('DOMContentLoaded', () => {
+          paint()
+          document.getElementById('appearance').onclick = () => {
+            const next = document.documentElement.dataset.tone === 'dark' ? 'light' : 'dark'
+            preference = system.matches === (next === 'dark') ? null : next
+            try {
+              if (preference)
+                localStorage.setItem('walnut.appearance', preference)
+              else
+                localStorage.removeItem('walnut.appearance')
+            }
+            catch {}
+            paint()
+          }
+        })
+      })()
+    </script>
   </head>
   <body>
-    <main id="studio">
+    <main id="studio" style={still ? `--still: url("${still}")` : undefined}>
       <header>
         <div class="brand"><img src="/onecap.svg" alt="" width="58" height="46" />Walnut</div>
         <h1>{service.name} · {service.title}</h1>
         <div class="services" role="navigation" aria-label="切换项目">
           {projects.map(id => (
             <a href={catalog[id].path} aria-current={id === project ? 'page' : undefined} title={catalog[id].title}>
-              {catalog[id].name}
+              <Icon name={projectIcons[id]} />{catalog[id].name}
             </a>
           ))}
         </div>
@@ -48,6 +89,7 @@ const video = project === 'eyegaze'
           </button>
           <input hidden type="file" id="local-model" accept={head ? '.glb,.hdr' : video ? '.mp4' : '.zip'} multiple={head} />
           <button type="button" id="history" aria-label="我的任务" title="我的任务" disabled><Icon name="history" /><span>我的任务</span></button>
+          <button type="button" id="appearance" aria-label="切换外观"><Icon name="sun" /><Icon name="moon" /></button>
           <button id="wallet" class="wallet" type="button" disabled>
             <Icon name="wallet" /><span id="balance">我的积分</span>
           </button>

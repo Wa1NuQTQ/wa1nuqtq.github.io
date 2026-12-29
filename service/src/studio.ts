@@ -6,7 +6,7 @@ import { accessPanel } from './access'
 import { catalog } from './catalog'
 import { consultation } from './consult'
 import { setupDeliveryOptions } from './deliverables'
-import { icon } from './icons'
+import { fileInput } from './file-input'
 import { intake } from './intake'
 import { inspectHead } from './model'
 import { price, pricing, views } from './pricing'
@@ -14,13 +14,8 @@ import { button, element, errorText, history, input, note, remove, RequestError,
 import { delivery } from './results'
 import { sampleShelf, trialModel } from './samples'
 import { showcase } from './showcase'
+import { description, milestones, phase, renderHistory, showThumbnail, thumbnail, timestamp } from './task-status'
 import { uploader } from './upload'
-
-const labels = { queued: '排队中', running: '处理中', failed: '未完成', done: '查看结果' }
-
-function description(job: Task) {
-  return job.project === 'onecap' ? views[job.mode].label : catalog[job.project].title
-}
 
 export function init() {
   const project = document.documentElement.dataset.project as Project
@@ -39,7 +34,6 @@ export function init() {
   const deletion = element<HTMLDialogElement>('confirm-removal')
   const progress = element<HTMLProgressElement>('progress')
   const start = button('submit-job')
-  const steps = Array.from(document.querySelectorAll('#steps li'))
   const nav = document.querySelector('header')!
   const online = document.documentElement.dataset.workbench?.split(',').includes(project)
   const batch = head ? undefined : intake(project, update)
@@ -50,6 +44,7 @@ export function init() {
   let refreshJobs = 0
   let selected = ''
   let previewUrl: string | undefined
+  let previewingPhotos = false
   let sample: HTMLElement | undefined
   let edits: TrialEdits | undefined
   let fromShowcase = false
@@ -77,7 +72,7 @@ export function init() {
   }
 
   function update() {
-    if (video && !desk.hidden && batch?.videoUrl() !== previewUrl)
+    if (batch && !desk.hidden && (batch.videoUrl() !== previewUrl || (!video && previewingPhotos !== (upload.files().length > 0))))
       landingPreview()
     const balance = access.balance()
     const cost = quote()
@@ -126,9 +121,12 @@ export function init() {
     dispose = undefined
     previewUrl = undefined
     desk.hidden = !landing
+    if (project === 'swiftcap')
+      element('photo-review').hidden = true
     task.hidden = head && landing
     for (const key of ['steps', 'elapsed', 'reference', 'result', 'retry', 'download', 'another', 'remove', 'deadline', 'progress', 'task-warning'])
       element(key).hidden = true
+    showThumbnail()
     element('waiting').hidden = false
     note('entry-message')
     note('local-error')
@@ -140,17 +138,16 @@ export function init() {
 
   function landingPreview() {
     dispose?.()
+    dispose = undefined
     element('waiting').hidden = true
-    element('result').hidden = false
+    previewingPhotos = project === 'swiftcap' && upload.files().length > 0
+    if (project === 'swiftcap')
+      element('photo-review').hidden = !previewingPhotos
+    element('result').hidden = previewingPhotos
+    if (previewingPhotos)
+      return
     previewUrl = batch?.videoUrl()
     dispose = delivery(project, '', '', 'sample', previewUrl ? { previewUrl } : { example: true })
-  }
-
-  function phase(title: string, hint = '', spinning = true, index = -1) {
-    element('waiting').classList.toggle('still', !spinning)
-    note('phase', title)
-    note('phase-note', hint)
-    note('phase-count', index >= 0 ? `阶段 ${index + 1} / ${steps.length}` : '')
   }
 
   function render(job: Task) {
@@ -160,21 +157,19 @@ export function init() {
     note('reference', job.state === 'done' ? '' : `任务 ${job.ref}`)
     note('task-head', description(job))
     const running = job.state === 'running'
-    element('steps').hidden = !running
     if (running || job.state === 'queued') {
-      const index = service.stages.findIndex(([key]) => key === job.stage)
-      steps.forEach((step, i) => {
-        step.className = i === index ? 'current' : i < index ? 'complete' : ''
-        step.setAttribute('aria-current', i === index ? 'step' : 'false')
-      })
-      const title = !running ? '等待处理' : index < 0 ? '正在准备' : steps[index].textContent!
+      const index = running ? service.stages.findIndex(([key]) => key === job.stage) : -1
+      milestones(index)
+      const title = !running ? '等待处理' : service.stages[index]?.[1] ?? '正在准备'
       const extra = job.stage === 'references' ? `已完成 ${job.complete ?? 0} 张参考图` : ''
       phase(title, !running && job.ahead ? `前面还有 ${job.ahead} 个任务` : extra, true, index)
-      note('elapsed', `已用时 ${Math.floor(job.elapsed / 60)} 分 ${job.elapsed % 60} 秒`)
+      note('elapsed', job.elapsed < 60 ? `已用时 ${job.elapsed} 秒` : `已用时 ${Math.floor(job.elapsed / 60)} 分 ${job.elapsed % 60} 秒`)
       note('task-note', `已预留 ${job.cost} 积分，可在「我的任务」查看进度。`)
       timer = window.setTimeout(poll, document.hidden ? 12000 : 2000)
       return
     }
+    element('steps').hidden = true
+    showThumbnail()
     button('another').hidden = job.state !== 'failed' || job.balance.paused || job.balance.expired
     note('elapsed')
     if (job.state === 'failed') {
@@ -188,8 +183,7 @@ export function init() {
     button('remove').hidden = false
     note('task-note', `已扣 ${job.cost} 积分 · ${job.ref}`)
     if (job.expires) {
-      const time = new Date(job.expires).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-      note('deadline', `${time} 到期`)
+      note('deadline', `${timestamp(job.expires)} 到期`)
       timer = window.setTimeout(() => {
         exit()
         note('entry-message', '结果已到期。')
@@ -218,6 +212,7 @@ export function init() {
         note('entry-message', error.message)
         return
       }
+      element('steps').hidden = true
       phase('等待重新连接', '正在重查进度，不会重复提交。', false)
       note('elapsed')
       button('retry').hidden = false
@@ -228,7 +223,7 @@ export function init() {
     }
   }
 
-  function open(job: Task, photos = job.id === selected ? references : []) {
+  function open(job: Task, photos = job.id === selected ? references : [], image?: HTMLCanvasElement) {
     records.close()
     if (job.project !== project) {
       // Only a short display reference crosses routes. The destination resolves
@@ -237,6 +232,7 @@ export function init() {
       return
     }
     enter()
+    showThumbnail(image)
     selected = job.id
     references = photos
     render(job)
@@ -284,34 +280,7 @@ export function init() {
         return
       }
       access.sync(jobs[0].balance)
-      const previous = new Map(Array.from(list.querySelectorAll('button'), row => [row.dataset.id, row]))
-      if (!previous.size)
-        list.replaceChildren()
-      for (const job of jobs) {
-        let row = previous.get(job.id)
-        if (!row) {
-          row = document.createElement('button')
-          row.type = 'button'
-          row.dataset.id = job.id
-          const detail = document.createElement('span')
-          const name = document.createElement('strong')
-          const time = document.createElement('small')
-          name.textContent = `${catalog[job.project].name} · ${description(job)}`
-          const when = new Date(job.created).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-          time.textContent = `${when} · ${job.ref}`
-          detail.append(name, time)
-          row.append(icon(job.project === 'eyegaze' ? 'video' : 'cube'), detail, document.createElement('span'), icon('next'))
-          list.append(row)
-        }
-        previous.delete(job.id)
-        if (row.dataset.state !== job.state) {
-          row.dataset.state = job.state
-          row.querySelector('span:last-of-type')!.textContent = labels[job.state]
-        }
-        row.onclick = () => open(job)
-      }
-      for (const row of previous.values())
-        row.remove()
+      renderHistory(list, jobs, open)
       if (jobs.some(job => job.state === 'running' || job.state === 'queued')) {
         clearTimeout(refreshJobs)
         refreshJobs = window.setTimeout(showJobs, document.hidden ? 12000 : 5000, false, true)
@@ -355,8 +324,13 @@ export function init() {
   button('confirm-submit').onclick = async () => {
     if (!order.open || uploading || !upload.ready() || !input('authorized').checked || (head && !input('paid').checked))
       return
+    const image = video
+      ? thumbnail(document.querySelector<HTMLVideoElement>('#clip'))
+      : thumbnail(order.querySelector<HTMLImageElement>('[data-slot="front"] img, #review-photos > img'))
     order.close()
     enter()
+    showThumbnail(image)
+    milestones()
     uploading = true
     nav.inert = true
     button('exit-studio').disabled = true
@@ -364,18 +338,23 @@ export function init() {
     note('task-head', head ? views[upload.mode()].label : service.title)
     note('task-note', '请先保持页面打开。')
     progress.hidden = false
+    progress.setAttribute('aria-label', '上传进度')
     progress.value = 0
     try {
       const code = access.code()
       const job = await submit(code, project, upload.mode(), upload.files(), (percent) => {
         progress.value = percent
-        phase(percent < 100 ? `上传${media}` : `检查${media}`, `${percent}%`)
+        progress.hidden = percent === 100
+        if (percent === 100)
+          phase(`检查${media}`, '上传完成')
+        else
+          phase(`上传${media}`, `${percent}%`)
       })
       if (access.code() !== code)
         return
       const photos = upload.references()
       upload.clear()
-      open(job, photos)
+      open(job, photos, image)
     }
     catch (error) {
       exit()
@@ -404,6 +383,8 @@ export function init() {
     dispose = () => control.abort()
     note('task-head', name)
     note('task-note', high ? '高精试用 · 不扣积分' : '轻量试用 · 不扣积分')
+    showThumbnail(thumbnail(card.querySelector<HTMLImageElement>('.cover-front')))
+    progress.setAttribute('aria-label', '模型载入进度')
     phase(high ? '正在载入高精模型' : '正在载入模型')
     progress.hidden = false
     progress.value = 0
@@ -412,6 +393,7 @@ export function init() {
       await inspectHead(model.local)
       if (control.signal.aborted)
         return
+      showThumbnail()
       element('waiting').hidden = true
       element('result').hidden = false
       element('sample-actions').hidden = false
@@ -444,11 +426,22 @@ export function init() {
   }
   const local = input('local-model')
   button('open-model').onclick = () => local.click()
-  local.onchange = async () => {
-    const files = Array.from(local.files || [])
+  local.onchange = () => {
+    void openLocal(Array.from(local.files || []))
+    local.value = ''
+  }
+  fileInput((files, target) => {
+    // A previously downloaded model is opened here, never submitted as
+    // input. EyeGaze MP4s always enter the normal review step.
+    const extensions = files.map(file => /\.(\w+)$/.exec(file.name)?.[1]?.toLowerCase()).sort().join('+')
+    if (head ? extensions === 'glb' || extensions === 'glb+hdr' : !video && extensions === 'zip')
+      void openLocal(files)
+    else
+      upload.receive(files, target)
+  })
+  async function openLocal(files: File[]) {
     const file = head ? files.find(f => /\.glb$/i.test(f.name)) : files[0]
     const environment = files.find(f => /\.hdr$/i.test(f.name))
-    local.value = ''
     if (!files.length)
       return
     note('local-error')

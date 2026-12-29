@@ -1,6 +1,8 @@
 ---
 import Icon from './Icon.astro'
 
+interface Props { head: boolean }
+const { head } = Astro.props
 const modes = [
   ['material', '材质'],
   ['clay', '白模'],
@@ -8,7 +10,10 @@ const modes = [
   ['normal', '法线'],
   ['compare', '对比'],
 ]
-const angles = [[0, '正面'], [90, '左侧'], [-90, '右侧'], [180, '背面']]
+const angles = head
+  ? [[0, '正面', 0], [90, '左侧', 0], [-90, '右侧', 0], [180, '背面', 0]]
+  : [[0, '正面', 0], [72, '左侧', 0], [-72, '右侧', 0], [0, '俯视', 28]]
+const movieTitle = head ? '360° 旋转视频' : '多角度视频'
 const backgrounds = [['night', '深蓝'], ['mist', '浅灰'], ['black', '纯黑'], ['grid', '透明网格']]
 ---
 <template id="model-toolkit">
@@ -27,12 +32,13 @@ const backgrounds = [['night', '深蓝'], ['mist', '浅灰'], ['black', '纯黑'
     <button type="button" class="spin" aria-pressed="false"><Icon name="spin" />旋转</button>
     <button type="button" class="view-tools" aria-expanded="false" aria-controls="view-settings"><Icon name="settings" />视图</button>
     <button type="button" class="texture" aria-haspopup="dialog"><Icon name="layers" />贴图</button>
-    <button type="button" class="sheet" aria-haspopup="dialog" title="查看正面、背面和两侧"><Icon name="grid" />四视图</button>
+    <button type="button" class="sheet" aria-haspopup="dialog" title={head ? '查看正面、背面和两侧' : '查看正面、两侧和俯视'}><Icon name="grid" />四视图</button>
     <button type="button" class="capture" title="当前角度另存为透明 PNG"><Icon name="camera" />存图</button>
+    <button type="button" class="turntable" aria-haspopup="dialog" aria-label={`导出${movieTitle}`} title={`导出${movieTitle}`} hidden><Icon name="video" />视频</button>
   </div>
   <section id="view-settings" class="glass" aria-label="视图设置" hidden>
     <div class="presets" role="group" aria-label="切换视角">
-      {angles.map(([angle, title]) => <button type="button" data-angle={angle}>{title}</button>)}
+      {angles.map(([angle, title, pitch]) => <button type="button" data-angle={angle} data-pitch={pitch}>{title}</button>)}
     </div>
     <div class="row">
       <span>背景</span>
@@ -48,8 +54,17 @@ const backgrounds = [['night', '深蓝'], ['mist', '浅灰'], ['black', '纯黑'
       <button type="button" data-light="85">侧光</button>
       <button type="button" data-light="165">轮廓光</button>
     </div>
-    <label>光照<input type="range" min="30" max="175" value="100" step="5" aria-label="光照强度" /><output>100%</output></label>
-    <label>灯位<input type="range" data-light-direction min="-180" max="180" value="0" step="1" aria-label="灯光方向" /><output>0°</output></label>
+    <div class="light-position">
+      <button type="button" class="light-ball" title="拖动调整光照方向，点一下复位" aria-label="拖动布光，点击复位" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown">
+        <span aria-hidden="true"></span>
+        <span>拖动布光</span>
+      </button>
+      <div>
+        <label>水平<input type="range" data-light-direction min="-180" max="180" value="0" step="1" aria-label="灯光水平方向" /><output>0°</output></label>
+        <label>俯仰<input type="range" data-light-pitch min="-70" max="50" value="0" step="1" aria-label="灯光俯仰角" /><output>0°</output></label>
+      </div>
+    </div>
+    <label>强度<input type="range" data-intensity min="30" max="175" value={head ? 100 : 120} step="5" aria-label="光照强度" /><output>{head ? 100 : 120}%</output></label>
     <label>视角<input type="range" data-fov min="12" max="65" value="28" aria-label="垂直视场角" /><output>28°</output></label>
     <button type="button" class="save-light" data-save-light hidden><Icon name="download" />保存环境光 HDR</button>
     <div class="row geometry-counts">
@@ -58,11 +73,28 @@ const backgrounds = [['night', '深蓝'], ['mist', '浅灰'], ['black', '纯黑'
   </section>
 </template>
 
+<dialog id="movie" aria-labelledby="movie-title">
+  <div class="row">
+    <h2 id="movie-title">{movieTitle}</h2>
+    <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
+  </div>
+  <div class="movie-frame">
+    <canvas id="movie-render" width="1" height="1" aria-label="旋转视频渲染预览"></canvas>
+    <video id="movie-preview" playsinline muted controls loop aria-label="旋转视频" hidden></video>
+  </div>
+  <progress id="movie-progress" max="192" value="0" aria-label="渲染进度"></progress>
+  <div class="row">
+    <span id="movie-status" class="note" role="status"></span>
+    <button class="link" id="movie-cancel" data-close type="button">取消</button>
+    <a class="primary" id="movie-save" download hidden></a>
+  </div>
+</dialog>
+
 <dialog id="contact-sheet" aria-label="四视图">
   <div class="row"><h2>四视图</h2><button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button></div>
   <div class="sheet-views">
     <canvas id="sheet-render" width="1" height="1" aria-label="模型四个角度"></canvas>
-    {angles.map(([angle, title]) => <button type="button" data-inspect={angle} aria-label={`查看${title}`}><span>{title}</span></button>)}
+    {angles.map(([angle, title, pitch]) => <button type="button" data-inspect={angle} data-pitch={pitch} aria-label={`查看${title}`}><span>{title}</span></button>)}
   </div>
   <div class="row"><span id="sheet-status" class="note" role="status"></span><button type="button" class="link" id="save-sheet">保存 PNG</button></div>
 </dialog>

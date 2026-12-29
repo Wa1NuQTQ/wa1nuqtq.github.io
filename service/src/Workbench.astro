@@ -6,6 +6,7 @@ import Expressions from './Expressions.astro'
 import Icon from './Icon.astro'
 import Inspector from './Inspector.astro'
 import Intake from './Intake.astro'
+import PhotoReview from './PhotoReview.astro'
 import PreviewBar from './PreviewBar.astro'
 
 interface Props { project: Project }
@@ -15,15 +16,19 @@ const head = project === 'onecap'
 
 <div id="task" class="workspace-grid" hidden={head}>
   <div class="stage" id="stage">
-    <div id="waiting" role="status">
-      <div class="orbit" aria-hidden="true"><img src="/onecap.svg" alt="" width="116" height="92" /></div>
+    {project === 'swiftcap' && <PhotoReview />}
+    <div id="waiting" role="status" hidden={!head}>
+      <div class="orbit" aria-hidden="true">
+        <div id="task-image"></div>
+        <img src="/onecap.svg" alt="" width="116" height="92" />
+      </div>
       <span id="phase-count" hidden></span>
       <h2 id="phase"></h2>
       <progress id="progress" max="100" aria-label="上传进度" hidden></progress>
       <p id="phase-note"></p>
       <p id="elapsed" class="note" aria-live="off" hidden></p>
     </div>
-    <div id="result" hidden>
+    <div id="result" hidden={head}>
       <button id="toggle-reference" class="glass" type="button" aria-controls="reference-panel" aria-expanded="false" hidden>
         <Icon name="photo" /><span>对照图</span>
       </button>
@@ -36,7 +41,7 @@ const head = project === 'onecap'
       </button>
       <div id="display"></div>
       {!head && <PreviewBar project={project} />}
-      <p id="view-hint" class="note"></p>
+      <p id="view-hint" class="note" hidden></p>
     </div>
   </div>
   {!head && <Intake project={project} />}
@@ -104,22 +109,26 @@ const head = project === 'onecap'
     </div>
   </div>
 </div>
+{project !== 'eyegaze' && <dialog id="batch-editor" aria-label="全屏查看照片"></dialog>}
 <dialog id="full-preview" aria-label="查看结果">
   {head && <Expressions />}
   <aside id="reference-panel" aria-label="照片对照" hidden>
     <div class="row">
-      <span>对照图</span>
-      <button type="button" class="link" id="overlay-reference" aria-pressed="false">叠图</button>
+      <div class="part-switch" id="reference-modes" role="group" aria-label="原图对照方式">
+        <button type="button" id="paired-reference" aria-pressed="true">并排</button>
+        <button type="button" id="slide-reference" aria-pressed="false" title="拖动分界线对照原图和模型">滑动</button>
+        <button type="button" id="overlay-reference" aria-pressed="false">叠图</button>
+      </div>
       <button type="button" class="link" id="change-reference">更换</button>
       <button type="button" class="close" aria-label="收起对照图" id="hide-reference"><Icon name="close" /></button>
     </div>
-    <img id="reference-image" alt="本地对照图" />
+    <img id="reference-image" alt="本地对照图" draggable="false" />
     <label id="mix-reference" hidden>原图<input id="reference-opacity" type="range" min="0" max="100" value="50" aria-label="原图可见度" /><output for="reference-opacity">50%</output></label>
     <button type="button" id="align-reference" class="link" title="仅在本机按双眼位置对齐照片" hidden>对齐双眼</button>
     <div id="reference-angles" class="part-switch" role="group" aria-label="对照视角"></div>
   </aside>
 </dialog>
-{project !== 'eyegaze' && <Inspector />}
+{project !== 'eyegaze' && <Inspector head={head} />}
 <dialog id="confirm-removal" aria-labelledby="delete-title">
   <h2 id="delete-title">删除这次的结果？</h2>
   <p>删除后将无法下载此次结果，已扣积分不退。</p>

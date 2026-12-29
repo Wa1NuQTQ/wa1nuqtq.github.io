@@ -1,23 +1,25 @@
 ---
 import GazeCredit from './GazeCredit.astro'
 import Icon from './Icon.astro'
-import poster from './media/gaze-cover.webp?url'
-import video from './media/gaze.mp4?url'
+import recordingCover from './media/gaze-cover.webp?url'
+import video from './media/gaze-hd.mp4?url'
+import poster from './media/gaze-hd.webp?url'
+import recording from './media/gaze.mp4?url'
 import face from './media/swift-face.zip?url'
 import spin from './media/swift-turntable.mp4?url'
 import preview from './media/swift-turntable.webp?url'
+import { views } from './swift-photos'
 
 interface Props { project: 'swiftcap' | 'eyegaze' }
 const { project } = Astro.props
-const shots = import.meta.glob('./media/angle-*.webp', { eager: true, import: 'default', query: '?url' })
-const positions = [[0, 0], [-21, 0], [21, 0], [-38, 0], [38, 0], [-56, 0], [56, 0], [0, 17]]
+const shots = await views
 ---
 {project === 'swiftcap' && (
-  <div class="exhibit" id="swift-example" data-src={face} data-movie={spin} data-poster={preview} hidden>
-    <div id="frame-strip" role="group" aria-label="按示例照片旋转模型">
-      {positions.map(([angle, pitch], index) => (
-        <button type="button" aria-pressed={index === 0 ? 'true' : 'false'} data-angle={angle} data-pitch={pitch} title={`切换视角 ${index + 1}`}>
-          <img src={shots[`./media/angle-${index}.webp`] as string} alt={`视角 ${index + 1}`} width="92" height="92" />
+  <div class="exhibit" id="swift-example" data-src={face} data-movie={spin} data-poster={preview}>
+    <div id="frame-strip" role="group" aria-label="按示例照片旋转模型" inert>
+      {shots.map(({ angle, pitch, thumb, full }, index) => (
+        <button type="button" aria-pressed={index === 0 ? 'true' : 'false'} data-angle={angle} data-pitch={pitch} data-photo={full} title={`切换视角 ${index + 1}`}>
+          <img src={thumb} alt={`视角 ${index + 1}`} width="92" height="92" />
         </button>
       ))}
     </div>
@@ -28,11 +30,17 @@ const positions = [[0, 0], [-21, 0], [21, 0], [-38, 0], [38, 0], [-56, 0], [56, 
   </div>
 )}
 {project === 'eyegaze' && (
-  <div class="exhibit" id="gaze-player" data-src={video} data-poster={poster} hidden>
+  <div class="exhibit" id="gaze-player" inert>
     <div class="gaze-controls">
       <button type="button" id="gaze-play" class="round" aria-label="播放"><Icon name="play" /><Icon name="pause" /></button>
       <time id="gaze-elapsed">0:00</time>
-      <input type="range" min="0" max="1" value="0" step="0.01" id="gaze-timeline" aria-label="播放进度" />
+      <div class="gaze-track">
+        <input type="range" min="0" max="1" value="0" step="0.01" id="gaze-timeline" aria-label="播放进度" />
+        <div id="gaze-peek" hidden aria-hidden="true">
+          <canvas width="320" height="180" hidden></canvas>
+          <time></time>
+        </div>
+      </div>
       <time id="gaze-duration">0:00</time>
       <div id="gaze-zoom" role="group" aria-label="画面缩放">
         <button type="button" id="gaze-out" aria-label="缩小画面"><Icon name="minus" /></button>
@@ -45,13 +53,18 @@ const positions = [[0, 0], [-21, 0], [21, 0], [-38, 0], [38, 0], [-56, 0], [56, 
     </div>
     <div class="row sample-source">
       <div class="eye-key"><span>右眼</span><span>左眼</span></div>
-      <button type="button" id="source-credit" aria-haspopup="dialog">示例来源</button>
+      <div id="gaze-samples" role="group" aria-label="示例视频">
+        <button type="button" data-clip={video} data-poster={poster} aria-pressed="true">合成</button>
+        <button type="button" data-clip={recording} data-poster={recordingCover} aria-pressed="false">实拍</button>
+        <button type="button" id="source-credit" aria-haspopup="dialog" aria-label="示例来源" title="示例来源"><Icon name="help" /></button>
+      </div>
     </div>
     <dialog id="credit-info" aria-labelledby="credit-title">
       <div class="row">
         <h2 id="credit-title">示例来源</h2>
         <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
       </div>
+      <p><strong>合成</strong> · 用 OneCap 的 Juniper 头模渲染转头、扫视和眨眼，再由 EyeGaze 估计视线。</p>
       <GazeCredit />
     </dialog>
   </div>

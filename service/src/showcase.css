@@ -260,3 +260,9 @@
   #showcase .segments button { padding: .55rem .41rem; font-size: .76rem; }
   .demo-heading { gap: .25rem; }
 }
+@container sample (max-width: 17.5rem) {
+  .demo-heading { inset-inline: .5rem; }
+  #showcase .segments { gap: 0; padding: .1rem; }
+  #showcase .segments button { padding-inline: .24rem; }
+  #source-photo { width: 2.85rem; }
+}

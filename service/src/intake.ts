@@ -1,6 +1,8 @@
 import type { Project } from './catalog'
 import type { Mode } from './pricing'
 import { catalog, videoSeconds } from './catalog'
+import { sizeLabel } from './file-input'
+import { photoReview } from './photo-review'
 import { button, element, input, note } from './request'
 import { checkPhoto } from './upload'
 
@@ -66,7 +68,6 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
   const pick = button('batch-pick')
   const picker = input('file-input')
   const guide = element<HTMLDialogElement>('photo-guide')
-  const editor = element<HTMLDialogElement>('batch-editor')
   const grid = element('photo-batch')
   const slots = Array.from(zone.querySelectorAll<HTMLDivElement>('.batch-slot'))
   const pauseVideo = () => document.querySelector<HTMLVideoElement>('#display video')?.pause()
@@ -74,7 +75,7 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
   const files: { file: File, url: string }[] = []
   let busy = false
   let serial = 0
-  let position = -1
+  const review = video ? undefined : photoReview(files, choose, draw)
   let drag = -1
   let replace = -1
   let status = ''
@@ -91,11 +92,11 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
       button('replace-clip').disabled = busy
       note('clip-name', files[0]?.file.name)
       note('clip-info', has ? status : '')
-      note('intake-tip', has ? `${(files[0].file.size / 1024 / 1024).toFixed(1)} MB` : tip)
+      note('intake-tip', has ? sizeLabel(files[0].file.size) : tip)
     }
     else {
       grid.hidden = !has
-      note('intake-tip', has ? `${count} / ${limit} · 点照片可设为正面` : tip)
+      note('intake-tip', has ? `已选 ${count} / ${limit} 张` : tip)
       slots.forEach((slot, i) => {
         const image = slot.querySelector('img')!
         const item = slot.querySelector<HTMLButtonElement>('.batch-item')!
@@ -112,6 +113,7 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
           image.removeAttribute('src')
       })
     }
+    review?.sync(busy)
     update()
   }
 
@@ -125,8 +127,6 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
     while (files.length)
       remove(0)
     note('upload-warning')
-    if (!video)
-      editor.close()
     draw()
   }
 
@@ -219,10 +219,7 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
       item.onclick = () => {
         if (!files[index])
           return choose()
-        position = index
-        editor.querySelector('img')!.src = files[index].url
-        button('use-front').textContent = index ? '设为正面' : '完成'
-        editor.showModal()
+        review!.show(index)
       }
       slot.querySelector<HTMLButtonElement>('.batch-remove')!.onclick = () => {
         remove(index)
@@ -248,15 +245,6 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
         draw()
       }
     })
-    button('use-front').onclick = () => {
-      editor.close()
-      files.unshift(files.splice(position, 1)[0])
-      draw()
-    }
-    button('replace-photo').onclick = () => {
-      editor.close()
-      choose(position)
-    }
   }
   zone.ondragover = (event) => {
     event.preventDefault()
@@ -266,23 +254,10 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
     if (!zone.contains(event.relatedTarget as Node | null))
       zone.classList.remove('dragging')
   }
-  zone.ondrop = (event) => {
-    event.preventDefault()
-    zone.classList.remove('dragging')
-    if (drag < 0)
-      void add(Array.from(event.dataTransfer?.files || []), video ? 0 : -1)
-  }
-  document.addEventListener('paste', (event) => {
-    if (document.querySelector('dialog[open]') || element('desk').hidden)
-      return
-    const items = Array.from(event.clipboardData?.files || [])
-    if (items.length) {
-      event.preventDefault()
-      void add(items, video ? 0 : -1)
-    }
-  })
+  zone.ondrop = () => zone.classList.remove('dragging')
 
   return {
+    receive: (items: File[]) => void add(items, video ? 0 : -1),
     mode: (): Mode => 'front',
     videoUrl: () => video ? files[0]?.url : undefined,
     files: () => files.map(item => item.file),

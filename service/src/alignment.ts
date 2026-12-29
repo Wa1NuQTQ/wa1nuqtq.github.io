@@ -1,4 +1,5 @@
 import type { FacePhoto } from './face-fit'
+import { faceDetector } from './detector.ts'
 import { similarity } from './face-fit.ts'
 
 export interface Point { x: number, y: number }
@@ -23,9 +24,9 @@ export function matchPhoto(photo: Point[], projected: Point[], width: number, he
 // Reuse a single detector while comparing a set of photos. It owns no
 // camera stream. Cancelling an in-flight read also cancels its worker.
 export function photoReader() {
-  let worker: Worker | undefined
+  let worker: ReturnType<typeof faceDetector> | undefined
   function close() {
-    worker?.terminate()
+    worker?.close()
     worker = undefined
   }
   async function locate(image: HTMLImageElement, signal: AbortSignal) {
@@ -33,7 +34,7 @@ export function photoReader() {
     if (signal.aborted)
       return
     const ready = !!worker
-    const current = worker ??= new Worker(new URL('./tracking.worker.ts', import.meta.url), { type: 'module' })
+    const current = worker ??= faceDetector('photo')
     let stop: () => void
     let timeout = 0
     try {
@@ -55,14 +56,13 @@ export function photoReader() {
             if (worker !== current || signal.aborted)
               bitmap.close()
             else
-              current.postMessage(bitmap, [bitmap])
+              current.port.postMessage(bitmap, [bitmap])
           }
           catch {
             stop()
           }
         }
-        current.onerror = stop
-        current.onmessage = ({ data }) => {
+        current.port.onmessage = ({ data }) => {
           if (data.ready)
             void send()
           else if (data.error)
@@ -72,14 +72,12 @@ export function photoReader() {
         }
         if (ready)
           void send()
-        else
-          current.postMessage('photo')
       })
     }
     finally {
       clearTimeout(timeout)
       signal.removeEventListener('abort', stop!)
-      current.onerror = current.onmessage = null
+      current.port.onmessage = null
     }
   }
   return { locate, close }

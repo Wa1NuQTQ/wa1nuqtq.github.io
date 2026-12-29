@@ -1,6 +1,7 @@
 import type { ExportFormat } from './deliverables'
 import type { Pose, Take } from './pose'
 import { button, element, readModel } from './request'
+import { sampleMarks } from './sample-marks'
 
 // Only shared between the light and high-resolution copies of the same
 // sample. Returning to the shelf or changing portraits discards the edits.
@@ -72,9 +73,8 @@ export async function trialModel(item: HTMLElement, high: boolean, signal: Abort
     const data = await readModel(response, mesh ? progress : undefined)
     return new File([data], name, { type: data.type })
   }
-  const [local, photo, environment] = await Promise.all([
+  const [local, environment] = await Promise.all([
     file(high ? item.dataset.high! : item.dataset.src!, `${item.dataset.sample}.glb`, true),
-    file(image.src, 'portrait.webp'),
     item.dataset.hdr ? file(item.dataset.hdr, 'Juniper.hdr').catch(() => undefined) : undefined,
   ])
   signal.throwIfAborted()
@@ -90,5 +90,5 @@ export async function trialModel(item: HTMLElement, high: boolean, signal: Abort
   }
   original.download = link.download
   original.querySelector('span')!.textContent = `下载${link.textContent!.trim()}`
-  return { local, environment, references: [{ file: photo, angle: 0, label: '合成示例原图' }] }
+  return { local, environment, references: [{ file: image.src, angle: 0, label: '合成示例原图', marks: sampleMarks(item.dataset.sample!) }] }
 }

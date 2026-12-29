@@ -1,5 +1,6 @@
-import { gazeZoom } from './gaze-zoom'
+import { mediaZoom } from './media-zoom'
 import { button, element, input, note } from './request'
+import { scrubPreview } from './scrub-preview'
 
 function clock(value: number) {
   const t = Math.floor(value || 0)
@@ -17,46 +18,37 @@ export function gazePlayer(clip: HTMLVideoElement, kind: 'input' | 'example' | '
   const speed = element<HTMLSelectElement>('gaze-speed')
   const credit = element<HTMLDialogElement>('credit-info')
   const display = element('display')
-  const center = document.createElement('button')
-  center.type = 'button'
-  center.className = 'play-overlay'
-  center.append(play.querySelector('.icon-play')!.cloneNode(true))
-  center.setAttribute('aria-label', original ? '播放原视频' : '播放视线视频')
-  // Keep the eye region unobstructed at every gaze angle, including on phones.
   panel.querySelector('.gaze-controls')!.append(button('expand-result'))
-  panel.hidden = false
+  panel.hidden = panel.inert = false
   panel.querySelector<HTMLElement>('.sample-source')!.hidden = original
-  button('source-credit').hidden = !example
-  button('source-credit').onclick = () => credit.showModal()
-  if (example)
-    clip.poster = panel.dataset.poster!
+  const samples = element('gaze-samples')
+  samples.hidden = !example
   if (original)
     clip.id = 'clip'
   clip.playsInline = true
   clip.muted = true
   clip.tabIndex = 0
-  clip.onerror = () => {
-    if (!signal.aborted)
-      note('view-hint', playbackError)
-  }
+  clip.onerror = () => note('view-hint', example ? '这段示例暂时无法播放，可切换另一段。' : playbackError)
   clip.preload = 'metadata'
   clip.setAttribute('aria-label', `${title}，空格播放或暂停，左右方向键微调进度`)
   clip.setAttribute('aria-keyshortcuts', 'Space ArrowLeft ArrowRight')
-  display.replaceChildren(clip, center)
-  gazeZoom(clip, signal)
+  display.replaceChildren(clip)
+  mediaZoom(clip, signal)
   display.classList.toggle('sample-video', example)
   speed.value = '1'
-  timeline.disabled = true
-  note('gaze-duration', '0:00')
-  note('gaze-elapsed', '0:00')
-  timeline.value = '0'
-  timeline.style.setProperty('--played', '0%')
-  timeline.removeAttribute('aria-valuetext')
   let videoFrame = 0
   let elapsed = ''
   let duration = ''
+  function reset() {
+    elapsed = duration = ''
+    timeline.disabled = true
+    note('gaze-duration', '0:00')
+    note('gaze-elapsed', '0:00')
+    timeline.value = '0'
+    timeline.style.setProperty('--played', '0%')
+    timeline.removeAttribute('aria-valuetext')
+  }
   function state() {
-    center.hidden = !clip.paused || (!!clip.currentTime && !clip.ended)
     panel.classList.toggle('playing', !clip.paused)
     play.setAttribute('aria-label', clip.paused ? '播放' : '暂停')
   }
@@ -67,8 +59,8 @@ export function gazePlayer(clip: HTMLVideoElement, kind: 'input' | 'example' | '
       timeline.max = String(total)
       timeline.value = String(clip.currentTime)
       timeline.style.setProperty('--played', `${100 * clip.currentTime / total}%`)
-      const current = clock(clip.currentTime)
-      const end = clock(total)
+      const end = clock(Math.round(total))
+      const current = clip.ended ? end : clock(clip.currentTime)
       if (current !== elapsed || end !== duration) {
         elapsed = current
         duration = end
@@ -84,7 +76,7 @@ export function gazePlayer(clip: HTMLVideoElement, kind: 'input' | 'example' | '
   function toggle() {
     if (clip.paused) {
       void clip.play().catch(() => {
-        if (!signal.aborted && clip.error)
+        if (!signal.aborted && !example && clip.error)
           note('view-hint', playbackError)
       })
     }
@@ -92,7 +84,7 @@ export function gazePlayer(clip: HTMLVideoElement, kind: 'input' | 'example' | '
       clip.pause()
     }
   }
-  play.onclick = clip.onclick = center.onclick = toggle
+  play.onclick = clip.onclick = toggle
   clip.onkeydown = (event) => {
     if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault()
@@ -121,8 +113,34 @@ export function gazePlayer(clip: HTMLVideoElement, kind: 'input' | 'example' | '
     clip.currentTime = timeline.valueAsNumber
     position()
   }
+  scrubPreview(clip, timeline, signal)
   speed.onchange = () => {
-    clip.playbackRate = Number(speed.value)
+    clip.defaultPlaybackRate = clip.playbackRate = Number(speed.value)
+  }
+  reset()
+  if (example) {
+    const clips = samples.querySelectorAll<HTMLButtonElement>('[data-clip]')
+    function choose(item: HTMLButtonElement) {
+      const playing = !clip.paused
+      clip.pause()
+      reset()
+      note('view-hint')
+      for (const option of clips)
+        option.setAttribute('aria-pressed', String(option === item))
+      display.classList.toggle('recording', item === clips[1])
+      clip.poster = item.dataset.poster!
+      clip.src = item.dataset.clip!
+      if (playing)
+        toggle()
+    }
+    for (const item of clips) {
+      item.addEventListener('click', () => {
+        if (item.getAttribute('aria-pressed') !== 'true' || clip.error)
+          choose(item)
+      }, { signal })
+    }
+    button('source-credit').addEventListener('click', () => credit.showModal(), { signal })
+    choose(clips[0])
   }
   state()
   position()
@@ -131,13 +149,17 @@ export function gazePlayer(clip: HTMLVideoElement, kind: 'input' | 'example' | '
     if (document.hidden)
       clip.pause()
   }, { signal })
+  document.addEventListener('beforetoggle', (event) => {
+    if (event.target instanceof HTMLDialogElement && event.target.id !== 'full-preview' && !event.target.open)
+      clip.pause()
+  }, { capture: true, signal })
   signal.addEventListener('abort', () => {
     clip.pause()
     cancelAnimationFrame(videoFrame)
     clip.onerror = clip.onplay = clip.onpause = clip.onended = clip.onseeked = null
     clip.onloadedmetadata = clip.ondurationchange = null
     play.onclick = timeline.oninput = speed.onchange = null
-    display.classList.remove('sample-video', 'portrait-video')
+    display.classList.remove('sample-video', 'portrait-video', 'recording')
     credit.close()
     panel.hidden = true
     clip.removeAttribute('src')

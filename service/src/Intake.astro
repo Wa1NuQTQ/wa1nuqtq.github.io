@@ -2,11 +2,13 @@
 import { catalog } from './catalog'
 import Icon from './Icon.astro'
 import Quote from './Quote.astro'
+import { views } from './swift-photos'
 
 interface Props { project: 'swiftcap' | 'eyegaze' }
 const { project } = Astro.props
 const video = project === 'eyegaze'
 const service = catalog[project]
+const shots = await views
 ---
 
 <section class="checkout intake" id="desk" aria-label={service.title}>
@@ -18,11 +20,13 @@ const service = catalog[project]
   </div>
   <div class="batch" id="batch">
     <button type="button" id="batch-pick" class="drop-area">
-      <span class="drop-icon" aria-hidden="true">
-        <Icon name={video ? 'video' : 'photo'} />
+      <span class:list={['drop-icon', video ? 'lens' : 'contact-prints']} aria-hidden="true">
+        {video
+          ? <Icon name="eye" />
+          : [4, 3, 0].map(index => <img src={shots[index].thumb} width="66" height="66" alt="" draggable="false" />)}
         <Icon name="plus" />
       </span>
-      <strong>{video ? '选择一段视频' : '选择 8 张照片'}</strong>
+      <strong>{video ? '正面人像视频' : '8 张人脸照片'}</strong>
       <span class="note">{video ? 'MP4 / MOV · 60 秒内 · ≤ 64 MB' : '同一人，正面及左右不同角度'}</span>
     </button>
     {video && (
@@ -65,7 +69,7 @@ const service = catalog[project]
     <span>{video ? '视线标注视频' : '人脸网格与漫反射贴图'}</span>
     <span class="note">{video ? 'MP4' : 'OBJ · MTL · PNG'}</span>
   </div>
-  <Quote video={video} />
+  <Quote project={project} />
 
   <dialog id="photo-guide" aria-labelledby="guide-title">
     <div class="row">
@@ -83,7 +87,7 @@ const service = catalog[project]
       <Fragment>
         <div id="angle-guide"></div>
         <p>{service.hint}</p>
-        <p>光线均匀，露出双眼和下巴，关闭美颜。可一次选齐，也可分批添加。点照片可以换正面。</p>
+        <p>光线均匀，露出双眼和下巴，关闭美颜。可分批添加，点开正脸照片后选「设为正面」。</p>
         <p class="note">示意图由合成人像渲染。</p>
       </Fragment>
     )}
@@ -98,19 +102,6 @@ const service = catalog[project]
       <video id="camera-feed" muted playsinline autoplay></video>
       <div class="row"><span id="take-info" role="status">正在启动摄像头…</span><time id="take-time"></time></div>
       <button id="take-action" type="button" class="primary" disabled>开始录制</button>
-    </dialog>
-  )}
-  {!video && (
-    <dialog id="batch-editor" aria-labelledby="edit-title">
-      <div class="row">
-        <h2 id="edit-title">查看照片</h2>
-        <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
-      </div>
-      <img alt="待提交照片" />
-      <div class="actions">
-        <button id="replace-photo" class="secondary" type="button">更换</button>
-        <button id="use-front" class="primary" type="button">设为正面</button>
-      </div>
     </dialog>
   )}
   <noscript>请启用 JavaScript 后再使用 {service.name}。</noscript>

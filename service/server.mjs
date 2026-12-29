@@ -100,6 +100,17 @@ async function publicPage(config, req, res, native) {
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
     html(res, page.replace('<html ', `<html data-samples="${sizes}" data-workbench="${config.enabled.join(',')}" ${native.ready ? 'data-native="yes" ' : ''}`))
   }
+  else if (/^\/_astro\/tracking\.worker-[\w-]+\.html$/.test(path)) {
+    // Use only the bundled, versioned module. No code, URLs or camera
+    // permissions from the requesting page pass into this document.
+    const script = path.replace(/\.html$/, '.js')
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Content-Security-Policy': 'default-src \'none\'; script-src \'self\' \'wasm-unsafe-eval\'; connect-src \'self\'; frame-ancestors \'self\'; base-uri \'none\'; form-action \'none\'',
+    })
+    res.end(`<!doctype html><meta charset="utf-8"><script type="module" src="${script}"></script>`)
+  }
   else if (path === '/_astro/notices.txt') {
     await serveFile(res, join(config.dist, path))
   }
@@ -107,7 +118,7 @@ async function publicPage(config, req, res, native) {
     const { file, path: original } = config.downloads.get(path)
     await serveFile(res, original, file, undefined, req)
   }
-  else if (/^\/_astro\/(?:juniper-light\.[\w-]+\.hdr|swift-face\.[\w-]+\.zip|trial-(?:juniper|reed|ash)\.[\w-]+\.glb|face_landmarker[.-][\w-]+\.task|vision_wasm_module_internal[.-][\w-]+\.wasm)$/.test(path)) {
+  else if (/^\/_astro\/(?:juniper-light\.[\w-]+\.hdr|swift-face\.[\w-]+\.(?:zip|obj)|trial-(?:juniper|reed|ash)\.[\w-]+\.glb|face_landmarker[.-][\w-]+\.task|vision_wasm_module_internal[.-][\w-]+\.wasm)$/.test(path)) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
     await serveFile(res, join(config.dist, path))
   }

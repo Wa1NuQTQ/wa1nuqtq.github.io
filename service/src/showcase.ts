@@ -49,20 +49,26 @@ export function showcase() {
     proof.showModal()
   }
 
+  const review = element('photo-review')
+  const inspect = button('inspect-example')
+  inspect.onclick = () => expanded(true)
   function expanded(open: boolean) {
     if (open) {
       holder.style.height = `${holder.offsetHeight}px`
+      panel.hidden = false
       overlay.append(panel)
       overlay.showModal()
     }
     else {
       overlay.close()
-      holder.append(panel)
+      holder.prepend(panel)
+      panel.hidden = !review.hidden
       holder.style.removeProperty('height')
     }
     expand.title = open ? '退出放大' : '放大示例'
     expand.setAttribute('aria-label', expand.title)
-    expand.focus({ preventScroll: true })
+    const focus = panel.hidden ? inspect : expand
+    focus.focus({ preventScroll: true })
   }
   expand.onclick = () => expanded(!overlay.open)
   overlay.oncancel = (event) => {
@@ -93,6 +99,15 @@ export function showcase() {
       display.replaceChildren(retry)
     }
   }
+  new MutationObserver(() => {
+    if (panel.hidden) {
+      pause()
+      closePreview()
+    }
+    else if (!display.hidden && !preview && !desk.hidden) {
+      void dress()
+    }
+  }).observe(panel, { attributes: true, attributeFilter: ['hidden'] })
   // Release the example when opening a job to leave the GPU for its model.
   new MutationObserver(() => {
     if (desk.hidden) {
@@ -103,7 +118,7 @@ export function showcase() {
         expanded(false)
       closePreview()
     }
-    else if (!display.hidden && !preview) {
+    else if (!panel.hidden && !display.hidden && !preview) {
       void dress()
     }
   }).observe(desk, { attributes: true, attributeFilter: ['hidden'] })
@@ -162,7 +177,6 @@ export function showcase() {
         video.load()
       })
       video.playbackRate = 0.5
-      video.hidden = false
     }
     catch (error) {
       URL.revokeObjectURL(url)
@@ -175,7 +189,10 @@ export function showcase() {
   // requesting less data and browsers without H.264 can still scrub.
   function showStep(value: number) {
     const index = (Math.round(value / 10) + 36) % 36
-    updateAngle(index > 18 || (index === 18 && value < 0) ? index * 10 - 360 : index * 10)
+    if (dial.step === '10')
+      updateAngle(index > 18 || (index === 18 && value < 0) ? index * 10 - 360 : index * 10)
+    else
+      updateAngle((value + 540) % 360 - 180)
     if (index === lastStep)
       return
     lastStep = index
@@ -191,16 +208,41 @@ export function showcase() {
     }, 450)
     try {
       const network = navigator as Navigator & { connection?: { saveData?: boolean } }
-      if (!network.connection?.saveData && video.canPlayType('video/mp4; codecs="avc1.42E01E"'))
-        await loadClip().catch(() => {})
-      if (video.hidden) {
-        sheet.src = angles.dataset.src!
-        await sheet.decode()
-        angles.hidden = false
-        dial.step = '10'
-        showStep(dial.valueAsNumber)
+      const hd = !network.connection?.saveData && video.canPlayType('video/mp4; codecs="avc1.42E01E"')
+      sheet.fetchPriority = 'high'
+      sheet.src = angles.dataset.src!
+      const strip = sheet.decode().then(() => 'strip')
+      const movie = hd ? loadClip().then(() => 'movie') : undefined
+
+      // Start from whichever can paint first. A drag on a slow connection
+      // uses the small strip immediately, then catches up at the same angle.
+      if (movie && await Promise.any([strip, movie]) === 'movie') {
+        video.hidden = false
+        photo.hidden = true
+        return
       }
+      await strip
+      if (!movie)
+        dial.step = '10'
+      angles.hidden = false
       photo.hidden = true
+      showStep(dial.valueAsNumber)
+      if (movie) {
+        void movie.then(() => {
+          cancelAnimationFrame(tick)
+          video.hidden = false
+          video.onseeked = () => {
+            angles.hidden = true
+            drawClay()
+          }
+          video.currentTime = video.duration * ((dial.valueAsNumber + 360) % 360) / 360
+          if (playing)
+            void show()
+        }).catch(() => {
+          dial.step = '10'
+          showStep(dial.valueAsNumber)
+        })
+      }
     }
     finally {
       clearTimeout(slow)
@@ -215,8 +257,8 @@ export function showcase() {
   function animate(now = performance.now()) {
     if (!playing)
       return
-    if (!angles.hidden) {
-      if (now - stepTime > 220) {
+    if (video.hidden) {
+      if (now - stepTime > 330) {
         stepTime = now
         showStep(dial.valueAsNumber + 10)
       }
@@ -239,7 +281,7 @@ export function showcase() {
           await video.play()
         animate()
       }
-      else if (!angles.hidden) {
+      else if (video.hidden) {
         showStep(dial.valueAsNumber)
       }
       else {

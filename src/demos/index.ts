@@ -1,7 +1,7 @@
 // The portfolio only imports public, rendered clips. Keep the workbenches,
 // models, account and task APIs on the separate service origin.
-import eyesPoster from '../../service/src/media/gaze-cover.webp?url'
-import eyesVideo from '../../service/src/media/gaze.mp4?url'
+import eyesVideo from '../../service/src/media/gaze-hd.mp4?url'
+import eyesPoster from '../../service/src/media/gaze-hd.webp?url'
 import headVideo from '../../service/src/media/juniper-turntable.mp4?url'
 import headPoster from '../../service/src/media/juniper-turntable.webp?url'
 import faceVideo from '../../service/src/media/swift-turntable.mp4?url'

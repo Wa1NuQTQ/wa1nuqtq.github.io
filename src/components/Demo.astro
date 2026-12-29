@@ -1,6 +1,5 @@
 ---
 import type { demos } from '@/demos'
-import GazeCredit from '../../service/src/GazeCredit.astro'
 
 interface Props {
   demo: typeof demos[number]
@@ -32,12 +31,7 @@ const { id, name, title, video, poster, path } = demo
       <button type="button" aria-pressed="false" data-view="shape">{demo.geometry}</button>
     </div>
   )}
-  {id === 'eyegaze' && (
-    <details>
-      <summary>示例来源</summary>
-      <GazeCredit />
-    </details>
-  )}
+  {id === 'eyegaze' && <p class="eye-caption">合成人像 · <span>右眼</span><span>左眼</span></p>}
 </figure>
 
 <style>
@@ -78,16 +72,17 @@ h2 { font-family: var(--display); font-size: clamp(1.25rem, 3.25cqw, 1.75rem); f
 .render-mode { display: none; }
 .cinema video:focus-visible { outline-offset: -.34rem; }
 #eyegaze .cinema { background-color: #141d2a; }
-#eyegaze .cinema video:not(:fullscreen) { object-fit: cover; object-position: 50% 20%; }
-details { margin-top: 1rem; color: var(--muted); font-size: .84rem; line-height: 1.7; }
-details summary { width: fit-content; cursor: pointer; }
-details :global(a) { color: var(--accent); text-decoration: underline; }
+#eyegaze .cinema video:not(:fullscreen) { object-fit: cover; object-position: 50% 38%; }
+.eye-caption { display: flex; align-items: center; gap: .9rem; margin: .8rem 0 0; color: var(--muted); font-size: .85rem; }
+.eye-caption span { display: inline-flex; gap: .4rem; align-items: center; }
+.eye-caption span::before { content: ''; width: .58rem; aspect-ratio: 1; background: #ff9641; border-radius: 50%; }
+.eye-caption span + span::before { background: #32cdff; }
 @container (max-width: 35rem) {
   .result figcaption { margin: 1rem 0; }
   .launch-demo { padding: .55rem .82rem; font-size: .86rem; gap: .4rem; }
   h2 { font-size: 1.12rem; }
   .cinema { border-radius: .82rem; }
-  #eyegaze .cinema { aspect-ratio: 296 / 218; }
+  #eyegaze .cinema { aspect-ratio: 1040 / 696; }
   .result:has(.render-mode:not([hidden])) .cinema { aspect-ratio: 1; }
   .cinema video:not(:fullscreen) { object-fit: cover; object-position: right; }
   [data-render='shape'] .cinema video:not(:fullscreen) { object-position: left; }

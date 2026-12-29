@@ -1,0 +1,35 @@
+---
+import Icon from './Icon.astro'
+
+interface Props { head?: boolean }
+const { head } = Astro.props
+---
+<section id="photo-review" aria-label="本机照片预览" hidden>
+  <div class="proof-frame" tabindex="0" role="group" aria-label="查看照片" aria-keyshortcuts="ArrowLeft ArrowRight">
+    <div class="proof-content">
+      <img alt="" draggable="false" />
+      {head && <div class="sheet-lines" hidden></div>}
+    </div>
+    <span class="proof-count glass" aria-live="polite"></span>
+    <button type="button" class="round glass" id="expand-photo" aria-label="全屏查看照片"><Icon name="full" /><Icon name="shrink" /></button>
+    <button type="button" class="round glass" id="prev-photo" aria-label="上一张"><Icon name="next" /></button>
+    <button type="button" class="round glass" id="next-photo" aria-label="下一张"><Icon name="next" /></button>
+  </div>
+  {head && (
+    <div id="position-edit" hidden>
+      <span class="note">设为</span>
+      <div id="position-buttons" class="part-switch" role="group" aria-label="交换照片位置"></div>
+    </div>
+  )}
+  <div class="proof-toolbar">
+    <span dir="auto" id="photo-name"></span>
+    <div id="photo-zoom" role="group" aria-label="照片缩放">
+      <button type="button" id="photo-out" aria-label="缩小照片"><Icon name="minus" /></button>
+      <button type="button" id="photo-fit" aria-label="还原照片" title="还原照片">100%</button>
+      <button type="button" id="photo-in" aria-label="放大照片"><Icon name="plus" /></button>
+    </div>
+    {head && <button type="button" id="inspect-example" class="link" aria-haspopup="dialog">查看示例</button>}
+    <button type="button" class="link" id="replace-photo">更换</button>
+    {!head && <button type="button" class="secondary" id="use-front">设为正面</button>}
+  </div>
+</section>

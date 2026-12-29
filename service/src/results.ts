@@ -11,6 +11,7 @@ import { expressionsPanel } from './motion'
 import { comparePhotos } from './reference'
 import { artifact, button, element, errorText, note, sceneExport } from './request'
 import { gazePlayer } from './review'
+import { sampleMarks } from './sample-marks'
 
 interface Options {
   local?: File
@@ -95,6 +96,14 @@ export function delivery(project: Project, code: string, id: string, ref: string
     return next
   }
 
+  async function sampleFace(name: string) {
+    const extension = name === 'mesh.obj' ? '.obj' : '.webp'
+    const response = await fetch(sample.dataset.src!.replace(/\.zip$/, extension), { signal })
+    if (!response.ok)
+      return load(name)
+    return response.blob()
+  }
+
   // Preview and export share the same file promise. A local GLB can only
   // use the selected companion file, never a URL from scene metadata.
   async function light(reference: unknown) {
@@ -107,15 +116,19 @@ export function delivery(project: Project, code: string, id: string, ref: string
   const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, signal, local ? ['glb'] : preferred(), { light, native, edits }) : null
 
   async function video() {
-    const source = previewUrl ?? (example ? element('gaze-player').dataset.src! : await load(bundle))
+    const source = previewUrl ?? (example ? undefined : await load(bundle))
     if (signal.aborted)
       return
     const clip = document.createElement('video')
-    const url = typeof source === 'string' ? source : URL.createObjectURL(source)
-    if (typeof source !== 'string')
-      signal.addEventListener('abort', () => URL.revokeObjectURL(url), { once: true })
     gazePlayer(clip, previewUrl ? 'input' : example ? 'example' : 'result', signal)
-    clip.src = url
+    if (source instanceof Blob) {
+      const url = URL.createObjectURL(source)
+      signal.addEventListener('abort', () => URL.revokeObjectURL(url), { once: true })
+      clip.src = url
+    }
+    else if (source) {
+      clip.src = source
+    }
   }
 
   function showMapsOnly() {
@@ -156,7 +169,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
   }
 
   async function preview() {
-    display.textContent = '正在载入预览…'
+    display.textContent = example ? '' : '正在载入预览…'
     note('view-hint')
     try {
       if (project === 'eyegaze')
@@ -164,13 +177,14 @@ export function delivery(project: Project, code: string, id: string, ref: string
       const { viewer } = await import('./viewer')
       if (signal.aborted)
         return
-      const model = await viewer(display, !swift, load, signal, swift ? undefined : light)
+      const preview = swift && example && import.meta.env.PROD ? sampleFace : load
+      const model = await viewer(display, !swift, load, signal, swift ? undefined : light, preview)
       if (signal.aborted || !model)
         return
       let activePhoto: (() => number) | undefined
       let snap = model.snap
       if (swift && example) {
-        element('frame-strip').hidden = false
+        element('frame-strip').inert = element('frame-strip').hidden = false
         const angles = Array.from(sample.querySelectorAll<HTMLButtonElement>('[data-angle]'))
         activePhoto = () => angles.findIndex(tile => tile.getAttribute('aria-pressed') === 'true')
         const mark = (current?: HTMLButtonElement) => {
@@ -178,7 +192,8 @@ export function delivery(project: Project, code: string, id: string, ref: string
             tile.setAttribute('aria-pressed', String(current === tile))
         }
         references = Array.from(angles, (tile, i) => ({
-          file: tile.querySelector('img')!.src,
+          file: tile.dataset.photo!,
+          marks: sampleMarks(i),
           label: `示例照片 ${i + 1}`,
           angle: Number(tile.dataset.angle),
           pitch: Number(tile.dataset.pitch),
@@ -193,7 +208,10 @@ export function delivery(project: Project, code: string, id: string, ref: string
             snap(Number(tile.dataset.angle), Number(tile.dataset.pitch))
           }, { signal })
         }
-        display.addEventListener('pointerdown', () => mark(), { signal })
+        display.addEventListener('pointerdown', (event) => {
+          if (event.target instanceof HTMLCanvasElement)
+            mark()
+        }, { signal })
       }
       if (editor) {
         editor(model)
@@ -206,7 +224,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
       hideReference = comparePhotos(references, () => {
         if (!overlay.open)
           expanded(true)
-      }, { snap, activePhoto, matchView: model.matchView }, signal)
+      }, { snap, activePhoto, matchView: model.matchView, watchZoom: model.watchZoom }, signal)
     }
     catch (error) {
       if (signal.aborted)
@@ -282,6 +300,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
     expand.onclick = null
     files.clear()
     if (swift) {
+      element('frame-strip').inert = true
       element('files').replaceChildren()
       element('files').hidden = sample.hidden = true
     }

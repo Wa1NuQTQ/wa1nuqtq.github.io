@@ -5,6 +5,7 @@ import Icon from './Icon.astro'
 import turntable from './media/juniper-turntable.mp4?url'
 import poster from './media/juniper-turntable.webp?url'
 import angles from './media/turntable-angles.webp?url'
+import PhotoReview from './PhotoReview.astro'
 
 const portrait = (await getImage({ src: photo, format: 'webp', quality: 88 })).src
 ---
@@ -53,6 +54,7 @@ const portrait = (await getImage({ src: photo, format: 'webp', quality: 88 })).s
     </div>
     <p id="demo-state" role="status" hidden></p>
   </section>
+  <PhotoReview head />
 </div>
 <dialog id="demo-large" aria-label="放大示例"></dialog>
 <dialog id="photo-compare" aria-label="示例原图和重建效果">

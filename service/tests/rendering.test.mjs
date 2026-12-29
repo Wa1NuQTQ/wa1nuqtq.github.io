@@ -7,10 +7,37 @@ import sharp from 'sharp'
 import { Scene } from 'three'
 import { checkFace } from '../algorithms.mjs'
 import { readGLB } from '../src/assemble.ts'
+import { faceOrbit } from '../src/face-fit.ts'
 import { facePack } from '../src/face-pack.ts'
 import { lights, sourceLight } from '../src/lighting.ts'
 
 const asset = name => readFile(new URL(`../src/media/${name}`, import.meta.url))
+
+test('SwiftCap 旋转视频在长焦、默认和广角下都给双耳和下巴留下边距', async () => {
+  const sample = await facePack(new Blob([await asset('swift-face.zip')]))
+  const obj = await sample.get('mesh.obj').text()
+  const points = obj.split('\n').filter(line => line.startsWith('v ')).map(line => line.slice(2).split(' ').map(Number))
+  const ranges = [0, 1, 2].map((i) => {
+    const coords = points.map(v => v[i])
+    return [Math.min(...coords), Math.max(...coords)]
+  })
+  const [x, y, z] = ranges.map(([min, max]) => (min + max) / 2)
+  for (const fov of [12, 28, 65]) {
+    const pivot = faceOrbit(points.flat(), { x, y, z }, ranges[2][1] - ranges[2][0], fov)
+    let extent = 0
+    for (let angle = -72; angle <= 72; angle += 2) {
+      const s = Math.sin(angle * Math.PI / 180)
+      const c = Math.cos(angle * Math.PI / 180)
+      for (const [px, py, pz] of points) {
+        const depth = pivot.distance - ((px - x) * s + (pz - pivot.z) * c)
+        const u = (px - x) * c - (pz - pivot.z) * s
+        extent = Math.max(extent, Math.abs(u) / depth, Math.abs(py - y) / depth)
+      }
+    }
+    const coverage = extent / Math.tan(fov * Math.PI / 360)
+    assert(coverage <= 0.901 && coverage >= 0.82)
+  }
+})
 
 test('SwiftCap 的实际结果包可以在本机读取，拒绝删节、篡改和压缩的成员', async () => {
   const zip = await asset('swift-face.zip')
@@ -71,7 +98,18 @@ test('OneCap 使用实际 HDR 环境光，支持旋转、柔光、无浮点渲�
   assert.equal(scene.environment, panorama)
   assert.equal(scene.environmentRotation.y, Math.PI / 2)
   assert.equal(scene.environmentIntensity, 0.9)
+  const key = scene.children.find(item => item.isDirectionalLight && item.castShadow)
+  const start = lamp.apply().clone().normalize()
+  const direction = lamp.apply(62, 1, false, 24)
+  assert(direction.y > start.y * direction.length())
+  assert(direction.clone().normalize().distanceTo(start.applyEuler(scene.environmentRotation)) < 1e-6)
+  assert(key.position.clone().sub(key.target.position).normalize().distanceTo(start) < 1e-6)
+  lamp.apply(35, 0.8, true, -45)
+  assert.equal(scene.environment, panorama)
+  assert.equal(scene.environmentRotation.x, Math.PI / 4)
+  assert.equal(key.intensity, 0)
   lamp.apply()
+  assert.equal(Math.abs(scene.environmentRotation.x), 0)
   assert.equal(scene.environment, studio)
   lamp.dispose()
   assert.equal(scene.environment, null)

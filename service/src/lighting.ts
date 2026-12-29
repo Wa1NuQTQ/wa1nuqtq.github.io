@@ -117,7 +117,6 @@ export function lights(scene: Scene, renderer: WebGLRenderer, source?: DataTextu
   const key = new DirectionalLight(0xFFF9F2)
   const rim = new DirectionalLight(0xD6E4FF)
   const fill = new HemisphereLight(0xFFFDF9, 0xC3CFDD)
-  const up = new Vector3(0, 1, 0)
   scene.add(key, key.target, rim, fill)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
@@ -147,18 +146,20 @@ export function lights(scene: Scene, renderer: WebGLRenderer, source?: DataTextu
     key.position.copy(direction).setLength(7).add(key.target.position)
     renderer.shadowMap.needsUpdate = true
   }
-  function apply(degrees = 0, strength = 1, original = false) {
+  function apply(degrees = 0, strength = 1, original = false, elevation = 0) {
     const useSource = original && !!source && ibl
-    const yaw = MathUtils.degToRad(degrees)
     scene.environment = useSource ? source : studio
-    scene.environmentRotation.y = yaw
+    // Tilt the rig in its own frame, then orbit it around the head. Reflections
+    // and direct shadows must continue to point to the same light sources.
+    const rotation = scene.environmentRotation.set(-MathUtils.degToRad(elevation), MathUtils.degToRad(degrees), 0, 'YXZ')
     scene.environmentIntensity = strength * (useSource ? 1 : 0.76)
-    direction.set(-2.2, 3.8, 5.4).applyAxisAngle(up, yaw)
-    rim.position.set(3, 3.5, -4).applyAxisAngle(up, yaw)
+    direction.set(-2.2, 3.8, 5.4).applyEuler(rotation)
+    rim.position.set(3, 3.5, -4).applyEuler(rotation)
     key.intensity = useSource ? 0 : strength * (ibl ? 1.09 : 1.8)
     rim.intensity = useSource ? 0 : strength * (ibl ? 1.14 : 1.25)
     fill.intensity = ibl ? 0 : strength * 1.82
     shadows()
+    return direction
   }
   apply()
   return {

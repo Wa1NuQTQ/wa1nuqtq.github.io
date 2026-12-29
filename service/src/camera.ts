@@ -1,4 +1,5 @@
 import type { Detection, Pose } from './pose'
+import { faceDetector } from './detector'
 import { channels, trackedPose } from './pose'
 import { element } from './request'
 
@@ -6,7 +7,7 @@ import { element } from './request'
 // inference is complete. No video, landmarks or coefficients leave this tab.
 export function trackFace(signal: AbortSignal, update: (pose?: Pose) => void, status: (message: string) => void, fail: (message: string) => void) {
   const video = element<HTMLVideoElement>('camera-feed')
-  const worker = new Worker(new URL('./tracking.worker.ts', import.meta.url), { type: 'module' })
+  const worker = faceDetector('video')
   let stream: MediaStream | undefined
   let ready = false
   let playing = false
@@ -20,7 +21,7 @@ export function trackFace(signal: AbortSignal, update: (pose?: Pose) => void, st
   signal.addEventListener('abort', () => {
     clearTimeout(timeout)
     cancelAnimationFrame(frame)
-    worker.terminate()
+    worker.close()
     for (const track of stream?.getTracks() ?? [])
       track.stop()
     video.pause()
@@ -41,7 +42,7 @@ export function trackFace(signal: AbortSignal, update: (pose?: Pose) => void, st
       if (signal.aborted)
         bitmap.close()
       else
-        worker.postMessage(bitmap, [bitmap])
+        worker.port.postMessage(bitmap, [bitmap])
     }
     catch {
       if (!signal.aborted)
@@ -54,11 +55,7 @@ export function trackFace(signal: AbortSignal, update: (pose?: Pose) => void, st
       frame = requestAnimationFrame(next)
     }
   }
-  worker.onerror = (event) => {
-    event.preventDefault()
-    invalid()
-  }
-  worker.onmessage = ({ data }: MessageEvent<Detection & { ready?: boolean, error?: boolean }>) => {
+  worker.port.onmessage = ({ data }: MessageEvent<Detection & { ready?: boolean, error?: boolean }>) => {
     if (signal.aborted)
       return
     if (data.error)
@@ -95,7 +92,6 @@ export function trackFace(signal: AbortSignal, update: (pose?: Pose) => void, st
     }
     frame = requestAnimationFrame(next)
   }
-  worker.postMessage(null)
   void navigator.mediaDevices.getUserMedia({
     video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
     audio: false,

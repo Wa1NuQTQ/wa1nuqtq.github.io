@@ -1,12 +1,16 @@
+import type { FacePhoto } from './face-fit'
+import type { Shot } from './photo-review'
 import type { Mode } from './pricing'
 import { catalog, photoMP } from './catalog'
+import { sizeLabel } from './file-input'
+import { photoReview } from './photo-review'
 import { button, element, input, note } from './request'
 
 type Slot = 'front' | 'left' | 'right' | 'sheet'
 type Tier = 'front' | 'pair' | 'triple'
 const names = { front: '正面照', left: '鼻尖向左', right: '鼻尖向右', sheet: '三联图' }
 
-export interface ReferencePhoto { file: File | string, label: string, angle?: number, pitch?: number }
+export interface ReferencePhoto { file: File | string, label: string, angle?: number, pitch?: number, marks?: FacePhoto }
 
 export async function checkPhoto(file: File, sheet: boolean) {
   if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > catalog.onecap.fileMiB * 1024 * 1024)
@@ -37,10 +41,11 @@ export function uploader(update: () => void) {
   const side = element<HTMLSelectElement>('side')
   const layout = element<HTMLSelectElement>('layout')
   const guide = element<HTMLDialogElement>('photo-guide')
-  const editor = element<HTMLDialogElement>('edit-photo')
-  const original = editor.querySelector('img')!
   const positions = element('position-buttons')
   const photos = new Map<Slot, File>()
+  const shots: Shot[] = []
+  const filledSlots = () => slots().filter(key => photos.has(key))
+  const reader = photoReview(shots, i => openPicker(filledSlots()[i]), undefined, i => select(filledSlots()[i]))
   let tier: Tier = 'front'
   let target: Slot = 'front'
   let serial = 0
@@ -89,36 +94,25 @@ export function uploader(update: () => void) {
     change()
   }
 
-  function inspect(key: Slot) {
-    target = key
-    const sheet = key === 'sheet'
-    const multiple = slots().length > 1
-    original.src = thumb(key).src
-    element('original-photo').querySelector<HTMLElement>('.sheet-lines')!.hidden = !sheet
-    note('edit-title', sheet ? (layout.value === 'left-front-right' ? '三联图 · 左正右' : '三联图 · 正左右') : names[key])
-    element('position-edit').hidden = !multiple
+  function select(key: Slot) {
+    for (const node of nodes)
+      node.classList.toggle('inspecting', node.dataset.slot === key)
+    const active = slots()
+    element('position-edit').hidden = active.length < 2
     positions.replaceChildren()
-    if (multiple) {
-      for (const destination of slots()) {
-        const item = document.createElement('button')
-        item.type = 'button'
-        item.textContent = names[destination]
-        item.setAttribute('aria-pressed', String(destination === key))
-        item.onclick = () => {
-          arrange(key, destination)
-          inspect(destination)
-          positions.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
-        }
-        positions.append(item)
+    if (active.length < 2)
+      return
+    for (const destination of active) {
+      const item = document.createElement('button')
+      item.type = 'button'
+      item.textContent = names[destination]
+      item.setAttribute('aria-pressed', String(destination === key))
+      item.onclick = () => {
+        arrange(key, destination)
+        positions.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
       }
+      positions.append(item)
     }
-    if (!editor.open)
-      editor.showModal()
-  }
-  editor.onclose = () => original.removeAttribute('src')
-  button('replace-photo').onclick = () => {
-    editor.close()
-    openPicker(target)
   }
 
   function thumbnails(container: HTMLElement, example = false) {
@@ -166,17 +160,33 @@ export function uploader(update: () => void) {
     element('triple-options').hidden = tier !== 'triple'
     area.dataset.count = String(active.length)
     area.dataset.mode = mode()
+    const existing = new Map(shots.map(item => [item.file, item.url]))
+    shots.length = 0
     for (const node of nodes) {
       const key = node.dataset.slot as Slot
       const file = photos.get(key)
       node.hidden = !active.includes(key)
       const preview = node.querySelector<HTMLImageElement>('.preview')!
-      if (preview.src) {
-        URL.revokeObjectURL(preview.src)
-        preview.removeAttribute('src')
+      if (file && !node.hidden) {
+        const url = existing.get(file) ?? URL.createObjectURL(file)
+        existing.delete(file)
+        if (preview.src !== url) {
+          const info = node.querySelector<HTMLElement>('.file-size')!
+          info.textContent = sizeLabel(file.size)
+          preview.onload = () => {
+            info.textContent = `${preview.naturalWidth} × ${preview.naturalHeight} · ${sizeLabel(file.size)}`
+          }
+          preview.src = url
+        }
+        const sheet = key === 'sheet'
+        const label = sheet ? layout.selectedOptions[0].textContent! : names[key]
+        shots.push({ file, url, label, sheet })
       }
-      if (file && !node.hidden)
-        preview.src = URL.createObjectURL(file)
+      else {
+        preview.onload = null
+        preview.removeAttribute('src')
+        node.classList.remove('inspecting')
+      }
       preview.hidden = !file
       const pick = node.querySelector<HTMLButtonElement>('.pick')!
       pick.disabled = false
@@ -188,7 +198,12 @@ export function uploader(update: () => void) {
       cut.setAttribute('aria-label', `移除${names[key]}`)
       node.classList.toggle('filled', !!file)
     }
-    const filled = active.filter(key => photos.has(key)).length
+    const filled = shots.length
+    element('photo-review').hidden = !filled
+    element('showcase').hidden = !!filled
+    reader.sync(busy)
+    for (const url of existing.values())
+      URL.revokeObjectURL(url)
     button('clear').hidden = !filled
     element('drop-tip').hidden = !!filled
     note('requirements', filled ? `已选 ${filled} / ${active.length} 张` : 'JPG / PNG · 每张 ≤ 10 MB')
@@ -242,8 +257,9 @@ export function uploader(update: () => void) {
         draw()
       }
     }
+    reader.show(filledSlots().indexOf(key))
     // A batch can reveal new layout controls. Scroll only after they are drawn.
-    if (!missing())
+    if (!missing() && !element<HTMLDialogElement>('batch-editor').open)
       button('submit-job').scrollIntoView({ block: 'nearest' })
   }
 
@@ -271,16 +287,12 @@ export function uploader(update: () => void) {
     else
       change()
   }
-  button('clear').onclick = () => {
-    for (const key of slots())
-      photos.delete(key)
-    change()
-  }
+  button('clear').onclick = clear
   button('swap').onclick = swap
   for (const node of nodes) {
     const key = node.dataset.slot as Slot
     const pick = node.querySelector<HTMLButtonElement>('.pick')!
-    pick.onclick = () => photos.has(key) ? inspect(key) : openPicker(key)
+    pick.onclick = () => photos.has(key) ? reader.inspect(filledSlots().indexOf(key)) : openPicker(key)
     pick.ondragstart = (event) => {
       if (!event.dataTransfer || !pick.draggable)
         return event.preventDefault()
@@ -306,32 +318,30 @@ export function uploader(update: () => void) {
         node.classList.remove('drag')
     }
     node.ondrop = (event) => {
-      event.preventDefault()
       node.classList.remove('drag')
-      if (dragging && slots().includes(dragging))
-        return arrange(dragging, key)
-      void choose(key, Array.from(event.dataTransfer?.files ?? []))
+      if (dragging && slots().includes(dragging)) {
+        event.preventDefault()
+        arrange(dragging, key)
+      }
     }
   }
-  document.addEventListener('paste', (event) => {
-    if (element('desk').hidden || document.querySelector('dialog[open]') || busy)
+  function receive(files: File[], target?: EventTarget | null) {
+    if (busy)
       return
-    const files = Array.from(event.clipboardData?.files ?? [])
-    if (!files.length)
-      return
-    event.preventDefault()
-    const key = missing()
+    const node = target instanceof Node && nodes.find(slot => slot.contains(target))
+    const key = node ? node.dataset.slot as Slot : missing()
     if (key)
       void choose(key, files)
     else
       note('upload-warning', '已选齐照片，点击照片可更换。')
-  })
+  }
   picker.onchange = () => {
     const files = Array.from(picker.files ?? [])
     picker.value = ''
-    void choose(target, files)
+    void choose(slots().includes(target) ? target : (missing() ?? slots()[0]), files)
   }
   return {
+    receive,
     clear,
     draw,
     mode,

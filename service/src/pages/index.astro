@@ -66,6 +66,7 @@ const choices = [
                 </div>
                 <span class="pick-label"><Icon name="plus" />{['正面照', '鼻尖向左', '鼻尖向右', '等宽三联图'][index]}</span>
                 <img class="preview" alt="" hidden />
+                <span class="file-size note"></span>
               </button>
               <button type="button" class="cut round" aria-label="移除照片" hidden><Icon name="close" /></button>
             </div>
@@ -99,22 +100,6 @@ const choices = [
     <p>正面平视镜头，露出双眼、下巴和完整发型。选光线均匀的照片，关掉美颜。</p>
     <p id="guide-extra"></p>
     <button class="primary" type="button" id="guide-pick">选择照片</button>
-  </dialog>
-
-  <dialog id="edit-photo" aria-labelledby="edit-title">
-    <div class="row">
-      <h2 id="edit-title">查看照片</h2>
-      <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
-    </div>
-    <div id="original-photo"><img alt="待提交照片" /><div class="sheet-lines" hidden></div></div>
-    <div id="position-edit" hidden>
-      <span class="note">调整位置</span>
-      <div id="position-buttons" class="part-switch" role="group" aria-label="交换照片位置"></div>
-    </div>
-    <div class="actions">
-      <button id="replace-photo" class="secondary" type="button">更换照片</button>
-      <button class="primary" type="button" data-close>完成</button>
-    </div>
   </dialog>
 
   <dialog id="delivery-options" aria-labelledby="delivery-title">

@@ -1,9 +1,11 @@
 """Report phase transitions around the projects' own inference entry points."""
 
+import math
 import subprocess
 import sys
 from fractions import Fraction
 from pathlib import Path
+from statistics import median
 
 
 def report(stage):
@@ -20,9 +22,40 @@ def observe(obj, name, stage):
         setattr(obj, name, enter)
 
 
+def mark_gaze(image, frame, stroke):
+    """Draw EyeGaze's projected endpoints at a readable video resolution."""
+    import cv2
+
+    if frame.eye_bounds is None:
+        return False
+    left, top, right, bottom = frame.eye_bounds
+    height, width = image.shape[:2]
+    marked = False
+    for eye in frame.eyes:
+        if eye.arrow is None:
+            continue
+        (x, y), tip = eye.arrow
+        if not (left <= x < right and top <= y < bottom) or not all(map(math.isfinite, tip)):
+            continue
+        origin = round(x), round(y)
+        if not (0 <= origin[0] < width and 0 <= origin[1] < height):
+            continue
+        end = tuple(round(v) for v in tip)
+        distance = math.dist(origin, end)
+        color = (65, 150, 255) if eye.name == "right" else (255, 205, 50)
+        # A fine keyline keeps both colours visible against bright skin or
+        # glasses. Never extend a short vector or fill gaps between estimates.
+        for border, ink in ((max(1, stroke // 4), (47, 33, 22)), (0, color)):
+            if distance >= 2 * stroke:
+                cv2.arrowedLine(image, origin, end, ink, stroke + 2 * border,
+                                cv2.LINE_AA, tipLength=min(0.38, 4.5 * stroke / distance))
+            cv2.circle(image, origin, round(1.48 * stroke) + border, ink, -1, cv2.LINE_AA)
+        marked = True
+    return marked
+
+
 def eyes(video, output):
     import cv2
-    from review.output import GazeRenderer
     from src.Video import Video
     from src.reconstruction import Reconstruction
 
@@ -37,10 +70,16 @@ def eyes(video, output):
     # Project straight onto each input frame. Keep the original timing, including
     # blinks. No target selection, baseline, review sheets or frame table.
     report("drawing")
-    renderer = GazeRenderer()
     with Video(result.source) as source:
         size = tuple(int(source.capture.get(prop)) for prop in
                      (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT))
+        # Use a single stroke for the whole clip so head motion doesn't
+        # cause the annotation to flicker. Limit it for small, distant eyes.
+        widths = [f.eye_bounds[2] - f.eye_bounds[0] for f in result.frames.values()
+                  if f.eye_bounds is not None]
+        if not widths:
+            raise ValueError("No visible gaze")
+        stroke = max(2, round(min(min(size) / 145, median(widths) / 82)))
         # Encode annotated BGR frames directly. A lossy intermediate MP4
         # adds ringing around the thin arrows and doubles the disk traffic.
         command = [
@@ -56,14 +95,7 @@ def eyes(video, output):
         marked = False
         with subprocess.Popen(command, env=env, stdin=subprocess.PIPE) as encoder:
             for index, _, image in source:
-                frame = result.frames[index]
-                if frame.eye_bounds is not None and (marked or any(eye.arrow is not None for eye in frame.eyes)):
-                    # The renderer skips projected points outside the eye crop.
-                    # Verify a real mark before counting the video as delivered.
-                    before = None if marked else image.copy()
-                    renderer.drawEyeArrows(image, frame, 1, frame.eye_bounds[:2])
-                    if before is not None:
-                        marked = cv2.norm(before, image, cv2.NORM_INF) > 0
+                marked |= mark_gaze(image, result.frames[index], stroke)
                 encoder.stdin.write(image)
                 written += 1
         if encoder.returncode or written != len(result.frames):

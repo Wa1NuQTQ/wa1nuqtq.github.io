@@ -22,7 +22,7 @@ export function results(project) {
 
 export async function available(config) {
   const requirements = {
-    eyegaze: [config.eyePython, join(config.eye, 'src/reconstruction.py'), join(config.eye, 'review/output.py'), ...['eye_landmarker.onnx', 'eye_visibility.onnx', 'face_landmarker.task', 'flame_face_model.npz', 'mediapipe_landmark_embedding.npz'].map(name => join(config.eye, 'models', name))],
+    eyegaze: [config.eyePython, join(config.eye, 'src/reconstruction.py'), ...['eye_landmarker.onnx', 'eye_visibility.onnx', 'face_landmarker.task', 'flame_face_model.npz', 'mediapipe_landmark_embedding.npz'].map(name => join(config.eye, 'models', name))],
     swiftcap: [
       config.swiftPython,
       join(config.swift, 'src/inference.py'),
@@ -187,7 +187,9 @@ export async function execute(config, project, folder, signal, mode = 'front', r
       console.warn('进度更新失败，任务继续执行。')
     }
   }
-  const local = async (python, cwd, args, phases) => {
+  const local = async (python, cwd, args) => {
+    progress('loading')
+    const phases = catalog[project].stages.slice(1, -1).map(([key]) => key)
     let last = -1
     const onLine = (line) => {
       const index = phases.findIndex(phase => line === `walnut:${phase}`)
@@ -202,7 +204,7 @@ export async function execute(config, project, folder, signal, mode = 'front', r
   if (project === 'eyegaze') {
     const gaze = join(result, catalog.eyegaze.bundle)
     try {
-      await local(config.eyePython, config.eye, [join(work, 'clip.mp4'), gaze], ['tracking', 'eyes', 'pose', 'angles', 'drawing'])
+      await local(config.eyePython, config.eye, [join(work, 'clip.mp4'), gaze])
     }
     catch (error) {
       if (/No visible gaze/.test(error.diagnostic))
@@ -217,7 +219,7 @@ export async function execute(config, project, folder, signal, mode = 'front', r
     env.LD_LIBRARY_PATH = [env.LD_LIBRARY_PATH, join(cuda, 'lib64')].filter(Boolean).join(':')
     const photos = Array.from({ length: catalog.swiftcap.count }, (_, i) => join(work, `${i}.png`))
     try {
-      await local(config.swiftPython, config.swift, [config.checkpoint, output, ...photos], ['crops', 'views', 'mesh', 'texture'])
+      await local(config.swiftPython, config.swift, [config.checkpoint, output, ...photos])
     }
     catch (error) {
       if (/No face detected|Empty face mask/.test(error.diagnostic))

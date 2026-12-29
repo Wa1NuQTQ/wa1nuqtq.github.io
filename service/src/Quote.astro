@@ -1,17 +1,20 @@
 ---
+import type { Project } from './catalog'
 import Icon from './Icon.astro'
+import { price, pricing } from './pricing'
 
-interface Props { video?: boolean }
-const { video } = Astro.props
+interface Props { project?: Project }
+const { project = 'onecap' } = Astro.props
+const cost = price(project, 'front')
 ---
 <div class="quote-actions">
   <div class="row quote">
-    <span id="quote" aria-live="polite"></span>
+    <span id="quote" aria-live="polite">{cost} 积分 · ¥{cost / pricing.pointsPerYuan}</span>
     <button type="button" class="link" id="top-up" disabled>领取或导入使用码</button>
     <span id="local-only" class="note" hidden><Icon name="lock" />确认后才上传</span>
   </div>
   <button id="submit-job" class="primary" type="button" disabled>
-    <span id="submit-label">{video ? '选择视频' : '选择照片'}</span><Icon name="arrow" />
+    <span id="submit-label">{project === 'eyegaze' ? '选择视频' : '选择照片'}</span><Icon name="arrow" />
   </button>
 </div>
 <p id="estimate" class="note" hidden></p>

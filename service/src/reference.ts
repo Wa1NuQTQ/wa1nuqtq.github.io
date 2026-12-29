@@ -3,6 +3,7 @@ import type { FacePhoto } from './face-fit'
 import type { ReferencePhoto } from './upload'
 import { matchPhoto, photoReader } from './alignment'
 import { button, element, input, note } from './request'
+import { splitter } from './split'
 import { checkPhoto } from './upload'
 
 // Only the active visit owns the File objects. Nothing is saved with the
@@ -14,6 +15,7 @@ export function comparePhotos(
     snap: (angle?: number, pitch?: number) => void
     activePhoto?: () => number
     matchView: (photo: FacePhoto, orient: boolean) => { points: Point[], target: Point[] } | undefined
+    watchZoom: (update: () => void) => void
   },
   signal: AbortSignal,
 ) {
@@ -22,7 +24,17 @@ export function comparePhotos(
   const file = input('pick-reference')
   const image = element<HTMLImageElement>('reference-image')
   const choices = element('reference-angles')
+  const display = element('display')
+  const paired = button('paired-reference')
   const overlap = button('overlay-reference')
+  const slide = button('slide-reference')
+  const layer = document.createElement('div')
+  layer.className = 'reference-layer'
+  const divider = document.createElement('div')
+  divider.className = 'split reference-split'
+  const setDivider = splitter(divider, '左侧原图，右侧模型。拖动分界线对照', (ratio) => {
+    layer.style.clipPath = `inset(0 ${100 - ratio * 100}% 0 0)`
+  })
   const mix = element('mix-reference')
   const opacity = input('reference-opacity')
   const align = button('align-reference')
@@ -32,6 +44,7 @@ export function comparePhotos(
   let alignment: AbortController | undefined
   let photos = originals
   let current = 0
+  let restoreCompare = false
   let revision = 0
   let url = ''
   function resetAlignment() {
@@ -49,7 +62,7 @@ export function comparePhotos(
     align.disabled = true
     align.textContent = '对齐中…'
     choices.setAttribute('aria-busy', 'true')
-    let face = faces.get(photo)
+    let face = photo.marks ?? faces.get(photo)
     if (face)
       await image.decode().catch(() => undefined)
     else
@@ -60,8 +73,11 @@ export function comparePhotos(
     align.disabled = false
     if (face)
       faces.set(photo, face)
+    fit(face, orient)
+  }
+  function fit(face: FacePhoto | undefined, orient = false) {
     const match = face && view.matchView(face, orient)
-    if (mix.hidden)
+    if (align.hidden)
       return
     const matrix = match && matchPhoto(match.points, match.target, image.clientWidth, image.clientHeight, image.naturalWidth, image.naturalHeight)
     if (matrix) {
@@ -72,41 +88,75 @@ export function comparePhotos(
       align.textContent = '重试对齐'
     }
   }
-  align.onclick = () => void position(swift)
-  element('display').addEventListener('pointerdown', () => {
+  align.onclick = () => {
+    const photo = photos[current]
+    if (photo.marks)
+      view.snap(photo.angle!, photo.pitch)
+    void position(swift && !photo.marks)
+  }
+  display.addEventListener('pointerdown', (event) => {
     // Don't override a manual turn while local landmark detection is in flight.
-    if (align.disabled)
+    if (align.disabled && event.target instanceof HTMLCanvasElement)
       resetAlignment()
   }, { signal })
-  const observer = new ResizeObserver(() => {
-    if (!mix.hidden && image.style.transform)
-      void position()
-  })
+  // Keep the photo in register on a pinch, wheel zoom or resize. The
+  // original landmarks stay local and don't require a second detection.
+  function refit() {
+    if (!align.hidden && !align.disabled && image.style.transform)
+      fit(faces.get(photos[current]))
+  }
+  view.watchZoom(refit)
+  const observer = new ResizeObserver(refit)
   observer.observe(image)
   function blend() {
     image.style.opacity = String(opacity.valueAsNumber / 100)
     mix.querySelector('output')!.textContent = `${opacity.value}%`
   }
-  function overlay(on: boolean) {
-    overlap.textContent = on ? '并排' : '叠图'
-    overlap.setAttribute('aria-pressed', String(on))
-    mix.hidden = !on
-    align.hidden = !on
-    if (on) {
-      element('display').append(image)
-      opacity.value = '50'
-      blend()
-      if (swift || !photos[current].angle)
+  function mode(selected: HTMLButtonElement) {
+    const wasPaired = align.hidden
+    for (const option of [paired, slide, overlap])
+      option.setAttribute('aria-pressed', String(selected === option))
+    mix.hidden = selected !== overlap
+    align.hidden = selected === paired
+    image.style.removeProperty('opacity')
+    divider.remove()
+    layer.style.removeProperty('clip-path')
+    if (selected !== slide && restoreCompare) {
+      if (!signal.aborted && display.querySelector('[data-mode="material"][aria-pressed="true"]'))
+        display.querySelector<HTMLButtonElement>('[data-mode="compare"]')!.click()
+      restoreCompare = false
+    }
+    if (selected !== paired) {
+      if (wasPaired) {
+        display.append(layer)
+        layer.append(image)
+      }
+      if (selected === slide) {
+        // Only one divider should be active on the face at a time.
+        if (display.querySelector('[data-mode="compare"][aria-pressed="true"]')) {
+          restoreCompare = true
+          display.querySelector<HTMLButtonElement>('[data-mode="material"]')!.click()
+        }
+        display.append(divider)
+        setDivider(50)
+      }
+      else {
+        blend()
+      }
+      if (wasPaired && (swift || !photos[current].angle))
         void position(swift && photos[current].angle === undefined)
     }
     else {
       resetAlignment()
       mix.before(image)
-      image.style.removeProperty('opacity')
+      layer.remove()
+      opacity.value = '50'
     }
   }
   opacity.oninput = blend
-  overlap.onclick = () => overlay(!!mix.hidden)
+  paired.onclick = () => mode(paired)
+  overlap.onclick = () => mode(overlap)
+  slide.onclick = () => mode(slide)
 
   function release() {
     image.removeAttribute('src')
@@ -117,7 +167,7 @@ export function comparePhotos(
 
   function hide() {
     revision++
-    overlay(false)
+    mode(paired)
     release()
     reader.close()
     choices.replaceChildren()
@@ -161,7 +211,7 @@ export function comparePhotos(
     expand()
     if (photos === originals && photo.angle !== undefined)
       view.snap(photo.angle, photo.pitch)
-    if (photo.angle === undefined || (!mix.hidden && (swift || !photo.angle)))
+    if (photo.angle === undefined || (!align.hidden && (swift || !photo.angle)))
       void position(photo.angle === undefined)
   }
 
@@ -213,6 +263,7 @@ export function comparePhotos(
   signal.addEventListener('abort', () => {
     hide()
     observer.disconnect()
+    paired.onclick = slide.onclick = null
     align.onclick = null
     opacity.oninput = overlap.onclick = file.onchange = toggle.onclick = button('hide-reference').onclick = button('change-reference').onclick = null
   }, { once: true })

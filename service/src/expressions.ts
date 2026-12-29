@@ -9,14 +9,14 @@ import { neutral } from './pose.ts'
 
 // Keep the animated weights in the same order as the editable morphs.
 const shapes: [string, Channel, number, string[]][] = [
-  ['mouthSmile', 'smile', 1, ['Skin']],
-  ['mouthFrown', 'smile', -1, ['Skin']],
-  ['jawOpen', 'jaw', 1, ['Skin', 'teeth', 'gums', 'tongue']],
-  ['mouthPucker', 'pucker', 1, ['Skin']],
-  ['browInnerUp', 'brows', 1, ['Skin']],
-  ['browDown', 'brows', -1, ['Skin']],
-  ['eyeBlinkLeft', 'blinkL', 1, ['Skin', 'Eyelashes', 'Tearline']],
-  ['eyeBlinkRight', 'blinkR', 1, ['Skin', 'Eyelashes', 'Tearline']],
+  ['mouthSmile', 'smile', 1, ['Skin', 'Beard', 'Mustache']],
+  ['mouthFrown', 'smile', -1, ['Skin', 'Beard', 'Mustache']],
+  ['jawOpen', 'jaw', 1, ['Skin', 'teeth', 'gums', 'tongue', 'Beard', 'Mustache']],
+  ['mouthPucker', 'pucker', 1, ['Skin', 'Beard', 'Mustache']],
+  ['browInnerUp', 'brows', 1, ['Skin', 'left_brow', 'right_brow']],
+  ['browDown', 'brows', -1, ['Skin', 'left_brow', 'right_brow']],
+  ['eyeBlinkLeft', 'blinkL', 1, ['Skin', 'Eyelashes', 'Tearline', 'left_upper_lashes', 'left_lower_lashes']],
+  ['eyeBlinkRight', 'blinkR', 1, ['Skin', 'Eyelashes', 'Tearline', 'right_upper_lashes', 'right_lower_lashes']],
 ]
 
 function delta(values: ArrayLike<number>, base: Float32Array) {

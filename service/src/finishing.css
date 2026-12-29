@@ -1,7 +1,7 @@
 /* The model, the split line and the camera controls stay attached when the
    entire result moves into the full-screen dialog. */
 .stage:has(#result:not([hidden])) { padding: 0; display: grid; border: 0; background: transparent; box-shadow: none; }
-#result { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; }
+#result { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; container: result / inline-size; }
 #result #display {
   --pad: 1rem;
   min-height: clamp(31rem, 70svh, 46rem);
@@ -29,7 +29,7 @@
 #expand-result { top: 1rem; right: 1rem; }
 .model-tools { top: var(--pad); left: var(--pad); }
 .model-tools button { padding-inline: .88rem; }
-.model-actions, #view-settings {
+.model-actions {
   bottom: var(--pad);
   left: 50%;
   transform: translateX(-50%);
@@ -56,9 +56,11 @@
   z-index: 4;
   border-radius: 1.1rem;
   background: #111928ed;
-  bottom: calc(var(--pad) + 3.4rem);
-  width: min(19rem, 100% - 1.3rem);
-  max-height: calc(100% - 5.2rem);
+  top: 4.3rem;
+  right: .82rem;
+  width: 16.4rem;
+  max-height: calc(100% - 8.6rem);
+  color: #f0f3f9;
   overflow: auto;
   text-align: left;
   font-size: .84rem;
@@ -66,6 +68,9 @@
 }
 .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: .3rem; margin-bottom: .8rem; }
 .presets button { background: #ffffff12; padding-block: .4rem; border-radius: .55rem; }
+.light-presets { grid-template-columns: repeat(auto-fit, minmax(3.05rem, 1fr)); margin-block: .84rem .3rem; }
+.presets [aria-pressed='true'] { background: #ffe4cd; color: #28170c; }
+.save-light { display: flex; align-items: center; gap: .44rem; color: #ffc499; margin: .25rem auto .7rem; }
 .backdrops { display: flex; align-items: center; gap: .8rem; padding-right: .2rem; }
 .backdrops button { width: 1.6rem; aspect-ratio: 1; border-radius: 50%; border: 1px solid #ffffff24; }
 .backdrops [aria-pressed='true'] { box-shadow: 0 0 0 2px #111928, 0 0 0 3px #ffbf91; }
@@ -279,4 +284,28 @@ dialog .deliverables label { padding-inline: clamp(.5rem, 10vw - 1.5rem, 1.1rem)
 }
 @media (max-height: 28rem) and (orientation: landscape) {
   #contact-sheet { width: min(94vw, 30rem); }
+}
+
+#result:has(#view-settings:not([hidden])) .zoom-tools { display: none; }
+#result .presets [aria-pressed='true']:hover { color: #28170c; }
+@container result (min-width: 39rem) {
+  #display:has(+ #view-settings:not([hidden])) canvas { transform: translateX(-8rem); }
+  #display:has(+ #view-settings:not([hidden])) .model-split { transform: translateX(-8rem); }
+  #display:has(+ #view-settings:not([hidden])) .model-actions { z-index: 5; }
+}
+@container result (max-width: 38.999rem) {
+  #view-settings {
+    position: relative;
+    inset: auto;
+    margin-top: .5rem;
+    padding: .8rem 1rem;
+    width: 100%;
+    max-height: min(20rem, 42svh);
+    background: #1c2636;
+  }
+  #view-settings .row, #view-settings label { flex-wrap: nowrap; gap: .52rem; }
+  #view-settings label { margin-block: .22rem; }
+  #view-settings .presets { margin-block: .35rem; }
+  #view-settings .save-light { margin-block: .3rem; }
+  #view-settings .geometry-counts { padding-top: .3rem; }
 }

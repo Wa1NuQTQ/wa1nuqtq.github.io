@@ -1,24 +1,37 @@
+import type { Project } from './catalog'
 import type { Task } from './request'
 import type { TrialEdits } from './samples'
 import type { ReferencePhoto } from './upload'
 import { accessPanel } from './access'
+import { catalog } from './catalog'
 import { consultation } from './consult'
 import { setupDeliveryOptions } from './deliverables'
 import { icon } from './icons'
+import { intake } from './intake'
 import { inspectHead } from './model'
-import { pricing, views } from './pricing'
-import { button, element, errorText, history, input, note, remove, RequestError, status, submit, verify } from './request'
+import { price, pricing, views } from './pricing'
+import { button, element, errorText, history, input, note, remove, RequestError, status, submit } from './request'
 import { delivery } from './results'
 import { sampleShelf, trialModel } from './samples'
 import { showcase } from './showcase'
 import { uploader } from './upload'
 
-const stages = ['references', 'geometry', 'material', 'hair', 'export']
-const labels = { queued: '排队中', running: '重建中', failed: '未完成', done: '查看模型' }
+const labels = { queued: '排队中', running: '处理中', failed: '未完成', done: '查看结果' }
+
+function description(job: Task) {
+  return job.project === 'onecap' ? views[job.mode].label : catalog[job.project].title
+}
 
 export function init() {
-  showcase()
-  setupDeliveryOptions()
+  const project = document.documentElement.dataset.project as Project
+  const head = project === 'onecap'
+  const video = project === 'eyegaze'
+  const service = catalog[project]
+  const media = video ? '视频' : '照片'
+  if (head) {
+    showcase()
+    setupDeliveryOptions()
+  }
   const desk = element('desk')
   const task = element('task')
   const records = element<HTMLDialogElement>('records')
@@ -27,20 +40,11 @@ export function init() {
   const progress = element<HTMLProgressElement>('progress')
   const start = button('submit-job')
   const steps = Array.from(document.querySelectorAll('#steps li'))
-  const nav = element('wallet').parentElement!
-  const online = document.documentElement.dataset.workbench?.split(',').includes('onecap')
-  const upload = uploader(update)
-  const access = accessPanel(() => views[upload.mode()].cost, (switched) => {
-    if (switched) {
-      if (!task.hidden)
-        exit()
-      if (!access.code())
-        upload.clear()
-      records.close()
-      element('jobs').replaceChildren()
-    }
-    update()
-  })
+  const nav = document.querySelector('header')!
+  const online = document.documentElement.dataset.workbench?.split(',').includes(project)
+  const upload = head ? uploader(update) : intake(project, update)
+  const quote = () => price(project, upload.mode())
+  const access = accessPanel(quote, accountChanged)
   let timer = 0
   let refreshJobs = 0
   let selected = ''
@@ -52,14 +56,27 @@ export function init() {
   let revision = 0
   let dispose: (() => void) | undefined
   let uploading = false
-  let checking = false
 
   for (const closer of document.querySelectorAll<HTMLButtonElement>('[data-close]'))
     closer.onclick = () => closer.closest('dialog')?.close()
 
+  function accountChanged(switched: boolean) {
+    if (switched) {
+      order.close()
+      deletion.close()
+      if (desk.hidden && !sample)
+        reset(true)
+      if (!access.code())
+        upload.clear()
+      records.close()
+      element('jobs').replaceChildren()
+    }
+    update()
+  }
+
   function update() {
     const balance = access.balance()
-    const cost = views[upload.mode()].cost
+    const cost = quote()
     const available = balance ? balance.remaining - balance.held : 0
     const stopped = !online || balance?.available === false || balance?.paused || balance?.expired
     const short = balance && !balance.held && available < cost
@@ -71,15 +88,15 @@ export function init() {
     button('top-up').hidden = local
     element('local-only').hidden = !local
     start.disabled = uploading || (!balance?.held && (stopped || upload.busy()))
-    let label = '开始重建'
+    let label = video ? '估计视线' : '开始重建'
     if (balance?.held)
       label = '查看进度'
     else if (stopped)
       label = '暂停提交'
     else if (upload.busy())
-      label = '检查照片…'
+      label = `检查${media}…`
     else if (!ready)
-      label = upload.files().length ? '补充照片' : '选择照片'
+      label = upload.files().length ? '补充照片' : `选择${media}`
     else if (!balance)
       label = '领取或导入使用码'
     else if (short)
@@ -88,7 +105,10 @@ export function init() {
     note('estimate', !stopped ? '' : balance?.paused ? '使用码已暂停，请私聊核对。' : balance?.expired ? '使用码已过期。' : '暂停接收新任务，已有结果仍可查看。')
   }
 
-  function exit() {
+  const exit = () => reset(true)
+  const enter = () => reset(false)
+
+  function reset(landing: boolean) {
     sample = undefined
     edits = undefined
     fromShowcase = false
@@ -100,15 +120,23 @@ export function init() {
     references = []
     dispose?.()
     dispose = undefined
-    desk.hidden = false
-    task.hidden = true
+    desk.hidden = !landing
+    task.hidden = head && landing
     for (const key of ['steps', 'elapsed', 'reference', 'result', 'retry', 'download', 'another', 'remove', 'deadline', 'progress', 'task-warning'])
       element(key).hidden = true
     element('waiting').hidden = false
     note('entry-message')
     note('local-error')
+    if (landing && !head)
+      example()
     update()
     window.scrollTo(0, 0)
+  }
+
+  function example() {
+    element('waiting').hidden = true
+    element('result').hidden = false
+    dispose = delivery(project, '', '', 'sample', { example: true })
   }
 
   function phase(title: string, hint = '', spinning = true, index = -1) {
@@ -123,16 +151,16 @@ export function init() {
     access.sync(job.balance)
     button('retry').hidden = true
     note('reference', job.state === 'done' ? '' : `任务 ${job.ref}`)
-    note('task-head', views[job.mode].label)
+    note('task-head', description(job))
     const running = job.state === 'running'
     element('steps').hidden = !running
     if (running || job.state === 'queued') {
-      const index = stages.indexOf(job.stage ?? '')
+      const index = service.stages.findIndex(([key]) => key === job.stage)
       steps.forEach((step, i) => {
         step.className = i === index ? 'current' : i < index ? 'complete' : ''
         step.setAttribute('aria-current', i === index ? 'step' : 'false')
       })
-      const title = !running ? '等待处理' : index < 0 ? '启动重建' : steps[index].textContent!
+      const title = !running ? '等待处理' : index < 0 ? '正在准备' : steps[index].textContent!
       const extra = job.stage === 'references' ? `已完成 ${job.complete ?? 0} 张参考图` : ''
       phase(title, !running && job.ahead ? `前面还有 ${job.ahead} 个任务` : extra, true, index)
       note('elapsed', `已用时 ${Math.floor(job.elapsed / 60)} 分 ${job.elapsed % 60} 秒`)
@@ -140,11 +168,11 @@ export function init() {
       timer = window.setTimeout(poll, document.hidden ? 12000 : 2000)
       return
     }
-    button('another').hidden = job.state !== 'failed'
+    button('another').hidden = job.state !== 'failed' || job.balance.paused || job.balance.expired
     note('elapsed')
     if (job.state === 'failed') {
       references = []
-      phase('重建未完成', '未扣积分', false)
+      phase('处理未完成', '未扣积分', false)
       note('task-note', job.message)
       return
     }
@@ -195,18 +223,22 @@ export function init() {
 
   function open(job: Task, photos = job.id === selected ? references : []) {
     records.close()
-    exit()
+    if (job.project !== project) {
+      // Only a short display reference crosses routes. The destination resolves
+      // it within the current account, never from a credential in the URL.
+      location.assign(`${catalog[job.project].path}#task-${job.ref}`)
+      return
+    }
+    enter()
     selected = job.id
     references = photos
-    desk.hidden = true
-    task.hidden = false
     render(job)
     if (job.state === 'running')
       void poll()
   }
 
   records.onclose = () => clearTimeout(refreshJobs)
-  async function showJobs(resume = false, refresh = false) {
+  async function showJobs(resume = false, refresh = false, target?: string) {
     const code = access.code()
     if (!code) {
       element('account').addEventListener('close', () => {
@@ -227,10 +259,17 @@ export function init() {
       if (access.code() !== code || (!resume && !records.open))
         return
       if (resume) {
-        if (!selected && !uploading && !desk.hidden && jobs.length)
-          open(jobs[0])
-        else if (!jobs.length)
+        const job = target && target !== 'current'
+          ? jobs.find(item => item.ref === target && item.project === project)
+          : jobs.find(item => item.state === 'queued' || item.state === 'running')
+        if (job && !selected && deskIsActive() && (target !== 'current' || job.project === project)) {
+          open(job)
+        }
+        else if (!job) {
           await access.load()
+          if (target && target !== 'current')
+            note('entry-message', '此码下没有这项任务，或结果已到期。')
+        }
         return
       }
       if (!jobs.length) {
@@ -250,11 +289,11 @@ export function init() {
           const detail = document.createElement('span')
           const name = document.createElement('strong')
           const time = document.createElement('small')
-          name.textContent = views[job.mode].label
+          name.textContent = `${catalog[job.project].name} · ${description(job)}`
           const when = new Date(job.created).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
           time.textContent = `${when} · ${job.ref}`
           detail.append(name, time)
-          row.append(icon('cube'), detail, document.createElement('span'), icon('next'))
+          row.append(icon(job.project === 'eyegaze' ? 'video' : 'cube'), detail, document.createElement('span'), icon('next'))
           list.append(row)
         }
         previous.delete(job.id)
@@ -282,7 +321,8 @@ export function init() {
   start.onclick = () => {
     const balance = access.balance()
     const mode = upload.mode()
-    const { cost, label } = views[mode]
+    const cost = quote()
+    const label = head ? views[mode].label : service.title
     if (balance?.held)
       return showJobs(true)
     if (!upload.ready())
@@ -293,35 +333,39 @@ export function init() {
     note('order-mode', label)
     note('order-price', `${cost} 积分 · ¥${cost / pricing.pointsPerYuan}`)
     note('after', `完成后剩余 ${balance.remaining - cost} 积分`)
-    note('requests', views[mode].count === 2 ? '通常付费生图 3 次，最多 4 次，积分不变。' : '共 3 次付费生图。')
-    input('authorized').checked = input('paid').checked = false
+    if (head) {
+      note('requests', views[mode].count === 2 ? '通常付费生图 3 次，最多 4 次，积分不变。' : '共 3 次付费生图。')
+      input('paid').checked = false
+    }
+    input('authorized').checked = false
     button('confirm-submit').disabled = true
     order.showModal()
   }
   order.onclose = () => element('review-photos').replaceChildren()
   order.onchange = () => {
-    button('confirm-submit').disabled = !input('authorized').checked || !input('paid').checked
+    button('confirm-submit').disabled = !input('authorized').checked || (head && !input('paid').checked)
   }
   button('confirm-submit').onclick = async () => {
-    if (!order.open || uploading || !upload.ready() || !input('authorized').checked || !input('paid').checked)
+    if (!order.open || uploading || !upload.ready() || !input('authorized').checked || (head && !input('paid').checked))
       return
     order.close()
-    exit()
+    enter()
     uploading = true
     nav.inert = true
-    desk.hidden = true
-    task.hidden = false
     button('exit-studio').disabled = true
-    phase('上传照片', '0%')
-    note('task-head', views[upload.mode()].label)
+    phase(`上传${media}`, '0%')
+    note('task-head', head ? views[upload.mode()].label : service.title)
     note('task-note', '请先保持页面打开。')
     progress.hidden = false
     progress.value = 0
     try {
-      const job = await submit(access.code(), upload.mode(), upload.files(), (percent) => {
+      const code = access.code()
+      const job = await submit(code, project, upload.mode(), upload.files(), (percent) => {
         progress.value = percent
-        phase(percent < 100 ? '上传照片' : '检查照片', `${percent}%`)
+        phase(percent < 100 ? `上传${media}` : `检查${media}`, `${percent}%`)
       })
+      if (access.code() !== code)
+        return
       const photos = upload.references()
       upload.clear()
       open(job, photos)
@@ -343,13 +387,11 @@ export function init() {
     if (!deskIsActive() && !sample)
       return
     const session = card === sample ? edits : {}
-    exit()
+    enter()
     sample = card
     edits = session
     fromShowcase = expressions
     fullResolution = high
-    desk.hidden = true
-    task.hidden = false
     const name = card.dataset.sample!
     const control = new AbortController()
     dispose = () => control.abort()
@@ -386,36 +428,39 @@ export function init() {
         progress.hidden = true
     }
   }
-  sampleShelf(trial)
   const tryPose = () => trial(document.querySelector<HTMLElement>('[data-sample="Juniper"]')!, true)
-  button('try-pose').onclick = tryPose
-  button('sample-quality').onclick = () => sample && trial(sample, false, !fullResolution)
-  consultation(() => sample?.dataset.sample)
+  if (head) {
+    sampleShelf(trial)
+    button('try-pose').onclick = tryPose
+    button('sample-quality').onclick = () => sample && trial(sample, false, !fullResolution)
+    consultation(() => sample?.dataset.sample)
+  }
   const local = input('local-model')
   button('open-model').onclick = () => local.click()
   local.onchange = async () => {
-    const file = local.files?.[0]
+    const files = Array.from(local.files || [])
+    const file = head ? files.find(f => /\.glb$/i.test(f.name)) : files[0]
+    const environment = files.find(f => /\.hdr$/i.test(f.name))
     local.value = ''
-    if (!file)
+    if (!files.length)
       return
     note('local-error')
     try {
-      if (file.size > 256 * 1024 * 1024)
-        throw new Error('头模大小超过限制。')
-      await inspectHead(file)
+      if (!file || file.size > 256 * 1024 * 1024 || (environment && environment.size > 16 * 1024 * 1024))
+        throw new Error('文件大小或格式不合适。')
+      if (head)
+        await inspectHead(file)
       if (!deskIsActive())
         return
-      exit()
-      desk.hidden = true
-      task.hidden = false
+      enter()
       element('waiting').hidden = true
       element('result').hidden = false
-      note('task-head', '本地头模')
-      note('task-note')
-      dispose = delivery('onecap', '', '', 'local', { local: file })
+      note('task-head', head ? '本地头模' : video ? '本地视频' : '本地人脸')
+      note('task-note', '仅在本机打开')
+      dispose = delivery(project, '', '', 'local', { local: file, environment })
     }
     catch {
-      note('local-error', '请打开 OneCap 导出的原始头模 GLB（最大 256 MB）。')
+      note('local-error', head ? '请选择原始 GLB（≤ 256 MB），可同时选取对应的 HDR（≤ 16 MB）。' : video ? '请选择 MP4 视频。' : '请选择 SwiftCap 导出的 ZIP 文件。')
     }
   }
 
@@ -429,7 +474,10 @@ export function init() {
       card.querySelector<HTMLButtonElement>('.sample-start')!.focus({ preventScroll: true })
     }
   }
-  button('another').onclick = exit
+  button('another').onclick = () => {
+    exit()
+    upload.pick()
+  }
   button('remove').onclick = () => deletion.showModal()
   button('cancel-removal').onclick = () => deletion.close()
   button('confirm-delete').onclick = async () => {
@@ -453,23 +501,9 @@ export function init() {
   }
   // A top-up often arrives while the visitor is in QQ. Recheck on return
   // without resetting the selected images or sending anything for inference.
-  async function refresh() {
-    const balance = access.balance()
-    if (checking || !balance || !deskIsActive() || document.hidden)
-      return
-    checking = true
-    try {
-      const refreshed = await verify(access.code())
-      if (balance === access.balance() && deskIsActive())
-        access.sync(refreshed)
-    }
-    catch {
-      // Keep the last known balance until the next refresh. Submission
-      // always checks the live ledger before accepting any files.
-    }
-    finally {
-      checking = false
-    }
+  function refresh() {
+    if (!document.hidden && deskIsActive())
+      void access.refresh()
   }
   function deskIsActive() {
     return !uploading && !desk.hidden && !order.open
@@ -482,10 +516,22 @@ export function init() {
   }, 8000)
 
   upload.draw()
+  if (!head)
+    example()
   void access.load().then((ok) => {
-    if (location.hash === '#expressions' && deskIsActive())
+    if (head && location.hash === '#expressions' && deskIsActive()) {
       void tryPose()
-    else if (ok && access.balance()?.held)
-      void showJobs(true)
+    }
+    else if (location.hash.startsWith('#task-')) {
+      const ref = location.hash.slice(6)
+      window.history.replaceState(null, '', location.pathname)
+      if (ok)
+        void showJobs(true, false, ref)
+      else
+        note('entry-message', '请先导入原使用码，再打开「我的任务」。')
+    }
+    else if (ok && access.balance()?.held) {
+      void showJobs(true, false, 'current')
+    }
   })
 }

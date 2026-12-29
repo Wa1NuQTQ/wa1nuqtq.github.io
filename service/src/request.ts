@@ -2,7 +2,7 @@ import type { BodyOptions } from './body'
 import type { Project } from './catalog'
 import type { Mode } from './pricing'
 import type { HairStyle } from './strands'
-import { views } from './pricing'
+import { price } from './pricing'
 
 export interface Balance {
   id: string
@@ -101,10 +101,6 @@ export function account(action: 'current' | 'claim' | 'use' | 'forget', raw = ''
   return navigator.locks ? navigator.locks.request('onecap-claim', load) : load()
 }
 
-export async function verify(code: string): Promise<Balance> {
-  return (await request('code', code)).json()
-}
-
 export async function history(code: string): Promise<Task[]> {
   return (await (await request('history', code)).json()).jobs
 }
@@ -137,19 +133,20 @@ export function readModel(response: Response, progress?: (value: number) => void
   return new Response(stream, { headers: { 'Content-Type': 'model/gltf-binary' } }).blob()
 }
 
-export function submit(code: string, mode: Mode, files: File[], progress: (percent: number) => void) {
+export function submit(code: string, project: Project, mode: Mode, files: File[], progress: (percent: number) => void) {
   return new Promise<Task>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', '/api/jobs')
     xhr.responseType = 'json'
     xhr.timeout = 420000
     xhr.setRequestHeader('Authorization', `Bearer ${code}`)
-    xhr.setRequestHeader('X-Project', 'onecap')
-    xhr.setRequestHeader('X-Mode', mode)
-    xhr.setRequestHeader('X-Points', String(views[mode].cost))
+    xhr.setRequestHeader('X-Project', project)
+    if (project === 'onecap')
+      xhr.setRequestHeader('X-Mode', mode)
+    xhr.setRequestHeader('X-Points', String(price(project, mode)))
     xhr.setRequestHeader('X-Ticket', makeTicket())
     xhr.setRequestHeader('X-File-Sizes', files.map(file => file.size).join(','))
-    xhr.setRequestHeader('X-Consent', 'authorized,openai-images')
+    xhr.setRequestHeader('X-Consent', project === 'onecap' ? 'authorized,openai-images' : 'authorized')
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable)
         progress(Math.floor(event.loaded * 100 / event.total))

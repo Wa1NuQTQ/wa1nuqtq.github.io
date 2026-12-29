@@ -18,6 +18,7 @@ else
 
 let rows = []
 let refs = []
+const walletName = project => project === 'onecap' ? '通用积分' : `${names[project]} 次数码`
 let projects
 let pricing
 let editing
@@ -94,7 +95,7 @@ function draw() {
     }
     const state = row.pause === 'review' ? '待核账' : row.pause ? '已暂停' : expired(row) ? '已过期' : !projects.includes(row.project) ? '未启用' : row.pending ? '待充值' : row.held ? '使用中' : row.remaining ? '有效' : '已用完'
     write('h3', row.id)
-    write('.label', `${names[row.project]} · ${row.label || new Date(row.created).toLocaleDateString('zh-CN')}`)
+    write('.label', `${walletName(row.project)} · ${row.label || new Date(row.created).toLocaleDateString('zh-CN')}`)
     write('b', `${row.remaining} ${unit(row.project)}`)
     write('.stats', `已用 ${row.used} · 占用 ${row.held}`)
     write('.state', state)
@@ -128,25 +129,18 @@ async function request(body) {
 }
 
 function issueDefaults() {
-  const project = issue.elements.project.value
-  get('issue-unit').textContent = project === 'onecap' ? '初始积分' : '使用次数'
-  issue.elements.count.value = project === 'onecap' ? pricing.front : 1
-  issue.elements.count.max = limit(project)
+  issue.elements.count.value = pricing.front
+  issue.elements.count.max = limit('onecap')
 }
 
 function availability(data) {
   const { enabled } = data
   pricing = data.pricing
   const { pointsPerYuan, front, pair, triple } = pricing
-  get('rates').textContent = `1 元 = ${pointsPerYuan} 积分 · 单图 ${front} / 双图 ${pair} / 三视图 ${triple}`
-  const select = issue.elements.project
-  for (const option of select.options)
-    option.disabled = !enabled.includes(option.value)
-  if (!projects || !enabled.includes(select.value)) {
-    select.value = enabled[0] || ''
+  get('rates').textContent = `1 元 = ${pointsPerYuan} 积分 · OneCap ${front} / ${pair} / ${triple} · SwiftCap ${pricing.swiftcap} · EyeGaze ${pricing.eyegaze}`
+  if (!projects)
     issueDefaults()
-  }
-  projects = enabled
+  projects = enabled.length ? ['onecap', ...enabled] : []
   issue.querySelector('[type="submit"]').disabled = !projects.length
   get('inactive').hidden = !!projects.length
 }
@@ -177,7 +171,7 @@ function updateCard(data) {
     return
   const row = rows.find(item => item.id === card.dataset.id)
   const { id, project, remaining, expires } = row
-  const name = names[project]
+  const name = walletName(project)
   const balance = `${remaining} ${unit(project)}`
   get('created').textContent = `${name} · ${id} · ${balance}`
   reply.hidden = !data.origin || readOnly(row) || !remaining
@@ -209,7 +203,7 @@ async function execute(body, success = '') {
       const paid = body.amountJiao ? `已收 ¥${body.amountJiao / 10}，` : ''
       const verb = body.amountJiao ? '充值' : '赠送'
       const message = `${paid}编号 ${body.id} 已${verb} ${body.value} 积分，当前余额 ${rows.find(row => row.id === body.id).remaining} 积分。`
-      feedback(message, `OneCap · ${message}刷新余额即可使用。`)
+      feedback(message, `Walnut · ${message}刷新余额即可使用。`)
     }
     else {
       feedback(success)
@@ -294,7 +288,7 @@ function openRow(row) {
   const view = readOnly(row)
   const points = row.project === 'onecap'
   change.reset()
-  get('title').textContent = `${names[row.project]} · ${row.id}`
+  get('title').textContent = `${walletName(row.project)} · ${row.id}`
   get('summary').textContent = `余额 ${row.remaining} ${unit(row.project)} · 已用 ${row.used} · 占用 ${row.held}`
   get('fields').hidden = get('fields').disabled = view
   get('tabs').hidden = !points
@@ -308,7 +302,7 @@ function openRow(row) {
   method.querySelector('[value=add]').disabled = row.remaining >= limit(row.project)
   const { front, pair, triple } = pricing
   get('presets').replaceChildren()
-  for (const price of new Set([front, pair, triple, 200, 500])) {
+  for (const price of new Set([pricing.swiftcap, pricing.eyegaze, front, pair, triple, 200, 500])) {
     const button = document.createElement('button')
     button.textContent = `+${price}`
     button.type = 'button'
@@ -366,7 +360,7 @@ get('activity').ontoggle = async () => {
       const time = new Date(item.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
       line.textContent = `${time} · ${describeEvent(item, unit(current.project))}`
       if (item.ref)
-        line.textContent += ` · 任务 ${item.ref}`
+        line.textContent += ` · ${names[item.project]} ${item.ref}`
       if (item.attempts != null)
         line.textContent += ` · 生图回执 ${item.attempts} 条，完成 ${item.complete} 条`
       list.append(line)
@@ -437,7 +431,6 @@ change.addEventListener('submit', async (e) => {
   execute(body, `${id} 余额已调整。`)
 })
 get('cancel').onclick = () => dialog.close()
-issue.elements.project.onchange = issueDefaults
 issue.addEventListener('submit', async (e) => {
   e.preventDefault()
   if (!get('new').hidden && !await ask('生成新码？', '上一个完整码将无法找回，请先保存。'))

@@ -72,9 +72,10 @@ export async function trialModel(item: HTMLElement, high: boolean, signal: Abort
     const data = await readModel(response, mesh ? progress : undefined)
     return new File([data], name, { type: data.type })
   }
-  const [local, photo] = await Promise.all([
+  const [local, photo, environment] = await Promise.all([
     file(high ? item.dataset.high! : item.dataset.src!, `${item.dataset.sample}.glb`, true),
     file(image.src, 'portrait.webp'),
+    item.dataset.hdr ? file(item.dataset.hdr, 'Juniper.hdr').catch(() => undefined) : undefined,
   ])
   signal.throwIfAborted()
   const original = element<HTMLAnchorElement>('sample-original')
@@ -89,5 +90,5 @@ export async function trialModel(item: HTMLElement, high: boolean, signal: Abort
   }
   original.download = link.download
   original.querySelector('span')!.textContent = `下载${link.textContent!.trim()}`
-  return { local, references: [{ file: photo, angle: 0, label: '合成示例原图' }] }
+  return { local, environment, references: [{ file: photo, angle: 0, label: '合成示例原图' }] }
 }

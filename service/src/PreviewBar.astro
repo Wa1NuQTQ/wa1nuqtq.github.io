@@ -1,0 +1,53 @@
+---
+import GazeCredit from './GazeCredit.astro'
+import Icon from './Icon.astro'
+import poster from './media/gaze-cover.webp?url'
+import video from './media/gaze.mp4?url'
+import face from './media/swift-face.zip?url'
+import spin from './media/swift-turntable.mp4?url'
+import preview from './media/swift-turntable.webp?url'
+
+interface Props { project: 'swiftcap' | 'eyegaze' }
+const { project } = Astro.props
+const shots = import.meta.glob('./media/angle-*.webp', { eager: true, import: 'default', query: '?url' })
+const positions = [[0, 0], [-21, 0], [21, 0], [-38, 0], [38, 0], [-56, 0], [56, 0], [0, 17]]
+---
+{project === 'swiftcap' && (
+  <div class="exhibit" id="swift-example" data-src={face} data-movie={spin} data-poster={preview} hidden>
+    <div id="frame-strip" role="group" aria-label="按示例照片旋转模型">
+      {positions.map(([angle, pitch], index) => (
+        <button type="button" aria-pressed={index === 0 ? 'true' : 'false'} data-angle={angle} data-pitch={pitch} title={`切换视角 ${index + 1}`}>
+          <img src={shots[`./media/angle-${index}.webp`] as string} alt={`视角 ${index + 1}`} width="92" height="92" />
+        </button>
+      ))}
+    </div>
+    <div class="row sample-source">
+      <span>合成人像 · 8 个视角</span>
+      <a href={face} download="SwiftCap-Juniper.zip"><Icon name="download" />下载示例</a>
+    </div>
+  </div>
+)}
+{project === 'eyegaze' && (
+  <div class="exhibit" id="gaze-player" data-src={video} data-poster={poster} hidden>
+    <div class="gaze-controls">
+      <button type="button" id="gaze-play" class="round" aria-label="播放"><Icon name="play" /><Icon name="pause" /></button>
+      <time id="gaze-elapsed">0:00</time>
+      <input type="range" min="0" max="1" value="0" step="0.01" id="gaze-timeline" aria-label="播放进度" />
+      <time id="gaze-duration">0:00</time>
+      <select id="gaze-speed" aria-label="播放速度">
+        {[0.25, 0.5, 1, 1.5, 2].map(speed => <option value={speed} selected={speed === 1}>{speed}×</option>)}
+      </select>
+    </div>
+    <div class="row sample-source">
+      <div class="eye-key"><span>右眼</span><span>左眼</span></div>
+      <button type="button" id="source-credit" aria-haspopup="dialog">示例来源</button>
+    </div>
+    <dialog id="credit-info" aria-labelledby="credit-title">
+      <div class="row">
+        <h2 id="credit-title">示例来源</h2>
+        <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
+      </div>
+      <GazeCredit />
+    </dialog>
+  </div>
+)}

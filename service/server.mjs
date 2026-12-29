@@ -21,8 +21,8 @@ const types = {
   '.task': 'application/octet-stream',
   '.mp4': 'video/mp4',
   '.webp': 'image/webp',
-  '.csv': 'text/csv; charset=utf-8',
   '.glb': 'model/gltf-binary',
+  '.hdr': 'image/vnd.radiance',
   '.blend': 'application/octet-stream',
   '.fbx': 'application/octet-stream',
   '.obj': 'application/octet-stream',
@@ -86,12 +86,16 @@ async function publicSamples(folder) {
 // checkout, result directories, raw Markdown or an Astro development server.
 async function publicPage(config, req, res, native) {
   const path = req.url.split('?', 1)[0]
-  if (['/demos', '/demos/'].includes(path)) {
+  if (['/demos', '/demos/', '/onecap', '/onecap/'].includes(path)) {
     res.writeHead(302, { Location: '/' })
     res.end()
   }
-  else if (path === '/') {
-    const page = await readFile(join(config.dist, 'index.html'), 'utf8')
+  else if (path === '/swiftcap' || path === '/eyegaze') {
+    res.writeHead(302, { Location: `${path}/` })
+    res.end()
+  }
+  else if (['/', '/swiftcap/', '/eyegaze/'].includes(path)) {
+    const page = await readFile(join(config.dist, path, 'index.html'), 'utf8')
     const sizes = [...config.downloads].map(([key, value]) => `${key}=${value.size}`).join(',')
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
     html(res, page.replace('<html ', `<html data-samples="${sizes}" data-workbench="${config.enabled.join(',')}" ${native.ready ? 'data-native="yes" ' : ''}`))
@@ -103,7 +107,7 @@ async function publicPage(config, req, res, native) {
     const { file, path: original } = config.downloads.get(path)
     await serveFile(res, original, file, undefined, req)
   }
-  else if (/^\/_astro\/(?:trial-(?:juniper|reed|ash)\.[\w-]+\.glb|face_landmarker[.-][\w-]+\.task|vision_wasm_module_internal[.-][\w-]+\.wasm)$/.test(path)) {
+  else if (/^\/_astro\/(?:juniper-light\.[\w-]+\.hdr|swift-face\.[\w-]+\.zip|trial-(?:juniper|reed|ash)\.[\w-]+\.glb|face_landmarker[.-][\w-]+\.task|vision_wasm_module_internal[.-][\w-]+\.wasm)$/.test(path)) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
     await serveFile(res, join(config.dist, path))
   }
@@ -112,7 +116,7 @@ async function publicPage(config, req, res, native) {
       res.setHeader('Content-Security-Policy', 'default-src \'none\'; script-src \'self\' \'wasm-unsafe-eval\'; connect-src \'self\'')
     if (path.startsWith('/_astro/'))
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
-    await serveFile(res, join(config.dist, path))
+    await serveFile(res, join(config.dist, path), undefined, undefined, path.endsWith('.mp4') ? req : undefined)
   }
   else {
     throw new DemoError(404, '未找到页面。')
@@ -136,7 +140,7 @@ function routes(config, store, queue, native) {
       res.setHeader('Set-Cookie', `${cookieName}=; Max-Age=0; ${cookieFlags}`)
       return send(res, { forgotten: true })
     }
-    const available = config.enabled.includes('onecap') && !queue.control.signal.aborted
+    const available = config.enabled.length > 0 && !queue.control.signal.aborted
     let code = saved
     if (req.url === '/api/claim/current' && !saved)
       return send(res, { code: '', balance: null })
@@ -147,7 +151,7 @@ function routes(config, store, queue, native) {
       requireThat(!saved || saved === code, 409, '请先保存并退出当前使用码。')
     }
     if (!code) {
-      requireThat(available, 503, 'OneCap 暂停领取，请稍后重试。')
+      requireThat(available, 503, '暂停领取，请稍后重试。')
       const now = Date.now()
       for (const [address, limit] of newClaims) {
         if (limit.until <= now)
@@ -162,7 +166,7 @@ function routes(config, store, queue, native) {
     let balance
     try {
       balance = store.verify(code)
-      requireThat(balance.project === 'onecap', 403, '请使用 OneCap 专属码。')
+      requireThat(balance.project === 'onecap', 403, '请使用通用积分码。')
     }
     catch (error) {
       if (!saved || !(error instanceof DemoError) || error.status !== 403)
@@ -175,23 +179,23 @@ function routes(config, store, queue, native) {
   }
 
   async function submit(req, res, code) {
+    const project = req.headers['x-project']
     const receipt = ticketHash(req.headers['x-ticket'] || '')
     const existing = store.byReceipt(receipt)
     if (existing) {
-      requireThat(existing.code === code.id, 409, '请重新开始提交。')
+      requireThat(existing.code === code.id && existing.project === project, 409, '请重新开始提交。')
       res.setHeader('Connection', 'close')
       return send(res, { ...store.status(existing), id: existing.id })
     }
-    const project = code.project
+    requireThat(code.project === 'onecap' || code.project === project, 403, '旧次数码仅限原项目使用。')
     requireThat(config.enabled.includes(project) && !queue.control.signal.aborted, 503, '该项目当前暂停接收任务。')
-    requireThat(req.headers['x-project'] === project, 403, '使用码和所选项目不一致。')
     requireThat(req.headers['x-consent'] === (project === 'onecap' ? 'authorized,openai-images' : 'authorized'), 400, '请先确认有权使用这份数据，并同意相应处理。')
     const mode = project === 'onecap' ? req.headers['x-mode'] : 'front'
-    if (project === 'onecap') {
+    if (code.project === 'onecap') {
       requireThat(mode && req.headers['x-points'], 409, '计费规则已更新，请刷新页面再提交。')
       requireThat(req.headers['x-points'] === String(jobPrice(project, mode)), 409, '积分报价已变化，请刷新页面重新确认。')
     }
-    store.canSubmit(code, mode)
+    store.canSubmit(code, mode, project)
     requireThat(!uploading.has(code.id), 409, '这个码正在上传，请勿重复提交。')
     requireThat(uploading.size < 2, 503, '有人正在上传，请稍后重试。')
     const sizes = fileSizes(project, req.headers, mode)
@@ -210,7 +214,7 @@ function routes(config, store, queue, native) {
       await prepareInputs(project, work, signal, mode)
       signal.throwIfAborted()
       requireThat(!store.byReceipt(receipt), 409, '此任务已提交。')
-      store.reserve(id, receipt, code.id, mode)
+      store.reserve(id, receipt, code.id, mode, project)
       accepted = true
       queue.kick()
       send(res, { ...store.status(store.byReceipt(receipt)), id }, 202)
@@ -240,12 +244,13 @@ function routes(config, store, queue, native) {
     await noBody(req)
     if (path === '/api/code') {
       const code = store.verify(raw)
-      return send(res, { ...code, available: config.enabled.includes(code.project) && !queue.control.signal.aborted })
+      const enabled = code.project === 'onecap' ? config.enabled.length > 0 : config.enabled.includes(code.project)
+      return send(res, { ...code, available: enabled && !queue.control.signal.aborted })
     }
 
     if (path === '/api/history') {
       const code = store.verify(raw)
-      requireThat(code.project === 'onecap', 403, '请使用 OneCap 专属码。')
+      requireThat(code.project === 'onecap', 403, '请使用通用积分码。')
       return send(res, { jobs: store.history(code.id) })
     }
 

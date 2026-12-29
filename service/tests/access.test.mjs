@@ -154,7 +154,7 @@ test('端口被占用时不启动排队的付费任务', async (t) => {
   }
 })
 
-test('OneCap 使用独立工作目录，只交付头模，生图回执只计数', async (t) => {
+test('OneCap 使用独立工作目录，交付头模和配套环境光，生图回执只计数', async (t) => {
   const { state } = await setup(t)
   const one = join(state, 'fixture')
   const work = join(state, 'work')
@@ -177,10 +177,13 @@ do
 done
 printf 'private parameters' > "$4/head.npz"
 printf 'model for download' > "$4/head.glb"
+printf 'environment' > "$4/head.hdr"
 `, { mode: 0o700 })
   await execute({ one, enabled: ['onecap'], gpu: '1' }, 'onecap', state, new AbortController().signal)
-  assert.deepEqual(results('onecap'), ['head.glb'])
+  assert.deepEqual(results('eyegaze'), ['gaze.mp4'])
+  assert.deepEqual(results('onecap'), ['head.glb', 'head.hdr'])
   assert.equal(await readFile(join(state, 'result/head.glb'), 'utf8'), 'model for download')
+  assert.equal(await readFile(join(state, 'result/head.hdr'), 'utf8'), 'environment')
   await assert.rejects(readFile(join(state, 'result/head.npz')), { code: 'ENOENT' })
   assert.deepEqual(await imageReceipts(state), { attempts: 3, complete: 3 })
 })

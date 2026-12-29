@@ -10,6 +10,7 @@ const names: Record<string, string> = {
   Skin_MetallicRoughness: '金属度与粗糙度',
   left_eye_BaseColor: '左眼',
   right_eye_BaseColor: '右眼',
+  diffuse: '漫反射',
   Skin_AO: '环境光遮蔽',
   Skin_Roughness: '粗糙度',
   Skin_Metallic: '金属度',
@@ -18,7 +19,7 @@ const names: Record<string, string> = {
 
 // Keep one full-size image decoded at a time. Channel extraction shares the
 // export worker so the inspector shows the very same maps as the download.
-export async function gallery(load: () => Promise<Blob>, signal: AbortSignal) {
+export async function gallery(load: () => Promise<Blob>, signal: AbortSignal, diffuse = false) {
   const dialog = element<HTMLDialogElement>('map-gallery')
   const tabs = element('maps')
   const frame = button('map-viewport')
@@ -118,7 +119,7 @@ export async function gallery(load: () => Promise<Blob>, signal: AbortSignal) {
     center(x, y)
   }
   try {
-    const files = await previewMaps(await load(), lifetime)
+    const files = diffuse ? [{ path: 'diffuse.png', blob: await load() }] : await previewMaps(await load(), lifetime)
     if (lifetime.aborted)
       return
     frame.hidden = !files.length
@@ -137,6 +138,6 @@ export async function gallery(load: () => Promise<Blob>, signal: AbortSignal) {
   }
   catch {
     if (!lifetime.aborted)
-      note('map-size', '无法读取贴图，可下载 GLB 在本地查看。')
+      note('map-size', '无法读取贴图，可下载结果在本地查看。')
   }
 }

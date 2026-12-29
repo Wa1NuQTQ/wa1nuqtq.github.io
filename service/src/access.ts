@@ -13,6 +13,41 @@ export function accessPanel(price: () => number, changed: (switched: boolean) =>
   let user: Account = { code: '', balance: null }
   let busy = false
   let edited = false
+  // Only an invalidation is broadcast. Each tab reads the same HttpOnly
+  // cookie through the original account endpoint.
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('walnut-wallet') : null
+  let refreshing = false
+  let pending = false
+
+  async function refresh() {
+    if (busy || refreshing) {
+      pending = true
+      return
+    }
+    const before = user
+    refreshing = true
+    try {
+      const current = await account('current')
+      if (!busy && before === user)
+        set(current)
+    }
+    catch {
+      // Keep the last reading offline. Submission always checks the ledger.
+    }
+    finally {
+      refreshing = false
+      if (pending && !busy) {
+        pending = false
+        void refresh()
+      }
+    }
+  }
+
+  channel?.addEventListener('message', refresh)
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted)
+      void refresh()
+  })
 
   function quote() {
     const amount = points.valueAsNumber
@@ -36,7 +71,7 @@ export function accessPanel(price: () => number, changed: (switched: boolean) =>
     if (!id || copyRequest.disabled)
       return
     const amount = points.valueAsNumber
-    const message = `你好，我想给 OneCap 充值。编号 ${id}，充值 ${amount} 积分（${amount / pricing.pointsPerYuan} 元）。`
+    const message = `你好，我想给 Walnut 充值。编号 ${id}，充值 ${amount} 积分（${amount / pricing.pointsPerYuan} 元）。`
     try {
       await navigator.clipboard.writeText(message)
       note('copied-request', '已复制，请在 QQ 私聊中粘贴。')
@@ -100,6 +135,8 @@ export function accessPanel(price: () => number, changed: (switched: boolean) =>
       const raw = action === 'use' ? credential.value.trim().replace(/\s/g, '') : action === 'forget' ? user.code : ''
       const next = await account(action, raw)
       set(next)
+      if (action !== 'current')
+        channel?.postMessage('changed')
       if (action === 'use' || action === 'forget')
         dialog.close()
       if (action === 'current' && dialog.open)
@@ -112,6 +149,10 @@ export function accessPanel(price: () => number, changed: (switched: boolean) =>
     }
     finally {
       busy = false
+      if (pending) {
+        pending = false
+        void refresh()
+      }
       dialog.inert = false
       for (const control of controls)
         control.disabled = false
@@ -163,11 +204,16 @@ export function accessPanel(price: () => number, changed: (switched: boolean) =>
   return {
     show,
     load,
+    refresh,
     code: () => user.code,
     balance: () => user.balance,
     sync: (balance: Balance) => {
-      if (balance.id === user.balance?.id)
-        set({ code: user.code, balance: { ...balance, available: user.balance.available } })
+      if (balance.id !== user.balance?.id)
+        return
+      const { remaining, held, available } = user.balance
+      set({ code: user.code, balance: { ...balance, available } })
+      if (remaining !== balance.remaining || held !== balance.held)
+        channel?.postMessage('changed')
     },
   }
 }

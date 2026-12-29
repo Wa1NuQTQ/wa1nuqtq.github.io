@@ -79,8 +79,7 @@ async function photo(input, output, index) {
   }
 }
 
-export async function transcode(input, output, filter, signal) {
-  const limits = filter ? ['-vf', filter, '-frames:v', String(videoSeconds * 30 + 1)] : []
+async function transcode(input, output, filter, signal) {
   await run('/usr/bin/ffmpeg', [
     '-nostdin',
     '-xerror',
@@ -100,7 +99,10 @@ export async function transcode(input, output, filter, signal) {
     '-an',
     '-sn',
     '-dn',
-    ...limits,
+    '-vf',
+    filter,
+    '-frames:v',
+    String(videoSeconds * 30 + 1),
     '-c:v',
     'libx264',
     '-preset',
@@ -117,11 +119,13 @@ export async function transcode(input, output, filter, signal) {
     '256M',
     output,
   ], { env: mediaEnv, signal })
-  if (!filter) {
-    const before = await probe(input, signal)
-    const after = await probe(output, signal)
-    requireThat(+before.nb_frames > 0 && +before.nb_frames === +after.nb_frames, 422, '标注视频导出不完整，未扣积分。')
-  }
+}
+
+export async function checkGaze(input, output, signal) {
+  const [before, after] = await Promise.all([probe(input, signal), probe(output, signal)])
+  requireThat(after.codec_name === 'h264' && +before.nb_frames > 0 && +after.nb_frames === +before.nb_frames
+    && before.width === after.width && before.height === after.height
+    && Math.abs(+after.duration - +before.duration) < 0.1, 422, '标注视频导出不完整，未扣积分。')
 }
 
 async function probe(path, signal) {

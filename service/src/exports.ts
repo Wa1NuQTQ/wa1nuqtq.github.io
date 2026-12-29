@@ -1,7 +1,7 @@
 import type { ExportFormat } from './deliverables'
 
 export type { ExportFormat }
-export type ExtraFiles = Partial<Record<'png' | 'blend' | 'fbx', Blob>>
+export type ExtraFiles = Partial<Record<'png' | 'blend' | 'fbx' | 'hdr', Blob>>
 export interface MapFile { path: string, blob: Blob }
 
 // A head can have millions of hair vertices. Keep conversion off the render

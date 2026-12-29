@@ -1,0 +1,142 @@
+---
+import type { Project } from './catalog'
+import { catalog, projects } from './catalog'
+import Consult from './Consult.astro'
+import Icon from './Icon.astro'
+import { pricing } from './pricing'
+import QQContact from './QQContact.astro'
+import Workbench from './Workbench.astro'
+import './studio.css'
+import './showcase.css'
+import './finishing.css'
+import './motion.css'
+import './samples.css'
+import './services.css'
+
+interface Props { project: Project }
+const { project } = Astro.props
+const service = catalog[project]
+const head = project === 'onecap'
+const video = project === 'eyegaze'
+---
+
+<!doctype html>
+<html lang="zh-CN" data-project={project}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{service.name} · {service.title} | Walnut</title>
+    <link rel="icon" href="/onecap.svg" />
+  </head>
+  <body>
+    <main id="studio">
+      <header>
+        <div class="brand"><img src="/onecap.svg" alt="" width="58" height="46" />Walnut</div>
+        <h1>{service.name} · {service.title}</h1>
+        <div class="services" role="navigation" aria-label="切换项目">
+          {projects.map(id => (
+            <a href={catalog[id].path} aria-current={id === project ? 'page' : undefined} title={catalog[id].title}>
+              {catalog[id].name}
+            </a>
+          ))}
+        </div>
+        <nav aria-label="工作台">
+          {head && <button type="button" id="sample-jump" title="免费试用" aria-label="免费试用"><Icon name="cube" /><span>免费试用</span></button>}
+          <button id="open-model" type="button" title={head ? '打开本地头模' : video ? '打开视线视频' : '打开本地结果包'} aria-label={head ? '打开本地头模' : video ? '打开视线视频' : '打开本地结果包'}>
+            <Icon name="open" /><span>{head ? '打开头模' : '打开结果'}</span>
+          </button>
+          <input hidden type="file" id="local-model" accept={head ? '.glb,.hdr' : video ? '.mp4' : '.zip'} multiple={head} />
+          <button type="button" id="history" aria-label="我的任务" title="我的任务" disabled><Icon name="history" /><span>我的任务</span></button>
+          <button id="wallet" class="wallet" type="button" disabled>
+            <Icon name="wallet" /><span id="balance">我的积分</span>
+          </button>
+        </nav>
+      </header>
+
+      <p id="local-error" role="alert" hidden></p>
+      {head && <slot />}
+      <Workbench project={project} />
+      {head && <Consult />}
+      <footer>
+        {head && <button type="button" class="plain" id="open-consult" aria-haspopup="dialog">定制咨询</button>}
+        <QQContact />
+        <QQContact chat />
+      </footer>
+
+      <dialog id="account" aria-labelledby="account-title">
+        <div class="row"><h2 id="account-title">我的积分</h2><button type="button" class="close" aria-label="关闭" data-close><Icon name="close" /></button></div>
+        <section id="signed-out">
+          <p class="note">三个项目共用一个码，换设备可用原码。</p>
+          <button type="button" id="claim-code" class="primary">领取使用码</button>
+          <form id="enter" method="post" autocomplete="off">
+            <label for="credential">已有使用码</label>
+            <div class="row">
+              <input id="credential" type="password" spellcheck="false" autocomplete="off" required maxlength="90" placeholder="粘贴完整使用码" />
+              <button type="submit" class="secondary">使用</button>
+            </div>
+          </form>
+        </section>
+        <section id="signed-in" hidden>
+          <div class="row balance-line"><strong id="credit"></strong><button type="button" class="link" id="refresh-balance">刷新余额</button></div>
+          <div class="row balance-notice" id="balance-notice" hidden>
+            <span id="added-credit" role="status"></span>
+            <button type="button" class="link" data-close>完成</button>
+          </div>
+          <div class="row number"><span>充值编号</span><code id="short-id"></code><button type="button" class="link" id="copy-id">复制编号</button></div>
+          <div id="recharge">
+            <div class="row"><strong>联系充值</strong><span class="note">1 元 = {pricing.pointsPerYuan} 积分</span></div>
+            <label class="recharge-amount">
+              <input id="recharge-points" type="number" inputmode="numeric" min="1" step="1" required aria-label="充值积分" />
+              积分 <output id="recharge-price" for="recharge-points"></output>
+            </label>
+            <p id="points-error" role="alert" hidden></p>
+            <button type="button" class="secondary" id="copy-request">复制充值信息</button>
+            <p id="copied-request" role="status" hidden></p>
+            <p class="note">私聊 <QQContact /> 时只发充值编号，不要发完整码。</p>
+          </div>
+          <details id="secret">
+            <summary>保存完整使用码</summary>
+            <code id="full-code" tabindex="0"></code>
+            <button type="button" class="link" id="copy-code">复制完整码</button>
+            <p class="note">换设备或网址时，粘贴原码即可。</p>
+          </details>
+          <button type="button" class="link" id="forget-code">退出此码</button>
+        </section>
+        <p id="account-error" role="alert" hidden></p>
+      </dialog>
+      <dialog id="forget-confirm" aria-labelledby="forget-title">
+        <h2 id="forget-title">已保存完整使用码？</h2>
+        <p>退出后需要粘贴原码才能找回积分和任务。</p>
+        <div class="actions">
+          <button type="button" class="secondary" data-close>取消</button>
+          <button type="button" class="primary" id="remove-code">确认退出</button>
+        </div>
+      </dialog>
+      <dialog id="records" aria-labelledby="record-title">
+        <div class="row"><h2 id="record-title">我的任务</h2><button type="button" class="close" aria-label="关闭" data-close><Icon name="close" /></button></div>
+        <p class="note">结果保留 24 小时</p>
+        <div id="jobs" role="status"></div>
+      </dialog>
+      <dialog id="confirm-job" aria-labelledby="order-title">
+        <h2 id="order-title">确认{video ? '分析' : '重建'}</h2>
+        <div id="review-photos"></div>
+        <div class="row order"><strong id="order-mode"></strong><strong id="order-price"></strong></div>
+        <p id="after"></p>
+        <label><input id="authorized" type="checkbox" />我有权上传并处理{video ? '这段视频' : '这些照片'}。</label>
+        {head && <label><input id="paid" type="checkbox" /><span>我同意将人像和参考图发送给 OpenAI Images 处理。<span id="requests"></span></span></label>}
+        <p class="note">成功后扣积分。任务结束后服务器删除{video ? '原视频' : '原照'}，结果保留 24 小时。</p>
+        <div class="actions">
+          <button type="button" class="secondary" data-close>取消</button>
+          <button type="button" id="confirm-submit" class="primary" disabled>确认提交</button>
+        </div>
+      </dialog>
+    </main>
+  </body>
+</html>
+
+<script>
+import { init } from './studio'
+
+init()
+</script>

@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>积分管理 · OneCap</title>
+    <title>积分管理 · Walnut</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/admin.css">
     <script type="module" src="/admin.js"></script>
   </head>
   <body>
     <header>
-      <strong>OneCap</strong>
+      <strong>Walnut</strong>
       <span>本机管理</span>
       <button id="lock" type="button">锁定</button>
     </header>
@@ -54,14 +54,8 @@
         <details id="manual">
           <summary>手动发码</summary>
           <form id="issue" autocomplete="off">
-            <label>项目
-              <select name="project">
-                <option value="onecap">OneCap</option>
-                <option value="swiftcap">SwiftCap</option>
-                <option value="eyegaze">EyeGaze</option>
-              </select>
-            </label>
-            <label><span id="issue-unit">初始积分</span><input type="number" inputmode="numeric" min="1" name="count" required></label>
+            <input type="hidden" name="project" value="onecap">
+            <label><span>初始积分</span><input type="number" inputmode="numeric" min="1" name="count" required></label>
             <label>有效天数<input type="number" inputmode="numeric" min="0" max="3650" placeholder="长期" name="days"></label>
             <label>备注（可选）<input name="label" type="text" placeholder="便于查找的代号" maxlength="40"></label>
             <button class="primary" type="submit">生成使用码</button>

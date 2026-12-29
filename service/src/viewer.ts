@@ -2,13 +2,9 @@ import type { Object3D } from 'three'
 import type { Outfit } from './model'
 import type { Pose, Take } from './pose'
 import {
-  AdditiveBlending,
   Box3,
   BufferAttribute,
-  DirectionalLight,
   DoubleSide,
-  HemisphereLight,
-  Light,
   LoadingManager,
   MathUtils,
   Mesh,
@@ -29,14 +25,18 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { expressionFile } from './expressions'
 import { save } from './finishing'
 import { icon } from './icons'
+import { lights, prepareMaterials, sourceLight } from './lighting'
+import trialLight from './media/juniper-light.hdr?url'
 import trial from './media/trial-juniper.glb?url'
 import { collar, inspectHead } from './model'
+import { note } from './request'
 import { canPose, faceRig } from './rig'
 import { contactSheet } from './sheet'
 import { splitter } from './split'
 import { simplifyStrands, strandLight } from './strands'
 
 export interface Viewer {
+  environment?: Blob
   capture: () => Promise<Blob>
   dress: (outfit: Outfit, reframe: boolean) => void
 }
@@ -109,42 +109,6 @@ function dispose(scene: Object3D) {
   }
 }
 
-// Screen-space refraction at the size of a pupil smears the iris. Draw the
-// cornea as a thin specular layer, leaving the physical GLB materials intact.
-function studioMaterials(object: Object3D) {
-  object.traverse((item) => {
-    if (!(item instanceof Mesh))
-      return
-    // Approximate occlusion inside the mouth. A hemisphere lamp otherwise
-    // lights the tongue as strongly as the cheeks, even behind closed lips.
-    if (['teeth', 'tongue', 'gums'].includes(item.name) && !item.geometry.hasAttribute('color')) {
-      const points = item.geometry.getAttribute('position')
-      const colors = new Float32Array(points.count * 3)
-      const tooth = item.name === 'teeth'
-      item.geometry.computeBoundingBox()
-      const front = item.geometry.boundingBox!.max.z
-      for (let i = 0; i < points.count; i++) {
-        const depth = front - points.getZ(i)
-        const falloff = Math.exp(-depth * 105)
-        const shade = tooth ? 0.08 + 0.45 * falloff : 0.014 + 0.18 * falloff
-        colors.fill(shade, 3 * i, 3 * i + 3)
-      }
-      item.geometry.setAttribute('color', new BufferAttribute(colors, 3))
-      item.material.vertexColors = true
-    }
-    if (!['Cornea', 'Tearline'].includes(item.material.name) || !item.material.transmission)
-      return
-    const glass = item.material
-    glass.transmission = 0
-    glass.color.set(0)
-    glass.transparent = true
-    glass.depthWrite = false
-    glass.blending = AdditiveBlending
-    glass.roughness = 0.21
-    glass.opacity = glass.name === 'Cornea' ? 0.68 : 0.14
-  })
-}
-
 function prepareHair(hair: Mesh) {
   const geometry = hair.geometry
   const source = geometry.index?.array ?? new Uint32Array()
@@ -189,13 +153,27 @@ function prepareHair(hair: Mesh) {
   }
 }
 
-export async function viewer(container: HTMLElement, head: boolean, load: LoadFile, signal: AbortSignal) {
+export async function viewer(container: HTMLElement, head: boolean, load: LoadFile, signal: AbortSignal, environment?: File | (() => Promise<Blob>)) {
   const object = await (head ? readHead(load) : readFace(load))
+  // Local names follow the model (e.g. Juniper.hdr). A server task can
+  // only request its own fixed file. Never fetch a URI from GLB metadata.
+  const source = typeof environment === 'function'
+    ? object.userData.environment === 'head.hdr' && !signal.aborted ? await environment().catch(() => undefined) : undefined
+    : environment
   if (signal.aborted) {
     dispose(object)
     return
   }
-  return stage(container, object, signal, head ? () => load('head.glb') : undefined)
+  const hdr = source ? await sourceLight(source).catch(() => undefined) : undefined
+  if (signal.aborted) {
+    hdr?.dispose()
+    dispose(object)
+    return
+  }
+  const model = stage(container, object, signal, head ? () => load('head.glb') : undefined, undefined, { hdr, source: hdr && source }, head ? undefined : () => load('diffuse.png'))
+  if (source && !hdr)
+    note('view-hint', '环境光未能读取，当前使用柔光。')
+  return model
 }
 
 export async function example(container: HTMLElement, signal: AbortSignal) {
@@ -204,12 +182,14 @@ export async function example(container: HTMLElement, signal: AbortSignal) {
     throw new Error('没有找到全身示例。')
   const glb = await response.blob()
   const mesh = await inspectHead(glb)
-  const [object, { body }, handColor] = await Promise.all([
+  const [object, { body }, handColor, hdr] = await Promise.all([
     readHead(async () => glb),
     import('./body'),
     mesh.handColor().catch(() => undefined),
+    fetch(trialLight, { signal }).then(res => res.blob()).then(sourceLight).catch(() => undefined),
   ])
   if (signal.aborted) {
+    hdr?.dispose()
     dispose(object)
     return
   }
@@ -218,27 +198,20 @@ export async function example(container: HTMLElement, signal: AbortSignal) {
     body: body({ height: 172, build: -0.45, color: '#426285', handColor }),
     hair: true,
   }
-  stage(container, object, signal, undefined, outfit)
+  stage(container, object, signal, undefined, outfit, { hdr })
 }
 
-function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, head?: () => Promise<Blob>, example?: Outfit) {
+function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, head?: () => Promise<Blob>, example?: Outfit, environment?: { hdr?: Awaited<ReturnType<typeof sourceLight>>, source?: Blob }, diffuse?: () => Promise<Blob>) {
   // Do not hold a WebGL context idle while a large GLB is downloading.
   const canvas = document.createElement('canvas')
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, head ? 1.5 : 2))
-  studioMaterials(object)
+  prepareMaterials(object, renderer)
   const scene = new Scene()
   scene.add(object)
   const hair = object.getObjectByName('Hair')
   const strands = hair instanceof Mesh ? prepareHair(hair) : undefined
   const detail = strands?.detail
-  if (!scene.getObjectByProperty('isLight', true)) {
-    const key = new DirectionalLight(0xFFFAF4, 1.8)
-    key.position.set(-3, 4, 5)
-    const rim = new DirectionalLight(0xD8E4FF, 1.25)
-    rim.position.set(3, 3.5, -4)
-    scene.add(key, rim, new HemisphereLight(0xFFFDF9, 0xC3CFDD, 1.82))
-  }
+  const lighting = lights(scene, renderer, environment?.hdr)
   const box = new Box3()
   const center = new Vector3()
   const size = new Vector3()
@@ -334,19 +307,20 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     const dim = Math.max(size.y / (1 - reserve), size.x * 1.14 / camera.aspect)
     return dim * 0.5 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + size.z * 0.2
   }
-  function reset(angle = 0) {
+  function reset(angle = 0, pitch = 0) {
     controls.target.copy(center)
     if (portrait)
       controls.target.set(0, 1.53, 0)
     if (performing)
       controls.target.set(0, 0.287, 0.035).multiplyScalar(outfit.scale).add(new Vector3(...outfit.offset))
-    camera.position.copy(controls.target).add(new Vector3(0, 0, distance()).applyAxisAngle(camera.up, MathUtils.degToRad(angle)))
+    camera.position.copy(controls.target).add(new Vector3(0, 0, distance()).applyAxisAngle(new Vector3(1, 0, 0), -MathUtils.degToRad(pitch)).applyAxisAngle(camera.up, MathUtils.degToRad(angle)))
     controls.update()
     render()
   }
   function applyStyle() {
     if (hair)
       hair.visible = outfit.hair && mode !== 'wire'
+    lighting.shadows()
     stats()
     render()
   }
@@ -354,8 +328,13 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     if (outfit.body)
       scene.remove(outfit.body)
     outfit = next
-    if (next.body)
+    if (next.body) {
+      next.body.traverse((part) => {
+        if (part instanceof Mesh)
+          part.castShadow = part.receiveShadow = true
+      })
       scene.add(next.body)
+    }
     object.position.fromArray(next.offset)
     object.scale.setScalar(next.scale)
     if (raw && positions && face instanceof Mesh) {
@@ -390,6 +369,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     }
     box.getCenter(center)
     box.getSize(size)
+    lighting.shadows(center, size.length() * 0.53)
     controls.minDistance = size.y * 0.19
     controls.maxDistance = size.length() * 8
     if (reframe || !old) {
@@ -427,17 +407,34 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     controls.update()
     render()
   }
-  const lights = new Map<Light, number>()
-  scene.traverse((node) => {
-    if (node instanceof Light)
-      lights.set(node, node.intensity)
-  })
-  light.oninput = () => {
-    for (const [lamp, intensity] of lights)
-      lamp.intensity = intensity * light.valueAsNumber / 100
-    settings.querySelector('output')!.textContent = `${light.value}%`
+  const heading = find<HTMLInputElement>('[data-light-direction]')
+  const choices = settings.querySelectorAll<HTMLButtonElement>('[data-light]')
+  const original = find('[data-light=original]')
+  const environmentFile = find('[data-save-light]')
+  original.hidden = !lighting.hasSource
+  environmentFile.hidden = !environment?.source
+  environmentFile.onclick = () => save(environment!.source!, 'head.hdr')
+  let useSource = false
+  function illuminate() {
+    lighting.apply(heading.valueAsNumber, light.valueAsNumber / 100, useSource)
+    light.nextElementSibling!.textContent = `${light.value}%`
+    heading.nextElementSibling!.textContent = `${heading.value}°`
+    for (const choice of choices) {
+      const current = useSource ? choice === original : choice.dataset.light === heading.value
+      choice.setAttribute('aria-pressed', String(current))
+    }
     render()
   }
+  for (const choice of choices) {
+    choice.onclick = () => {
+      useSource = choice === original
+      heading.value = useSource ? '0' : choice.dataset.light!
+      light.value = '100'
+      illuminate()
+    }
+  }
+  light.oninput = heading.oninput = illuminate
+  illuminate()
   function stats() {
     if (settings.hidden)
       return
@@ -461,7 +458,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       stats()
   }
   trigger.onclick = () => showSettings(!!settings.hidden)
-  container.addEventListener('keydown', (event) => {
+  document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !settings.hidden) {
       event.preventDefault()
       showSettings(false)
@@ -479,9 +476,9 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     render()
   }
   spin.onclick = () => rotate(!controls.autoRotate)
-  function snap(angle = 0) {
+  function snap(angle = 0, pitch = 0) {
     rotate(false)
-    reset(angle)
+    reset(angle, pitch)
   }
   function projectedEyes() {
     resize()
@@ -539,18 +536,19 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       divider.hidden = mode !== 'compare'
       if (!divider.hidden)
         setSplit(50)
-      light.disabled = mode === 'normal'
+      heading.disabled = light.disabled = mode === 'normal'
       applyStyle()
     }
   }
-  maps.hidden = !head
-  if (head) {
+  const textures = head ?? diffuse
+  maps.hidden = !textures
+  if (textures) {
     maps.onclick = async () => {
       rotate(false)
       showSettings(false)
       const { gallery } = await import('./gallery')
       if (!signal.aborted)
-        await gallery(head, signal)
+        await gallery(textures, signal, !!diffuse)
     }
   }
   function capture() {
@@ -558,7 +556,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     const ratio = renderer.getPixelRatio()
     try {
       detail?.(false)
-      renderer.setPixelRatio(1800 / Math.max(container.clientWidth, container.clientHeight))
+      renderer.setPixelRatio(2560 / Math.max(container.clientWidth, container.clientHeight))
       draw()
       return new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法保存预览图。')))
@@ -603,13 +601,13 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
         detail?.(moving || controls.autoRotate)
         render()
       }
-    }, snap, signal)
+    }, snap, signal, head ? 'OneCap' : 'SwiftCap')
   }
   snapshot.onclick = async () => {
     try {
       const blob = await capture()
       if (!signal.aborted)
-        save(blob, 'OneCap.png')
+        save(blob, head ? 'OneCap.png' : 'SwiftCap.png')
     }
     catch {
       snapshot.textContent = '重试存图'
@@ -642,6 +640,9 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       const previous = distance()
       lastW = w
       lastH = h
+      // Supersample fine hair on a 1x display. Cap the total framebuffer
+      // size for HiDPI, full-screen and mobile views.
+      renderer.setPixelRatio(Math.min(Math.max(1.7, window.devicePixelRatio), 2.5, Math.sqrt(2700000 / (w * h))))
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
@@ -675,6 +676,8 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     wire.dispose()
     normal.dispose()
     delete container.dataset.backdrop
+    settings.remove()
+    lighting.dispose()
     dispose(scene)
     renderer.dispose()
     renderer.forceContextLoss()
@@ -726,6 +729,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   }
   else {
     container.replaceChildren(canvas, tools)
+    container.after(settings)
   }
   dress(example ?? outfit, true)
   resize()
@@ -786,6 +790,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       pose: (value: Parameters<typeof rig.apply>[0], live: boolean) => {
         rig.apply(value)
         detail?.(live || moving || controls.autoRotate)
+        lighting.shadows()
         render()
       },
       film: (ctx?: CanvasRenderingContext2D) => {
@@ -798,6 +803,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
         performing = false
         film = undefined
         rig.reset()
+        lighting.shadows()
         controls.minDistance = near
         setLens(fov)
         camera.position.copy(look).multiplyScalar(distance()).add(target)
@@ -808,5 +814,5 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       },
     }
   }
-  return { dress, capture, snap, projectedEyes, perform: head && canPose(object) ? perform : null }
+  return { dress, capture, snap, projectedEyes, environment: environment?.source, perform: head && canPose(object) ? perform : null }
 }

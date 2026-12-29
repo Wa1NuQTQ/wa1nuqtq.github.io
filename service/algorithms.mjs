@@ -2,17 +2,18 @@ import { constants } from 'node:fs'
 import { access, lstat, mkdir, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
-import { DemoError } from './common.mjs'
-import { transcode } from './media.mjs'
+import sharp from 'sharp'
+import { DemoError, repo } from './common.mjs'
+import { checkGaze } from './media.mjs'
 import { run } from './process.mjs'
 import { catalog } from './src/catalog.ts'
 
 // Only named deliverables are reachable from HTTP. In particular, the OneCap
 // dataset, API records, fitted parameters and model weights never leave work/.
 const extras = {
-  onecap: [],
+  onecap: ['head.hdr'],
   swiftcap: ['mesh.obj', 'diffuse.png'],
-  eyegaze: ['gaze.png', 'eyes.png', 'review.mp4', 'selected.csv'],
+  eyegaze: [],
 }
 
 export function results(project) {
@@ -21,7 +22,7 @@ export function results(project) {
 
 export async function available(config) {
   const requirements = {
-    eyegaze: [config.eyePython, join(config.eye, 'EyeGaze.py'), ...['eye_landmarker.onnx', 'eye_visibility.onnx', 'face_landmarker.task', 'flame_face_model.npz', 'mediapipe_landmark_embedding.npz'].map(name => join(config.eye, 'models', name))],
+    eyegaze: [config.eyePython, join(config.eye, 'src/reconstruction.py'), join(config.eye, 'review/output.py'), ...['eye_landmarker.onnx', 'eye_visibility.onnx', 'face_landmarker.task', 'flame_face_model.npz', 'mediapipe_landmark_embedding.npz'].map(name => join(config.eye, 'models', name))],
     swiftcap: [
       config.swiftPython,
       join(config.swift, 'src/inference.py'),
@@ -60,7 +61,7 @@ export async function available(config) {
         for (const python of ['runtime/gnm/venv/bin/python', 'runtime/hair/bin/python3.10'])
           await access(join(config.one, python), constants.X_OK)
       }
-      if (project !== 'onecap')
+      if (project === 'swiftcap')
         await access('/usr/bin/zip', constants.X_OK)
       if (project === 'eyegaze') {
         await access('/usr/bin/ffmpeg', constants.X_OK)
@@ -148,9 +149,29 @@ function onecapInputs(work, mode) {
 const milestones = [
   ['Same-view head completion', 'references'],
   ['1/3  Head geometry', 'geometry'],
+  ['1/3  Head, eyes, lids and cameras', 'geometry'],
   ['2/3  Skin and lighting', 'material'],
+  ['2/3  Skin, cornea, iris and environment', 'material'],
   ['3/3  Eyes, lids, lashes and hair', 'hair'],
+  ['3/3  Brows, lashes, beard, tearline and export', 'hair'],
 ]
+
+// A geometry-only training checkpoint can run successfully but write a
+// constant 50% gray UV atlas. Never bill for an empty texture or invalid mesh.
+export async function checkFace(output) {
+  const obj = await readFile(join(output, 'mesh.obj'), 'utf8')
+  const vertices = obj.match(/^v .+$/gm)
+  if (!vertices?.length || vertices.some(v => !v.slice(2).split(/\s+/).every(n => Number.isFinite(Number(n))))
+    || !/^vt /m.test(obj) || !/^f /m.test(obj)) {
+    throw new DemoError(422, '网格不完整，请换一组照片。')
+  }
+  const pixels = await sharp(join(output, 'diffuse.png')).removeAlpha().raw().toBuffer()
+  const levels = new Set()
+  for (let i = 0; i < pixels.length && levels.size < 8; i += 83)
+    levels.add(pixels[i])
+  if (levels.size < 8)
+    throw new DemoError(422, '没有生成有效贴图，请联系我核对。')
+}
 
 export async function execute(config, project, folder, signal, mode = 'front', report) {
   const work = join(folder, 'work')
@@ -158,35 +179,57 @@ export async function execute(config, project, folder, signal, mode = 'front', r
   const result = join(folder, 'result')
   const env = computeEnv(config, work)
   await mkdir(result, { mode: 0o700 })
+  const progress = (stage) => {
+    try {
+      report?.(stage)
+    }
+    catch {
+      console.warn('进度更新失败，任务继续执行。')
+    }
+  }
+  const local = async (python, cwd, args, phases) => {
+    let last = -1
+    const onLine = (line) => {
+      const index = phases.findIndex(phase => line === `walnut:${phase}`)
+      if (index > last) {
+        last = index
+        progress(phases[index])
+      }
+    }
+    await run(python, ['-Bs', join(repo, 'service/inference.py'), project, ...args], { cwd, env, signal, seconds: 900, onLine })
+    progress('export')
+  }
   if (project === 'eyegaze') {
-    await run(config.eyePython, ['-Bs', 'EyeGaze.py', join(work, 'clip.mp4'), output], { cwd: config.eye, env, signal, seconds: 900 })
-    const rows = await readFile(join(output, 'selected.csv'), 'utf8')
-    if (!rows.split('\n').slice(1).some(row => /^\d+$/.test(row.split(',')[3])))
-      throw new DemoError(422, '没有找到双眼都清晰的有效画面。请正对镜头，改善光线后重试。')
-    await transcode(join(output, 'review.mp4'), join(result, 'review.mp4'), null, signal)
-    for (const file of ['eyes.png', 'gaze.png', 'selected.csv'])
-      await rename(join(output, file), join(result, file))
+    const gaze = join(result, catalog.eyegaze.bundle)
+    try {
+      await local(config.eyePython, config.eye, [join(work, 'clip.mp4'), gaze], ['tracking', 'eyes', 'pose', 'angles', 'drawing'])
+    }
+    catch (error) {
+      if (/No visible gaze/.test(error.diagnostic))
+        throw new DemoError(422, '没有检测到视线，请换一段双眼清晰可见的视频。')
+      throw error
+    }
+    await checkGaze(join(work, 'clip.mp4'), gaze, signal)
   }
   else if (project === 'swiftcap') {
     // nvdiffrast's compiled extension links against the host CUDA runtime.
     const cuda = env.CUDA_HOME || '/usr/local/cuda'
     env.LD_LIBRARY_PATH = [env.LD_LIBRARY_PATH, join(cuda, 'lib64')].filter(Boolean).join(':')
     const photos = Array.from({ length: catalog.swiftcap.count }, (_, i) => join(work, `${i}.png`))
-    await run(config.swiftPython, ['-Bs', '-m', 'src.inference', ...photos, '--checkpoint', config.checkpoint, '--output', output], { cwd: config.swift, env, signal, seconds: 900 })
+    try {
+      await local(config.swiftPython, config.swift, [config.checkpoint, output, ...photos], ['crops', 'views', 'mesh', 'texture'])
+    }
+    catch (error) {
+      if (/No face detected|Empty face mask/.test(error.diagnostic))
+        throw new DemoError(422, '有照片未识别到人脸，请检查侧脸角度和遮挡。')
+      throw error
+    }
+    await checkFace(output)
     for (const file of ['mesh.obj', 'diffuse.mtl', 'diffuse.png'])
       await rename(join(output, file), join(result, file))
   }
   else if (project === 'onecap' && config.enabled.includes('onecap')) {
     let last = -1
-    const progress = (stage) => {
-      try {
-        report?.(stage)
-      }
-      catch {
-        // A transient progress update must not interrupt a paid reconstruction.
-        console.warn('OneCap 进度更新失败，任务继续执行。')
-      }
-    }
     const onLine = (line) => {
       const index = milestones.findIndex(([marker]) => marker === line)
       if (index > last) {
@@ -198,13 +241,18 @@ export async function execute(config, project, folder, signal, mode = 'front', r
     await run(join(config.one, 'onecap'), ['run', ...onecapInputs(work, mode), '-o', output], { cwd: config.one, env, signal, seconds: 3600, onLine })
     progress('export')
     await rename(join(output, 'head.glb'), join(result, 'head.glb'))
+    // Older versions only emit GLB. The panorama is the sole optional file.
+    await rename(join(output, 'head.hdr'), join(result, 'head.hdr')).catch((error) => {
+      if (error.code !== 'ENOENT')
+        throw error
+    })
   }
   else {
     throw new Error('项目未开放。')
   }
 
-  if (project !== 'onecap') {
-    const files = project === 'eyegaze' ? extras.eyegaze : [...extras.swiftcap, 'diffuse.mtl']
+  if (project === 'swiftcap') {
+    const files = [...extras.swiftcap, 'diffuse.mtl']
     for (const file of files)
       await checkFile(join(result, file))
     await run('/usr/bin/zip', ['-0', '-q', '-X', catalog[project].bundle, ...files], { cwd: result, signal, env: { PATH: '/usr/bin:/bin' } })

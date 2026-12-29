@@ -2,11 +2,20 @@ import type { BufferAttribute, Object3D } from 'three'
 import type { Pose } from './pose'
 import { Euler, Mesh, Vector3 } from 'three'
 
+const splitLashes = ['left_upper_lashes', 'left_lower_lashes', 'right_upper_lashes', 'right_lower_lashes']
+const fibers = ['left_brow', 'right_brow', 'Mustache', 'Beard']
+// OneCap's new brow / lash / beard fibres are tubes of 9 hexagonal rings.
+const perFiber = 9 * 6
+
 // This rig targets the split, UV-seamed Skin in a OneCap GLB. Never apply
 // indexed landmarks to an arbitrary imported head or a different topology.
 export function canPose(object: Object3D) {
   const count = (name: string) => (object.getObjectByName(name) as Mesh | undefined)?.geometry?.getAttribute('position')?.count
-  return count('Skin') === 12608 && count('Eyelashes') === 4032 && count('Tearline') === 84
+  const lids = count('Eyelashes') === 4032 || splitLashes.every((part) => {
+    const n = count(part) ?? 0
+    return n >= 2 * perFiber && n % perFiber === 0
+  })
+  return count('Skin') === 12608 && lids && count('Tearline') === 84
     && count('left_eye') === 385 && count('right_eye') === 385
 }
 
@@ -58,18 +67,34 @@ function lipWeights(skin: Mesh, base: Float32Array) {
   return weld.map(i => smooth(-4, 4, top[i] - bottom[i]))
 }
 
-// Reconstruct the upper and lower lid curves from the base of the lashes.
-// They vary with the person's eye size and are different on the two sides.
-function eyelid(lashes: Float32Array, x: number, right: boolean, lower: boolean) {
-  const start = ((right ? 2 : 0) + Number(lower)) * 84 * 36
-  const end = start + 83 * 36
-  let i = start
-  while (i < end && Math.abs(lashes[i + 36]) < x)
-    i += 36
-  const j = Math.min(end, i + 36)
-  const left = Math.abs(lashes[i])
-  const t = Math.max(0, Math.min(1, (x - left) / Math.max(0.00001, Math.abs(lashes[j]) - left)))
-  return lashes[i + 1] * (1 - t) + lashes[j + 1] * t
+// Old scenes have four sets of 84 ribbons. Current scenes have independent
+// upper and lower lids with a person-specific number of roots.
+function lidCurves(object: Object3D) {
+  const combined = object.getObjectByName('Eyelashes') as Mesh | undefined
+  const curves = splitLashes.map((part, k) => {
+    const mesh = combined ?? object.getObjectByName(part) as Mesh
+    const attr = mesh.geometry.getAttribute('position')
+    const n = combined ? 84 : attr.count / perFiber
+    const roots = Array.from({ length: n }, (_, i) => {
+      const start = combined ? (k * n + i) * 12 : i * perFiber
+      return { x: Math.abs(attr.getX(start)), y: attr.getY(start) }
+    })
+    return roots.sort((a, b) => a.x - b.x)
+  })
+  return (x: number, right: boolean, lower: boolean) => {
+    const line = curves[(right ? 2 : 0) + Number(lower)]
+    let a = 0
+    let b = line.length - 1
+    while (b - a > 1) {
+      const mid = (a + b) >>> 1
+      if (line[mid].x <= x)
+        a = mid
+      else
+        b = mid
+    }
+    const t = Math.min(1, Math.max(0, (x - line[a].x) / Math.max(0.00001, line[b].x - line[a].x)))
+    return line[a].y * (1 - t) + line[b].y * t
+  }
 }
 
 const deg = Math.PI / 180
@@ -84,8 +109,7 @@ export function eyeAngles(pose: Pose, result = new Euler()) {
 export function faceRig(object: Object3D) {
   const rest = object.position.clone()
   const skin = object.getObjectByName('Skin') as Mesh
-  const lashes = object.getObjectByName('Eyelashes') as Mesh
-  const roots = lashes.geometry.getAttribute('position').array as Float32Array
+  const eyelid = lidCurves(object)
   const points = skin.geometry.getAttribute('position') as BufferAttribute
   const normal = skin.geometry.getAttribute('normal') as BufferAttribute
   const originalNormal = normal.array.slice()
@@ -101,7 +125,7 @@ export function faceRig(object: Object3D) {
   const changes: ((pose: Pose) => void)[] = []
   const restore: (() => void)[] = []
   // Deform small meshes only. Dense hair follows the rigid head transform.
-  for (const name of ['Skin', 'Eyelashes', 'Tearline', 'teeth', 'gums', 'tongue']) {
+  for (const name of ['Skin', 'Eyelashes', ...splitLashes, 'Tearline', 'teeth', 'gums', 'tongue']) {
     const mesh = object.getObjectByName(name)
     if (!(mesh instanceof Mesh))
       continue
@@ -115,13 +139,14 @@ export function faceRig(object: Object3D) {
     const blink = new Float32Array(attr.count)
     const lidDepth = new Float32Array(attr.count)
     const head = name === 'Skin'
+    const lash = name === 'Eyelashes' || splitLashes.includes(name)
     for (let i = 0; i < attr.count; i++) {
       const j = i * 3
       const x = base[j]
       const y = base[j + 1]
       const z = base[j + 2]
       const a = Math.abs(x)
-      if (!head && name !== 'Eyelashes' && name !== 'Tearline') {
+      if (!head && !lash && name !== 'Tearline') {
         jaw[i] = name === 'tongue' ? 0.82 : Number(i < attr.count / 2)
         continue
       }
@@ -147,18 +172,20 @@ export function faceRig(object: Object3D) {
 
       if (y < 0.269 || y > 0.326 || z < 0.088 || a > 0.055 || a < 0.01)
         continue
-      const root = name === 'Eyelashes' ? j - j % 36 : j
+      const root = name === 'Eyelashes' ? j - j % 36 : lash ? j - j % (3 * perFiber) : j
       const xLid = Math.abs(base[root])
-      const top = eyelid(roots, xLid, x < 0, false)
-      const bottom = eyelid(roots, xLid, x < 0, true)
-      const upper = name === 'Eyelashes' ? Math.floor(i / 1008) % 2 === 0 : name !== 'Tearline' && y > (top + bottom) / 2
+      const top = eyelid(xLid, x < 0, false)
+      const bottom = eyelid(xLid, x < 0, true)
+      const upper = name === 'Eyelashes'
+        ? Math.floor(i / 1008) % 2 === 0
+        : lash ? name.includes('_upper_') : name !== 'Tearline' && y > (top + bottom) / 2
       const edge = upper ? top : bottom
       const taper = smooth(0.014, 0.024, xLid) * smooth(0.052, 0.044, xLid)
       const falloff = head ? gaussian(y - edge, upper ? 0.010 : 0.007) * smooth(0.092, 0.106, z) : 1
       const gap = Math.max(0, top - bottom) * taper
       blink[i] = (upper ? -0.83 : 0.26) * gap * falloff
       lidDepth[i] = (upper ? 0.0017 : 0.0007) * taper * falloff
-      if (name === 'Eyelashes' && upper)
+      if (lash && upper)
         blink[i] -= (y - base[root + 1]) * 1.22
     }
     changes.push((pose) => {
@@ -198,6 +225,49 @@ export function faceRig(object: Object3D) {
     })
     restore.push(() => {
       pos.set(base)
+      attr.needsUpdate = true
+    })
+  }
+
+  // Carry each fibre with the nearest skin vertex at its root. Only the
+  // displacement is inherited, so the tube never flattens during a smile.
+  const restSkin = new Float32Array(points.array)
+  for (const name of fibers) {
+    const part = object.getObjectByName(name)
+    if (!(part instanceof Mesh))
+      continue
+    const attr = part.geometry.getAttribute('position')
+    if (attr.count % perFiber)
+      continue
+    const base = new Float32Array(attr.array)
+    const roots = new Uint32Array(attr.count / perFiber)
+    for (let k = 0; k < roots.length; k++) {
+      const j = k * perFiber * 3
+      let nearest = Infinity
+      for (let i = 0; i < restSkin.length; i += 3) {
+        const d = (base[j] - restSkin[i]) ** 2 + (base[j + 1] - restSkin[i + 1]) ** 2 + (base[j + 2] - restSkin[i + 2]) ** 2
+        if (d < nearest) {
+          nearest = d
+          roots[k] = i
+        }
+      }
+    }
+    changes.push(() => {
+      for (let k = 0; k < roots.length; k++) {
+        const i = roots[k]
+        const dx = points.array[i] - restSkin[i]
+        const dy = points.array[i + 1] - restSkin[i + 1]
+        const dz = points.array[i + 2] - restSkin[i + 2]
+        for (let j = k * perFiber * 3; j < (k + 1) * perFiber * 3; j += 3) {
+          attr.array[j] = base[j] + dx
+          attr.array[j + 1] = base[j + 1] + dy
+          attr.array[j + 2] = base[j + 2] + dz
+        }
+      }
+      attr.needsUpdate = true
+    })
+    restore.push(() => {
+      attr.array.set(base)
       attr.needsUpdate = true
     })
   }

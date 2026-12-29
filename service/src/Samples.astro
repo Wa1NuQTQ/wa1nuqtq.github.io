@@ -5,6 +5,7 @@ import Icon from './Icon.astro'
 import ashProfile from './media/ash-profile.webp?url'
 import ashRender from './media/ash-render.webp?url'
 import ash from './media/ash.jpg'
+import environment from './media/juniper-light.hdr?url'
 import juniperProfile from './media/juniper-profile.webp?url'
 import juniperRender from './media/juniper-render.webp?url'
 import reedProfile from './media/reed-profile.webp?url'
@@ -34,7 +35,7 @@ const samples = await Promise.all([
   </div>
   <div class="sample-list">
     {samples.map(({ name, model, photo, front, side }) => (
-      <article class="sample" data-sample={name} data-src={model}>
+      <article class="sample" data-sample={name} data-src={model} data-hdr={name === 'Juniper' ? environment : undefined}>
         <button type="button" class="sample-start" aria-label={`试用 ${name} 三维模型`}>
           <span class="sample-cover">
             <img class="cover-front" src={front} alt="" width="1000" height="910" loading="lazy" />

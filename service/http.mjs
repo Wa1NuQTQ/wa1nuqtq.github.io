@@ -20,7 +20,7 @@ export function html(res, page) {
       'connect-src \'self\' blob: data:',
       'img-src \'self\' blob: data:',
       'font-src \'self\' data:',
-      'media-src blob:',
+      'media-src \'self\' blob:',
       'frame-ancestors \'none\'',
       'base-uri \'none\'',
       'form-action \'none\'',

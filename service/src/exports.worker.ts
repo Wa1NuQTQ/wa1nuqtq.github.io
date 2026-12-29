@@ -141,12 +141,16 @@ function fittingScan(model: Model): Model {
   return { parts, materials, images }
 }
 
-async function writeMaps(zip: Zip, model: Model, selected: Set<ExportFormat>) {
+async function writeMaps(zip: Zip, model: Model, selected: Set<ExportFormat>, hdr?: Blob) {
   const { images } = model
   const channels = selected.has('textures') || selected.has('fbx') ? await splitMaps(images) : []
   for (const { path, blob } of [...images, ...channels])
     await addFile(zip, path, blob)
   const notes = ['OneCap', 'BaseColor 为 sRGB 底色。']
+  if (selected.has('textures') && hdr) {
+    await addFile(zip, 'head.hdr', hdr)
+    notes.push('head.hdr 是重建时估计的环境光，按等距柱状全景图载入。')
+  }
   if (images.some(m => m.path.includes('_Normal_')))
     notes.push('Normal 为切线空间法线（+Y）。')
   if (images.some(m => m.path.includes('_ORM_Specular_')))
@@ -239,7 +243,7 @@ async function ply(model: Model) {
 
 interface ExportRequest extends ExtraFiles { glb: Blob, formats: ExportFormat[], stem: string }
 
-export async function convert({ glb, formats, stem, png, blend, fbx }: ExportRequest) {
+export async function convert({ glb, formats, stem, png, blend, fbx, hdr }: ExportRequest) {
   const selected = new Set(formats)
   if (!selected.size)
     throw new Error('请选择导出格式。')
@@ -276,7 +280,7 @@ export async function convert({ glb, formats, stem, png, blend, fbx }: ExportReq
     if (scan)
       writeOBJ(zip, scan, name.endsWith('-fit') ? name : `${name}-fit`)
     if (maps || scan)
-      await writeMaps(zip, maps ? model : scan!, selected)
+      await writeMaps(zip, maps ? model : scan!, selected, hdr)
     if (selected.has('surface')) {
       const surface = surfaceOBJ(model)
       if (single)

@@ -1,0 +1,146 @@
+// The two tabs share a temporary cookie jar and ledger. Only the inference
+// step is replaced. Input validation, charging and result playback are real.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import test from 'node:test'
+import { chromium } from 'playwright'
+import sharp from 'sharp'
+import { serve } from '../server.mjs'
+import { facePack } from '../src/face-pack.ts'
+import { Store } from '../store.mjs'
+
+test('SwiftCap 和 EyeGaze 共用余额，跨页回看，视线只交付视频', { timeout: 125000 }, async (t) => {
+  const state = await mkdtemp(join(tmpdir(), 'walnut-tabs-'))
+  const media = resolve('service/src/media')
+  const clip = join(state, 'test.mp4')
+  const dist = resolve('service/dist')
+  const calls = []
+  const failures = []
+  const app = await serve({ state, port: 0, enabled: ['swiftcap', 'eyegaze'], dist }, async (_, project, folder) => {
+    calls.push(project)
+    const result = join(folder, 'result')
+    await mkdir(result)
+    if (project === 'eyegaze') {
+      await copyFile(join(media, 'gaze.mp4'), join(result, 'gaze.mp4'))
+      return
+    }
+    const zip = await readFile(join(media, 'swift-face.zip'))
+    await writeFile(join(result, 'face.zip'), zip)
+    for (const [file, contents] of await facePack(new Blob([zip])))
+      await writeFile(join(result, file), new Uint8Array(await contents.arrayBuffer()))
+  })
+  const store = new Store(state)
+  let browser
+  t.after(async () => {
+    await browser?.close()
+    await app.stop()
+    store.close()
+    await rm(state, { recursive: true, force: true })
+  })
+  execFileSync('/usr/bin/ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=320x240:d=2:r=25', '-c:v', 'libx264', '-threads', '1', clip], { env: { PATH: '/usr/bin:/bin', LD_LIBRARY_PATH: '/usr/lib/x86_64-linux-gnu' } })
+  const photos = await Promise.all(Array.from({ length: 8 }, async (_, i) => ({
+    name: `photo-${i}.png`,
+    buffer: await sharp({ create: { width: 300 + i, height: 310, channels: 3, background: '#eeddee' } }).png().toBuffer(),
+    mimeType: 'image/png',
+  })))
+  const base = `http://127.0.0.1:${app.port}/`
+  browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  context.setDefaultTimeout(22000)
+  await context.route(/^https?:/, (route) => {
+    const url = route.request().url()
+    if (!url.startsWith(base)) {
+      failures.push('意外的外部请求')
+      return route.abort()
+    }
+    return route.continue()
+  })
+  async function tab(project) {
+    const p = await context.newPage()
+    p.on('pageerror', e => failures.push(e.message))
+    await p.goto(`${base}${project}/`)
+    await p.waitForSelector('#wallet:enabled')
+    assert.equal(await p.locator('#paid').count(), 0)
+    assert.equal(await p.textContent('#quote'), '10 积分 · ¥1')
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    return p
+  }
+  const face = await tab('swiftcap')
+  const eye = await tab('eyegaze')
+  await face.waitForSelector('#display canvas')
+  await face.click('[data-angle="21"]')
+  assert.equal(await face.getAttribute('[data-angle="21"]', 'aria-pressed'), 'true')
+  await eye.waitForSelector('#gaze-timeline:enabled')
+  await eye.click('#gaze-play')
+  await eye.waitForFunction(() => document.querySelector('#display video').currentTime > 0.1)
+  await eye.click('#gaze-play')
+  await eye.selectOption('#gaze-speed', '0.5')
+  assert.equal(await eye.locator('#display video').evaluate(v => v.playbackRate), 0.5)
+  const seek = eye.locator('#gaze-timeline')
+  await seek.fill('4.5')
+  await eye.waitForFunction(() => Math.abs(document.querySelector('#display video').currentTime - 4.5) < 0.01)
+  assert.match(await seek.getAttribute('aria-valuetext'), /0:04 \/ 0:/)
+  await eye.locator('#display video').press('ArrowLeft')
+  assert.equal(await eye.locator('#display video').evaluate(v => v.currentTime.toFixed(1)), '4.4')
+  assert(await eye.locator('.play-overlay').isHidden())
+  await eye.click('#expand-result')
+  await eye.waitForSelector('#full-preview[open] video')
+  await eye.keyboard.press('Escape')
+  await eye.waitForSelector('#stage #display video')
+  await face.click('#wallet')
+  await face.click('#claim-code')
+  await face.waitForSelector('#short-id:visible')
+  const id = await face.textContent('#short-id')
+  store.edit(id, 'add', 20)
+  await face.click('#refresh-balance')
+  await face.getByText('20 积分', { exact: true }).last().waitFor()
+  await face.click('#account .close')
+  await eye.waitForSelector(`#short-id:text-is("${id}")`, { state: 'attached' })
+  assert.equal(store.list().length, 1)
+  await face.setInputFiles('#file-input', photos)
+  await face.waitForSelector('#photo-batch .batch-item:enabled')
+  const third = face.locator('.batch-item img').nth(2)
+  const src = await third.getAttribute('src')
+  await third.click()
+  await face.click('#use-front')
+  assert.equal(await face.locator('.batch-item img').first().getAttribute('src'), src)
+  async function send(page, name) {
+    await page.click('#submit-job')
+    await page.waitForSelector('#confirm-job[open]')
+    assert.equal(await page.textContent('#order-price'), '10 积分 · ¥1')
+    assert(await page.isDisabled('#confirm-submit'))
+    await page.check('#authorized')
+    await page.click('#confirm-submit')
+    await page.waitForSelector('#download:visible')
+    const download = page.waitForEvent('download')
+    await page.click('#download')
+    const file = await download
+    assert(file.suggestedFilename().endsWith(name))
+    assert.equal(await file.failure(), null)
+  }
+  await send(face, 'face.zip')
+  await eye.waitForSelector('#balance:text-is("10 积分")')
+  await eye.setInputFiles('#file-input', clip)
+  await eye.waitForSelector('#clip:visible')
+  await send(eye, 'gaze.mp4')
+  assert.equal(await eye.locator('#files button').count(), 0)
+  assert.equal(await eye.locator('#display video').count(), 1)
+  assert.doesNotMatch(await eye.textContent('body'), /九宫格|选帧|CSV|ZIP/i)
+  await face.waitForSelector('#balance:text-is("0 积分")')
+  assert.deepEqual(store.history(id).map(job => [job.project, job.cost]), [['eyegaze', 10], ['swiftcap', 10]])
+  await eye.click('#history')
+  await eye.locator('#jobs button').nth(1).click()
+  await eye.waitForURL(/swiftcap/)
+  await eye.waitForSelector('#download:visible')
+  await eye.waitForSelector('#display canvas')
+  await face.click('#wallet')
+  await face.click('#forget-code')
+  await face.click('#remove-code')
+  await eye.waitForSelector('#desk:visible')
+  assert.equal(await eye.textContent('#balance'), '我的积分')
+  assert.deepEqual(calls, ['swiftcap', 'eyegaze'])
+  assert.deepEqual(failures, [])
+})

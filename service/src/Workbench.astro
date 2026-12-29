@@ -1,11 +1,19 @@
 ---
+import type { Project } from './catalog'
+import { catalog } from './catalog'
 import Deliverables from './Deliverables.astro'
 import Expressions from './Expressions.astro'
 import Icon from './Icon.astro'
 import Inspector from './Inspector.astro'
+import Intake from './Intake.astro'
+import PreviewBar from './PreviewBar.astro'
+
+interface Props { project: Project }
+const { project } = Astro.props
+const head = project === 'onecap'
 ---
 
-<div id="task" class="workspace-grid" hidden>
+<div id="task" class="workspace-grid" hidden={head}>
   <div class="stage" id="stage">
     <div id="waiting" role="status">
       <div class="orbit" aria-hidden="true"><img src="/onecap.svg" alt="" width="116" height="92" /></div>
@@ -27,10 +35,11 @@ import Inspector from './Inspector.astro'
         </svg>
       </button>
       <div id="display"></div>
-      <div id="views" class="switch" role="group" aria-label="选择预览内容" hidden></div>
+      {!head && <PreviewBar project={project} />}
       <p id="view-hint" class="note"></p>
     </div>
   </div>
+  {!head && <Intake project={project} />}
   <div class="instructions">
     <div class="row">
       <h2 id="task-head"></h2>
@@ -41,12 +50,13 @@ import Inspector from './Inspector.astro'
       <a id="sample-original" class="link"><Icon name="download" /><span></span></a>
       <button type="button" id="sample-quality" class="link" title="切换精度，保留外观和动作">加载高精</button>
     </div>
-    <ol id="steps" aria-label="重建阶段" hidden>
-      {['生成参考图', '重建几何', '生成材质', '眼睛与头发', '打包模型'].map(step => (
+    <ol id="steps" aria-label="处理阶段" hidden>
+      {catalog[project].stages.map(([, step]) => (
         <li><span class="milestone"><Icon name="check" /></span>{step}</li>
       ))}
     </ol>
-    <section id="output" hidden>
+    {head && (
+<section id="output" hidden>
       <button type="button" id="open-pose" class="row" hidden aria-haspopup="dialog"><Icon name="face" />表情与跟随<Icon name="next" /></button>
       <div class="part-switch" role="group" aria-label="交付范围">
         <button type="button" id="head-only" aria-pressed="true">头模</button>
@@ -78,10 +88,12 @@ import Inspector from './Inspector.astro'
       </div>
       <Deliverables />
     </section>
+)}
+    {project === 'swiftcap' && <div id="files" hidden></div>}
     <div class="actions">
       <button id="download" type="button" class="primary" hidden>下载结果</button>
       <button id="cancel-export" type="button" class="secondary" hidden>取消</button>
-      <button id="another" type="button" class="secondary" hidden>再做一次</button>
+      <button id="another" type="button" class="secondary" hidden>{project === 'eyegaze' ? '重选视频' : '重选照片'}</button>
       <button id="retry" type="button" class="secondary" hidden>重新查询</button>
     </div>
     <p id="task-warning" role="alert" hidden></p>
@@ -93,7 +105,7 @@ import Inspector from './Inspector.astro'
   </div>
 </div>
 <dialog id="full-preview" aria-label="查看结果">
-  <Expressions />
+  {head && <Expressions />}
   <aside id="reference-panel" aria-label="照片对照" hidden>
     <div class="row">
       <span>对照图</span>
@@ -107,10 +119,10 @@ import Inspector from './Inspector.astro'
     <div id="reference-angles" class="part-switch" role="group" aria-label="对照视角"></div>
   </aside>
 </dialog>
-<Inspector />
+{project !== 'eyegaze' && <Inspector />}
 <dialog id="confirm-removal" aria-labelledby="delete-title">
   <h2 id="delete-title">删除这次的结果？</h2>
-  <p>删除后将无法下载此模型，已扣积分不退。</p>
+  <p>删除后将无法下载此次结果，已扣积分不退。</p>
   <div class="actions">
     <button id="cancel-removal" class="secondary" type="button">保留</button>
     <button id="confirm-delete" class="primary" type="button">确认删除</button>

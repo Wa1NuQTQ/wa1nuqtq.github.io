@@ -201,6 +201,8 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
     const scope = single === 'textures' || single === 'surface' || single === 'fit' ? single : (body ? 'body' : 'head') + (hair ? '' : '-no-hair')
     const stem = `OneCap-${ref}-${scope}`
     const extras: ExtraFiles = {}
+    if (keys.includes('textures') && view?.environment)
+      extras.hdr = view.environment
     download.textContent = '正在导出…'
     try {
       if (keys.includes('png'))

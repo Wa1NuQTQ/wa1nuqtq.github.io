@@ -42,8 +42,16 @@ const backgrounds = [['night', '深蓝'], ['mist', '浅灰'], ['black', '纯黑'
         ))}
       </div>
     </div>
+    <div class="presets light-presets" role="group" aria-label="灯光预设">
+      <button type="button" data-light="original" hidden>原光</button>
+      <button type="button" data-light="0" aria-pressed="true">柔光</button>
+      <button type="button" data-light="85">侧光</button>
+      <button type="button" data-light="165">轮廓光</button>
+    </div>
     <label>光照<input type="range" min="30" max="175" value="100" step="5" aria-label="光照强度" /><output>100%</output></label>
+    <label>灯位<input type="range" data-light-direction min="-180" max="180" value="0" step="1" aria-label="灯光方向" /><output>0°</output></label>
     <label>视角<input type="range" data-fov min="12" max="65" value="28" aria-label="垂直视场角" /><output>28°</output></label>
+    <button type="button" class="save-light" data-save-light hidden><Icon name="download" />保存环境光 HDR</button>
     <div class="row geometry-counts">
       <span class="vertices"></span><span class="triangles"></span>
     </div>

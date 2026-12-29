@@ -1,7 +1,7 @@
 import { save } from './finishing'
 import { button, element, note } from './request'
 
-export function contactSheet(render: (ctx: CanvasRenderingContext2D, size: number) => void, snap: (angle: number) => void, signal: AbortSignal) {
+export function contactSheet(render: (ctx: CanvasRenderingContext2D, size: number) => void, snap: (angle: number) => void, signal: AbortSignal, project: string) {
   const sheet = element<HTMLDialogElement>('contact-sheet')
   const photo = element<HTMLCanvasElement>('sheet-render')
   const download = button('save-sheet')
@@ -40,7 +40,7 @@ export function contactSheet(render: (ctx: CanvasRenderingContext2D, size: numbe
       download.onclick = () => {
         photo.toBlob((blob) => {
           if (blob && !signal.aborted)
-            save(blob, 'OneCap-views.png')
+            save(blob, `${project}-views.png`)
         })
       }
     }

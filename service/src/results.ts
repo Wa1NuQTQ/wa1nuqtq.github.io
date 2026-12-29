@@ -3,47 +3,38 @@ import type { TrialEdits } from './samples'
 import type { ReferencePhoto } from './upload'
 import { catalog } from './catalog'
 import { nativeAvailable, preferred } from './deliverables'
+import { facePack } from './face-pack'
 import { finishing, save } from './finishing'
 import { expressionsPanel } from './motion'
 import { comparePhotos } from './reference'
 import { artifact, button, element, errorText, note, sceneExport } from './request'
-import { review } from './review'
-
-const previews = {
-  eyegaze: [['gaze.png', '视线九宫格'], ['eyes.png', '原图九宫格'], ['review.mp4', '标注视频']],
-  swiftcap: [['mesh.obj', '三维人脸'], ['diffuse.png', '漫反射贴图']],
-  onecap: [['head.glb', '三维头模']],
-} as const
+import { gazePlayer } from './review'
 
 interface Options {
   local?: File
+  environment?: File
+  example?: boolean
   references?: ReferencePhoto[]
   expressions?: boolean
   edits?: TrialEdits
 }
 
-export function delivery(project: Project, code: string, id: string, ref: string, { local, references = [], expressions, edits }: Options = {}) {
+export function delivery(project: Project, code: string, id: string, ref: string, { local, environment, example = false, references = [], expressions, edits }: Options = {}) {
   const files = new Map<string, Promise<Blob>>()
   const control = new AbortController()
   const display = element('display')
-  const views = element('views')
   const result = element('result')
   const stage = element('stage')
   const overlay = element<HTMLDialogElement>('full-preview')
   const expand = button('expand-result')
   const download = button('download')
-  let active = new AbortController()
+  const { signal } = control
+  const bundle = catalog[project].bundle
+  const swift = project === 'swiftcap'
+  const sample = element('swift-example')
+  let archive: ReturnType<typeof facePack> | undefined
   let endMotion: (() => void) | undefined
   let hideReference: (() => void) | undefined
-
-  function fitPhoto() {
-    const photo = display.querySelector<HTMLButtonElement>('.inspect-photo')
-    if (!photo)
-      return
-    photo.setAttribute('aria-pressed', 'false')
-    photo.scrollTo(0, 0)
-    note('view-hint', overlay.open ? '点按图片查看原始尺寸。' : '')
-  }
 
   function expanded(open: boolean) {
     const label = open ? '关闭大图' : '放大预览'
@@ -61,7 +52,6 @@ export function delivery(project: Project, code: string, id: string, ref: string
       stage.append(result)
       stage.style.removeProperty('min-height')
     }
-    fitPhoto()
     if (!control.signal.aborted)
       expand.focus({ preventScroll: true })
   }
@@ -71,40 +61,30 @@ export function delivery(project: Project, code: string, id: string, ref: string
     expanded(false)
   }
 
-  function showPhoto(image: HTMLImageElement) {
-    const photo = document.createElement('button')
-    photo.type = 'button'
-    photo.className = 'inspect-photo'
-    photo.setAttribute('aria-label', `放大${image.alt}`)
-    photo.append(image)
-    photo.onclick = (event) => {
-      if (!overlay.open)
-        return expanded(true)
-      if (photo.getAttribute('aria-pressed') === 'true')
-        return fitPhoto()
-      // Center the chosen part of the texture or eye grid, even on a narrow phone.
-      const rect = image.getBoundingClientRect()
-      const x = event.detail ? (event.clientX - rect.left) / rect.width : 0.5
-      const y = event.detail ? (event.clientY - rect.top) / rect.height : 0.5
-      photo.setAttribute('aria-pressed', 'true')
-      note('view-hint', '滑动查看细节，再点一次恢复全图。')
-      photo.scrollTo(x * image.clientWidth - photo.clientWidth / 2, y * image.clientHeight - photo.clientHeight / 2)
+  async function load(name: string): Promise<Blob> {
+    if (swift && (example || local)) {
+      if (!archive) {
+        const source = local
+          ? Promise.resolve(local)
+          : fetch(sample.dataset.src!, { signal }).then((response) => {
+              if (!response.ok)
+                throw new Error('示例载入失败。')
+              return response.blob()
+            })
+        archive = source.then(facePack)
+      }
+      return (await archive).get(name)!
     }
-    display.replaceChildren(photo)
-    fitPhoto()
-  }
-
-  function load(name: string) {
     if (local)
-      return Promise.resolve<Blob>(local)
+      return local
     const pending = files.get(name)
     if (pending)
       return pending
     function loading(percent: number) {
-      if (!control.signal.aborted && !display.children.length)
+      if (!signal.aborted && !display.children.length)
         display.textContent = percent === 100 ? '正在解析头模…' : `载入头模 ${percent}%`
     }
-    const next = artifact(code, id, name, control.signal, name === 'head.glb' ? loading : undefined).catch((error) => {
+    const next = artifact(code, id, name, signal, name === 'head.glb' ? loading : undefined).catch((error) => {
       files.delete(name)
       throw error
     })
@@ -113,128 +93,137 @@ export function delivery(project: Project, code: string, id: string, ref: string
   }
 
   const native = !local && nativeAvailable() ? sceneExport(code, id) : undefined
-  const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, control.signal, local ? ['glb'] : preferred(), native, edits) : null
+  const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, signal, local ? ['glb'] : preferred(), native, edits) : null
 
-  async function preview(file: string, label: string, selected: HTMLButtonElement) {
-    if (selected.getAttribute('aria-pressed') === 'true' && display.querySelector('canvas, img, video'))
+  async function video() {
+    const source = example ? element('gaze-player').dataset.src! : await load(bundle)
+    if (signal.aborted)
       return
-    active.abort()
-    active = new AbortController()
-    const { signal } = active
-    for (const el of views.querySelectorAll('button'))
-      el.setAttribute('aria-pressed', String(el === selected))
+    const clip = document.createElement('video')
+    const url = typeof source === 'string' ? source : URL.createObjectURL(source)
+    if (typeof source !== 'string')
+      signal.addEventListener('abort', () => URL.revokeObjectURL(url), { once: true })
+    gazePlayer(clip, example, signal)
+    clip.src = url
+  }
+
+  async function preview() {
     display.textContent = '正在载入预览…'
     note('view-hint')
     try {
-      if (file.endsWith('.glb') || file.endsWith('.obj')) {
-        const { viewer } = await import('./viewer')
-        if (signal.aborted)
-          return
-        const model = await viewer(display, project === 'onecap', load, signal)
-        if (!signal.aborted && model) {
-          editor?.(model)
-          if (editor) {
-            if (model.perform) {
-              endMotion = expressionsPanel(model.perform, expanded, signal, edits)
-              if (expressions)
-                button('open-pose').click()
-            }
-            hideReference = comparePhotos(references, () => {
-              if (!overlay.open)
-                expanded(true)
-            }, model.snap, model.projectedEyes, signal)
-          }
-        }
-        return
-      }
-      const blob = await load(file)
+      if (project === 'eyegaze')
+        return await video()
+      const { viewer } = await import('./viewer')
       if (signal.aborted)
         return
-      const url = URL.createObjectURL(blob)
-      const media = file.endsWith('.mp4') ? document.createElement('video') : new Image()
-      if (media instanceof HTMLVideoElement) {
-        media.controls = true
-        media.playsInline = true
-        media.preload = 'metadata'
-        media.setAttribute('aria-label', label)
-      }
-      else {
-        media.alt = label
-      }
-      media.onerror = () => {
-        if (!signal.aborted) {
-          note('view-hint')
-          display.textContent = '浏览器无法显示这个文件。可以下载完整结果，在本地打开。'
+      const light = environment ?? (!swift && !local ? () => load('head.hdr') : undefined)
+      const model = await viewer(display, !swift, load, signal, light)
+      if (signal.aborted || !model)
+        return
+      if (swift && example) {
+        element('frame-strip').hidden = false
+        const angles = sample.querySelectorAll<HTMLButtonElement>('[data-angle]')
+        const mark = (current?: HTMLButtonElement) => {
+          for (const tile of angles)
+            tile.setAttribute('aria-pressed', String(current === tile))
         }
+        mark(angles[0])
+        for (const tile of angles) {
+          tile.addEventListener('click', () => {
+            model.snap(Number(tile.dataset.angle), Number(tile.dataset.pitch))
+            mark(tile)
+          }, { signal })
+        }
+        display.addEventListener('pointerdown', () => mark(), { signal })
       }
-      media.src = url
-      signal.addEventListener('abort', () => {
-        media.onerror = null
-        media.removeAttribute('src')
-        URL.revokeObjectURL(url)
-      }, { once: true })
-      if (media instanceof HTMLImageElement) {
-        showPhoto(media)
-      }
-      else {
-        display.replaceChildren(media)
-        // The video remains playable if the optional frame table fails to load.
-        const table = await load('selected.csv').then(data => data.text()).catch(() => '')
-        if (table && !signal.aborted && !media.error)
-          review(media, element('view-hint'), table)
+      if (editor) {
+        editor(model)
+        if (model.perform) {
+          endMotion = expressionsPanel(model.perform, expanded, signal, edits)
+          if (expressions)
+            button('open-pose').click()
+        }
+        hideReference = comparePhotos(references, () => {
+          if (!overlay.open)
+            expanded(true)
+        }, model.snap, model.projectedEyes, signal)
       }
     }
     catch {
       if (signal.aborted)
         return
-      display.textContent = file.endsWith('.obj') || file.endsWith('.glb')
-        ? '三维预览需要支持 WebGL 2 的浏览器。也可以下载模型，在本地查看。'
-        : '暂时无法预览。可以直接下载文件，在本地查看。'
+      if (swift && example) {
+        // Use the identical scan from a recorded orbit on browsers without WebGL.
+        const clip = document.createElement('video')
+        clip.playsInline = clip.muted = clip.loop = clip.controls = true
+        clip.preload = 'none'
+        clip.poster = sample.dataset.poster!
+        clip.src = sample.dataset.movie!
+        clip.setAttribute('aria-label', 'SwiftCap 人脸网格和漫反射贴图')
+        element('frame-strip').hidden = true
+        display.replaceChildren(clip)
+        signal.addEventListener('abort', () => clip.pause(), { once: true })
+        return
+      }
+      display.textContent = project === 'eyegaze'
+        ? '暂时无法预览，请下载后在本地查看。'
+        : swift && local
+          ? '请打开 SwiftCap 导出的原始 ZIP。'
+          : '三维预览需要支持 WebGL 2 的浏览器。也可以下载模型，在本地查看。'
     }
   }
 
-  views.replaceChildren()
-  views.hidden = previews[project].length <= 1
-  for (const [file, label] of previews[project]) {
-    const option = document.createElement('button')
-    option.type = 'button'
-    option.textContent = label
-    option.onclick = () => preview(file, label, option)
-    views.append(option)
-  }
-  views.querySelector('button')?.click()
-  if (!editor) {
-    const name = catalog[project].bundle
-    download.hidden = false
-    download.disabled = false
-    download.textContent = '下载全部 · ZIP'
-    download.onclick = async () => {
-      download.disabled = true
+  function offer(target: HTMLButtonElement, name: string, label: string) {
+    target.textContent = label
+    target.disabled = target.hidden = false
+    target.onclick = async () => {
+      target.disabled = true
       note('task-warning')
       try {
         const blob = await load(name)
-        if (!control.signal.aborted)
-          save(blob, `${catalog[project].name}-${ref}-${name}`)
+        if (!signal.aborted)
+          save(blob, name === bundle ? `${catalog[project].name}-${ref}-${bundle}` : name)
       }
       catch (error) {
-        if (!control.signal.aborted)
+        if (!signal.aborted)
           note('task-warning', errorText(error))
       }
       finally {
-        if (!control.signal.aborted)
-          download.disabled = false
+        if (!signal.aborted)
+          target.disabled = false
       }
     }
   }
+
+  if (swift) {
+    sample.hidden = !example
+    const links = element('files')
+    links.hidden = example
+    if (!example) {
+      for (const [file, label] of [['mesh.obj', '网格 · OBJ'], ['diffuse.png', '贴图 · PNG']]) {
+        const item = document.createElement('button')
+        item.type = 'button'
+        item.className = 'link'
+        offer(item, file, label)
+        links.append(item)
+      }
+    }
+  }
+  if (!editor && !example && !local)
+    offer(download, bundle, swift ? '下载全部 · ZIP' : '下载视线视频 · MP4')
+  void preview()
+
   return () => {
     control.abort()
     if (overlay.open)
       expanded(false)
     overlay.oncancel = null
     expand.onclick = null
-    active.abort()
     files.clear()
-    views.replaceChildren()
+    if (swift) {
+      element('files').replaceChildren()
+      element('files').hidden = sample.hidden = true
+    }
     display.replaceChildren()
     download.onclick = null
     download.hidden = true

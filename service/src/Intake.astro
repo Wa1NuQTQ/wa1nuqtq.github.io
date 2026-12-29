@@ -1,0 +1,116 @@
+---
+import { catalog } from './catalog'
+import Icon from './Icon.astro'
+import Quote from './Quote.astro'
+
+interface Props { project: 'swiftcap' | 'eyegaze' }
+const { project } = Astro.props
+const video = project === 'eyegaze'
+const service = catalog[project]
+---
+
+<section class="checkout intake" id="desk" aria-label={service.title}>
+  <div class="row checkout-heading">
+    <h2>{service.title}</h2>
+    <button type="button" class="plain" id="guide" aria-haspopup="dialog">
+      <Icon name="help" />拍摄指南
+    </button>
+  </div>
+  <div class="batch" id="batch">
+    <button type="button" id="batch-pick" class="drop-area">
+      <span class="drop-icon" aria-hidden="true">
+        <Icon name={video ? 'video' : 'photo'} />
+        <Icon name="plus" />
+      </span>
+      <strong>{video ? '选择一段视频' : '选择 8 张照片'}</strong>
+      <span class="note">{video ? 'MP4 / MOV · 60 秒内 · ≤ 64 MB' : '同一人，正面及左右不同角度'}</span>
+    </button>
+    {video && (
+      <div id="clip-card" hidden>
+        <video playsinline muted controls preload="metadata" id="clip" aria-label="待提交视频"></video>
+        <div class="row">
+          <span id="clip-info" class="note"></span>
+          <button type="button" class="link" id="replace-clip">更换</button>
+        </div>
+      </div>
+    )}
+    {!video && (
+      <div id="photo-batch" hidden>
+        {Array.from({ length: service.count }, (_, i) => (
+          <div class="batch-slot">
+            <button type="button" class="batch-item" aria-label={`添加照片 ${i + 1}`}>
+              <Icon name="plus" />
+              <img alt="" draggable="false" hidden />
+              {i === 0 && <span>正面</span>}
+            </button>
+            <button type="button" class="batch-remove round" aria-label={`移除照片 ${i + 1}`} hidden>
+              <Icon name="close" />
+            </button>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+  <input id="file-input" type="file" accept={video ? 'video/mp4,video/quicktime,.mov,.mp4' : 'image/jpeg,image/png'} multiple={!video} hidden />
+  <div class="row intake-tip">
+    <span class="note" id="intake-tip">{video ? '最高 1080p' : 'JPG / PNG · 每张 ≤ 10 MB'}</span>
+    <span class="note" id="drop-tip">可拖入或粘贴</span>
+    {video && <button type="button" id="record-clip" class="link" hidden><Icon name="camera" />用摄像头拍摄</button>}
+    <button type="button" class="link" id="clear" hidden>清空</button>
+  </div>
+  <p id="upload-warning" role="alert" hidden></p>
+  <div class="file-summary">
+    <Icon name={video ? 'play' : 'cube'} />
+    <span>{video ? '视线标注视频' : '人脸网格与漫反射贴图'}</span>
+    <span class="note">{video ? 'MP4' : 'OBJ · MTL · PNG'}</span>
+  </div>
+  <Quote />
+
+  <dialog id="photo-guide" aria-labelledby="guide-title">
+    <div class="row">
+      <h2 id="guide-title">拍摄指南</h2>
+      <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
+    </div>
+    {video && (
+      <Fragment>
+        <p>{service.hint}</p>
+        <p>只拍一个人，尽量靠近镜头。支持 1 至 60 秒、5 至 60 帧每秒的 MP4 或 MOV，短边至少 240 像素，最高 1080p。</p>
+        <p class="note">输出为无声视频。眨眼或遮挡时可能没有视线箭头。</p>
+      </Fragment>
+    )}
+    {!video && (
+      <Fragment>
+        <div id="angle-guide"></div>
+        <p>{service.hint}</p>
+        <p>光线均匀，露出双眼和下巴，关闭美颜。可一次选齐，也可分批添加。点照片可以换正面。</p>
+        <p class="note">示意图由合成人像渲染。</p>
+      </Fragment>
+    )}
+    <button class="primary" type="button" id="guide-pick">{video ? '选择视频' : '选择照片'}</button>
+  </dialog>
+  {video && (
+    <dialog id="recorder" aria-labelledby="recorder-title">
+      <div class="row">
+        <h2 id="recorder-title">拍摄视频</h2>
+        <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
+      </div>
+      <video id="camera-feed" muted playsinline autoplay></video>
+      <div class="row"><span id="take-info" role="status">正在启动摄像头…</span><time id="take-time"></time></div>
+      <button id="take-action" type="button" class="primary" disabled>开始录制</button>
+    </dialog>
+  )}
+  {!video && (
+    <dialog id="batch-editor" aria-labelledby="edit-title">
+      <div class="row">
+        <h2 id="edit-title">查看照片</h2>
+        <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
+      </div>
+      <img alt="待提交照片" />
+      <div class="actions">
+        <button id="replace-photo" class="secondary" type="button">更换</button>
+        <button id="use-front" class="primary" type="button">设为正面</button>
+      </div>
+    </dialog>
+  )}
+  <noscript>请启用 JavaScript 后再使用 {service.name}。</noscript>
+</section>

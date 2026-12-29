@@ -1,38 +1,107 @@
 ---
 import type { demos } from '@/demos'
-import ImageComparison from '@/components/Reader/ImageComparison.astro'
+import GazeCredit from '../../service/src/GazeCredit.astro'
 
 interface Props {
   demo: typeof demos[number]
+  workbench: string
 }
 
-const { id, title, media } = Astro.props.demo
+const { demo, workbench } = Astro.props
+const { id, name, title, video, poster, path } = demo
 ---
 
-<figure id={id} class="result">
-  <figcaption>{title}</figcaption>
-  {'video' in media
-    ? (
-        <video controls playsinline muted loop preload="none" poster={media.poster} aria-label={title}>
-          <source src={media.video} type={/\.mp4(?:$|[?#])/i.test(media.video) ? 'video/mp4' : undefined} />
-          {media.captions && <track default kind="captions" src={media.captions} label="中文" srclang="zh" />}
-          <a href={media.video} download>下载视频</a>
-        </video>
-      )
-    : 'before' in media
-      ? (
-          <ImageComparison
-            label={`${title}，左侧为原图，右侧为效果`}
-            left={{ src: media.before, alt: `${media.alt}，原图` }}
-            right={{ src: media.after, alt: `${media.alt}，效果` }}
-          />
-        )
-      : <img src={media.image} alt={media.alt} loading="lazy" />}
+<figure class="result" id={id} aria-label={name}>
+  <figcaption>
+    <h2>{title}</h2>
+    {workbench && (
+      <a class="launch-demo" href={workbench + path} target="_blank" rel="noopener noreferrer" data-astro-prefetch="false">
+        使用 {name}<span aria-hidden="true">↗</span>
+      </a>
+    )}
+  </figcaption>
+  <div class="cinema">
+    <video controls playsinline muted loop preload="none" poster={poster} aria-label={title}>
+      <source src={video} type="video/mp4" />
+      <a href={video} download>下载视频</a>
+    </video>
+  </div>
+  {'geometry' in demo && (
+    <div class="render-mode" role="group" aria-label="显示模式" hidden>
+      <button type="button" aria-pressed="true" data-view="color">材质</button>
+      <button type="button" aria-pressed="false" data-view="shape">{demo.geometry}</button>
+    </div>
+  )}
+  {id === 'eyegaze' && (
+    <details>
+      <summary>示例来源</summary>
+      <GazeCredit />
+    </details>
+  )}
 </figure>
 
 <style>
-.result { max-width: clamp(42rem, 112svh, 65rem); margin: 1.8rem auto; scroll-margin: 2rem; }
-.result figcaption { font-family: var(--display); font-size: 1.4rem; font-weight: 600; margin-bottom: 1rem; }
-.result :is(video, img) { display: block; width: 100%; height: auto; border-radius: .55rem; }
-.result > img { cursor: zoom-in; }
+.result { margin: 0 0 2rem; scroll-margin-top: 40svh; }
+.result figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 1.4rem 0;
+  gap: .75rem;
+}
+h2 { font-family: var(--display); font-size: clamp(1.25rem, 3.25cqw, 1.75rem); font-weight: 580; }
+.launch-demo {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  white-space: nowrap;
+  padding: .62rem 1.08rem;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 2rem;
+  font-size: .94rem;
+  font-weight: 550;
+  transition: background-color .2s ease;
+}
+.launch-demo:hover, .launch-demo:focus-visible { background: var(--accent); color: var(--paper); }
+.cinema {
+  display: grid;
+  place-items: center;
+  border-radius: 1.15rem;
+  overflow: hidden;
+  background-color: #1d2831;
+  aspect-ratio: 2;
+}
+.cinema video, .cinema :global(.video-file) { width: 100%; height: 100%; min-height: 0; min-width: 0; object-fit: contain; }
+.cinema video { display: block; }
+.render-mode { display: none; }
+.cinema video:focus-visible { outline-offset: -.34rem; }
+#eyegaze .cinema { background-color: #141d2a; }
+#eyegaze .cinema video:not(:fullscreen) { object-fit: cover; object-position: 50% 20%; }
+details { margin-top: 1rem; color: var(--muted); font-size: .84rem; line-height: 1.7; }
+details summary { width: fit-content; cursor: pointer; }
+details :global(a) { color: var(--accent); text-decoration: underline; }
+@container (max-width: 35rem) {
+  .result figcaption { margin: 1rem 0; }
+  .launch-demo { padding: .55rem .82rem; font-size: .86rem; gap: .4rem; }
+  h2 { font-size: 1.12rem; }
+  .cinema { border-radius: .82rem; }
+  #eyegaze .cinema { aspect-ratio: 296 / 218; }
+  .result:has(.render-mode:not([hidden])) .cinema { aspect-ratio: 1; }
+  .cinema video:not(:fullscreen) { object-fit: cover; object-position: right; }
+  [data-render='shape'] .cinema video:not(:fullscreen) { object-position: left; }
+  .render-mode:not([hidden]) {
+    display: flex;
+    margin: .95rem auto 0;
+    width: fit-content;
+    border: 1px solid var(--line);
+    padding: .2rem;
+    border-radius: 2rem;
+    font-size: .9rem;
+  }
+  .render-mode button { padding: .45rem 1.15rem; border-radius: inherit; }
+  .render-mode button[aria-pressed='true'] { color: var(--paper); background: var(--ink); }
+  .result:has(:global(.video-file)) .render-mode { display: none; }
+}
 </style>

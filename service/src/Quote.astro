@@ -1,0 +1,15 @@
+---
+import Icon from './Icon.astro'
+---
+<div class="quote-actions">
+  <div class="row quote">
+    <span id="quote" aria-live="polite"></span>
+    <button type="button" class="link" id="top-up" disabled>领取或导入使用码</button>
+    <span id="local-only" class="note" hidden><Icon name="lock" />确认后才上传</span>
+  </div>
+  <button id="submit-job" class="primary" type="button" disabled>
+    <span id="submit-label">选择照片</span><Icon name="arrow" />
+  </button>
+</div>
+<p id="estimate" class="note" hidden></p>
+<p id="entry-message" role="alert" hidden></p>

@@ -78,7 +78,7 @@ article .actions { gap: .5rem; }
 .state.inactive { background: var(--warn-bg); color: var(--accent); }
 #manual, #new { margin-top: 1.25rem; }
 summary { cursor: pointer; font-size: .92rem; }
-#issue { display: grid; align-items: end; grid-template-columns: 1.12fr .95fr .8fr 1.52fr auto; gap: .8rem; margin-top: 1rem; }
+#issue { display: grid; align-items: end; grid-template-columns: 1fr 1fr 1.5fr auto; gap: .8rem; margin-top: 1rem; }
 .send { margin-block: 1rem .4rem; }
 code { font: 550 1rem/1.6 ui-monospace, monospace; color: var(--accent); user-select: all; overflow-wrap: anywhere; }
 dialog {
@@ -100,7 +100,7 @@ dialog::backdrop { background: #06132280; }
 #tabs [aria-pressed=true] { background: var(--surface); color: var(--ink); border-color: var(--line); }
 #rate, #delta { color: var(--ok); font-weight: 600; }
 #points { margin-block: .35rem .48rem; font-size: 1.25rem; }
-#presets { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .38rem; }
+#presets { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: .38rem; }
 #presets button { padding: .25rem .12rem; font-size: .85rem; min-height: 2.35rem; }
 #preview { font-size: .91rem; padding: .85rem; background: var(--paper); border-radius: .7rem; }
 #result { color: var(--ink); font-size: 1.05rem; }
@@ -114,10 +114,11 @@ dialog::backdrop { background: #06132280; }
 @media (max-width: 49rem) {
   article, #issue { grid-template-columns: repeat(2,minmax(0,1fr)); }
   article .actions { justify-content: flex-start; }
-  #issue button { grid-column: span 2; }
+  #issue button, #issue label:last-of-type { grid-column: span 2; }
   #desk > .heading { margin-top: 1.4rem; gap: .3rem; }
 }
 @media (max-width: 28rem) {
+  #presets { grid-template-columns: repeat(3,minmax(0,1fr)); }
   #find { gap: .4rem; padding: .44rem .44rem .44rem .7rem; }
   #find svg { width: 1.05rem; }
   #query::placeholder { font-size: .83rem; }

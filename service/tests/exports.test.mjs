@@ -79,6 +79,19 @@ test('OBJ 使用独立索引，翻转 UV，压缩包与贴图包均保留原图'
   assert.equal(maps['OneCap.obj'], undefined)
 })
 
+test('仅选中 PBR 贴图且重建提供环境光时附带原始 HDR', async () => {
+  const hdr = new Blob(['#?RADIANCE\n'])
+  const model = { glb: fixture(), hdr, stem: 'OneCap' }
+  const pack = async (formats, source = model) => unzipSync(await (await convert({ ...source, formats })).bytes())
+  for (const formats of [['textures'], ['glb', 'textures']]) {
+    const files = await pack(formats)
+    assert.deepEqual(files['head.hdr'], await hdr.bytes())
+    assert.match(strFromU8(files['README.txt']), /head\.hdr/)
+  }
+  assert.equal((await pack(['obj']))['head.hdr'], undefined)
+  assert.equal((await pack(['textures'], { ...model, hdr: undefined }))['head.hdr'], undefined)
+})
+
 test('PLY 排除透射层，保留父级变换、镜像面序和材质乘顶点色', async () => {
   const ply = await convert({ glb: fixture(), formats: ['ply'], stem: 'OneCap' })
   const data = Buffer.from(await ply.arrayBuffer())

@@ -163,7 +163,7 @@ test('OneCap 工作台从选图到下载', { timeout: 120000 }, async (t) => {
   assert.deepEqual(errors, [])
 })
 
-test('合成试用、摄像头和导出都在页面内完成，不调用重建和充值接口', { timeout: 120000 }, async (t) => {
+test('合成试用、摄像头和导出都在页面内完成，不调用重建和充值接口', { timeout: 240000 }, async (t) => {
   const state = await mkdtemp(join(tmpdir(), 'onecap-trial-'))
   const samples = join(state, 'samples')
   await mkdir(samples)

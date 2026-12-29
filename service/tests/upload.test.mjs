@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
+import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -10,27 +11,12 @@ import sharp from 'sharp'
 import { hex, settings } from '../common.mjs'
 import { serve } from '../server.mjs'
 import { pricing, views } from '../src/pricing.ts'
-import { gazeFrames } from '../src/review.ts'
 import { Store } from '../store.mjs'
 
 const photo = await sharp({ create: { width: 288, height: 256, channels: 3, background: '#ececec' } })
   .withMetadata({ orientation: 6 })
   .jpeg()
   .toBuffer()
-
-test('眼动回放保留同一帧的多个方向和近似标记，跳过缺失和基准行', () => {
-  const rows = gazeFrames([
-    '\uFEFFsubject,source_video,position,frame_index,time_s,selection',
-    'clip,clip.mp4,center,0,0.000,qualified',
-    'clip,clip.mp4,down_right,392,15.680,approximate',
-    'clip,clip.mp4,down,392,15.680,head_approximate',
-    'clip,clip.mp4,up,,,missing',
-    'clip,clip.mp4,baseline_left,392,15.680,baseline',
-  ].join('\r\n'))
-  assert.deepEqual(rows.map(item => [item.direction, item.seconds]), [['center', 0], ['down_right', 15.68], ['down', 15.68]])
-  assert.match(rows[1].label, /右下 · 近似 · 第 392 帧/)
-  assert.match(rows[2].label, /头部坐标近似/)
-})
 
 async function start(t, runner) {
   const state = await mkdtemp(join(tmpdir(), 'walnut-upload-'))
@@ -87,7 +73,7 @@ test('拒绝未授权请求、跨站提交、错误类型、超大文件与未�
   assert.equal((await api('code', code, { origin: 'https://third.example' })).status, 403)
   assert.equal((await api('code', code, { 'sec-fetch-site': 'cross-site' })).status, 403)
   assert.equal((await submit('invalid', ticket)).status, 403)
-  assert.equal((await submit(code, ticket, photo, { 'x-project': 'eyegaze' })).status, 403)
+  assert.equal((await submit(code, ticket, photo, { 'x-project': 'eyegaze' })).status, 400)
   assert.equal((await submit(code, ticket, photo, { 'x-consent': 'authorized' })).status, 400)
   assert.equal((await submit(code, ticket, photo, { 'x-file-sizes': '10485761' })).status, 413)
   assert.equal((await submit(code, ticket, photo, { 'x-file-sizes': '12,12' })).status, 400)
@@ -407,6 +393,56 @@ test('模拟独立域名转发，校验 HTTPS、Host 和来源，访客端没有
   assert.equal(balance.status, 200)
   assert.equal(balance.headers['access-control-allow-origin'], undefined)
   assert.equal(JSON.parse(balance.body).available, false)
-  assert.equal((await viaProxy('/api/jobs', { ...auth, 'x-ticket': hex(24) }, 'POST')).status, 503)
+  assert.equal((await viaProxy('/api/jobs', { ...auth, 'x-project': 'eyegaze', 'x-ticket': hex(24) }, 'POST')).status, 503)
   assert.equal(store.verify(code).remaining, 2)
+})
+
+test('同一积分码跨项目预留、提交、取件和回看，旧码不能跨项目', async (t) => {
+  const calls = []
+  const { api, store, state, submit, finish } = await start(t, async (_, project, folder) => {
+    calls.push(project)
+    await mkdir(join(folder, 'result'))
+    const name = project === 'eyegaze' ? 'gaze.mp4' : 'face.zip'
+    await writeFile(join(folder, 'result', name), project)
+    await writeFile(join(folder, 'result', 'selected.csv'), 'private')
+  })
+  const { code, id } = store.claim()
+  store.edit(id, 'add', 20)
+  const eight = Array.from({ length: 8 }).fill(photo)
+  const images = Buffer.concat(eight)
+  const face = {
+    'x-project': 'swiftcap',
+    'x-file-sizes': eight.map(file => file.length).join(','),
+    'x-consent': 'authorized',
+    'x-points': '10',
+  }
+  const eye = { 'x-project': 'eyegaze', 'x-consent': 'authorized', 'x-points': '10' }
+  const clip = join(state, 'test.mp4')
+  execFileSync('/usr/bin/ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=320x240:d=1:r=10', '-c:v', 'libx264', '-threads', '1', clip], { env: { PATH: '/usr/bin:/bin', LD_LIBRARY_PATH: '/usr/lib/x86_64-linux-gnu' } })
+  const video = await readFile(clip)
+  const a = hex(24)
+  const b = hex(24)
+  const legacy = store.issue('swiftcap', 1)
+  assert.equal((await submit(legacy.code, a, video, eye)).status, 403)
+  for (const wrong of ['0', '1', '9', '11', '']) {
+    assert.equal((await submit(code, a, images, { ...face, 'x-points': wrong })).status, 409)
+    assert.equal((await submit(code, b, video, { ...eye, 'x-points': wrong })).status, 409)
+  }
+  assert.equal((await submit(code, a, images, face)).status, 202)
+  assert.partialDeepStrictEqual(await finish(a), { project: 'swiftcap', cost: 10, state: 'done', balance: { remaining: 10, held: 0 } })
+  assert.equal((await submit(code, a, video, eye)).status, 409)
+  assert.equal((await submit(code, b, video, eye)).status, 202)
+  assert.partialDeepStrictEqual(await finish(b), { project: 'eyegaze', cost: 10, state: 'done', balance: { remaining: 0, held: 0 } })
+  assert.equal((await submit(code, hex(24), images, face)).status, 409)
+  assert.equal((await submit(code, hex(24), video, eye)).status, 409)
+  const { jobs } = await (await api('history', code)).json()
+  assert.deepEqual(jobs.map(job => job.project), ['eyegaze', 'swiftcap'])
+  assert.deepEqual(calls, ['swiftcap', 'eyegaze'])
+  const header = { 'x-job': jobs[0].id }
+  assert.equal(await (await api('files/gaze.mp4', code, header)).text(), 'eyegaze')
+  for (const privateFile of ['selected.csv', 'review.zip', 'eyes.png', 'gaze.png', 'face.zip', 'head.glb'])
+    assert.equal((await api(`files/${privateFile}`, code, header)).status, 404)
+  assert.equal((await api('files/gaze.mp4', legacy.code, header)).status, 404)
+  assert.equal(await (await api('files/face.zip', code, { 'x-job': jobs[1].id })).text(), 'swiftcap')
+  assert.equal(store.balance(id).remaining, 0)
 })

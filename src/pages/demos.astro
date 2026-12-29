@@ -8,37 +8,88 @@ const service = import.meta.env.PUBLIC_DEMO_URL?.trim()
 const workbench = service && new URL(service).protocol === 'https:' ? new URL(service).origin : ''
 ---
 
-<Layout postTitle="OneCap · 项目演示" postDescription="从一张人像照片重建三维头模，旋转查看几何、材质和发型。">
-  <div class="page-heading">
-    <h1>OneCap</h1>
-    {workbench && (
-      <a href={workbench} id="launch-demo" target="_blank" rel="noopener noreferrer" data-astro-prefetch="false">
-        使用 OneCap <span aria-hidden="true">↗</span>
-      </a>
-    )}
-  </div>
-  {demos.map(demo => <Demo {demo} />)}
+<Layout postTitle="项目演示" postDescription="OneCap 三维头模、SwiftCap 多视角人脸重建和 EyeGaze 双眼视线估计。">
+  <section class="reel">
+    <h1>项目演示</h1>
+    <nav aria-label="项目演示" class="projects">
+      {demos.map(({ id, name }) => <a href={`#${id}`}>{name}</a>)}
+    </nav>
+    {demos.map(demo => <Demo {demo} {workbench} />)}
+  </section>
   <VideoFile />
 </Layout>
 
-<style>
-.page-heading { max-width: clamp(42rem, 112svh, 65rem); margin-inline: auto; align-items: center; gap: .75rem; }
-#launch-demo {
-  display: inline-flex;
-  align-items: center;
-  gap: .58rem;
-  white-space: nowrap;
-  padding: .63rem 1.12rem;
-  background: var(--ink);
-  color: var(--paper);
-  border-radius: 2rem;
-  font-size: .94rem;
-  font-weight: 550;
-  transition: background-color .2s ease;
+<script>
+const reel = document.querySelector<HTMLElement>('.reel')!
+const projects = Array.from(reel.querySelectorAll<HTMLAnchorElement>('.projects a'))
+const sections = Array.from(reel.querySelectorAll<HTMLElement>('.result'))
+
+const connection = (navigator as Navigator & { connection?: { saveData: boolean } }).connection
+for (const section of sections) {
+  const modes = section.querySelector<HTMLElement>('.render-mode')
+  if (!modes)
+    continue
+  modes.hidden = false
+  const options = modes.querySelectorAll<HTMLButtonElement>('button')
+  for (const button of options) {
+    button.onclick = () => {
+      section.dataset.render = button.dataset.view
+      for (const other of options)
+        other.setAttribute('aria-pressed', String(other === button))
+    }
+  }
 }
-#launch-demo:is(:hover, :focus-visible) { background: var(--accent); }
-@container (max-width: 24rem) {
-  .page-heading h1 { font-size: 1.68rem; }
-  #launch-demo { padding: .58rem .8rem; font-size: .85rem; }
+
+function selectProject() {
+  const active = Math.max(0, projects.findIndex(item => item.hash === location.hash))
+  for (const [index, section] of sections.entries()) {
+    const current = index === active
+    section.hidden = !current
+    const clip = section.querySelector('video')
+    if (current) {
+      projects[index].setAttribute('aria-current', 'location')
+      if (!document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches && !connection?.saveData)
+        void clip?.play().catch(() => {})
+    }
+    else {
+      projects[index].removeAttribute('aria-current')
+      clip?.pause()
+    }
+  }
+}
+
+selectProject()
+window.addEventListener('hashchange', selectProject)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden)
+    reel.querySelector<HTMLVideoElement>('figure:not([hidden]) video')?.pause()
+})
+</script>
+
+<style>
+.reel { max-width: clamp(42rem, 112svh, 65rem); margin-inline: auto; }
+h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.projects {
+  display: flex;
+  gap: clamp(1.25rem, 4.5cqw, 3.5rem);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--display);
+  font-weight: 580;
+  font-size: clamp(1.27rem, 5.85cqw, 2.45rem);
+  line-height: 1.3;
+}
+.projects a { color: var(--muted); padding-block: .2rem .72rem; position: relative; }
+.projects a[aria-current] { color: var(--ink); }
+.projects a:hover { color: var(--accent); }
+.projects a[aria-current]::after {
+  content: '';
+  position: absolute;
+  height: 2px;
+  inset: auto 0 -1px;
+  background: var(--accent);
+}
+@container (max-width: 35rem) {
+  .projects { justify-content: space-between; gap: .45rem; }
+  .projects a { font-size: clamp(1.15rem, 6.75cqw, 1.85rem); }
 }
 </style>

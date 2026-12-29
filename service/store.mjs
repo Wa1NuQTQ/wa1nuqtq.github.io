@@ -7,9 +7,16 @@ import { pricing, views } from './src/pricing.ts'
 const limit = project => project === 'onecap' ? 10000000 : 100000
 const maxPending = 6
 
-export function jobPrice(project, mode) {
-  if (project !== 'onecap')
+// "onecap" in codes is the original points wallet. Keep its id and ledger
+// intact. jobs.project always identifies the actual service being run.
+export function jobPrice(project, mode, wallet = 'onecap') {
+  requireThat(projects.includes(project), 400, '请选择一个项目。')
+  if (wallet !== 'onecap') {
+    requireThat(wallet === project, 403, '旧次数码仅限原项目使用。')
     return 1
+  }
+  if (project !== 'onecap')
+    return pricing[project]
   requireThat(Object.hasOwn(views, mode), 400, '请选择有效的照片组合。')
   return views[mode].cost
 }
@@ -164,10 +171,10 @@ export class Store {
     // A cleared file can belong to either a successful or a failed job.
     // Keep its debit visible until the job metadata itself expires.
     return this.db.prepare(`
-      SELECT at,action,value,previous,ref,attempts,complete,cost,amount_jiao AS amountJiao,reference FROM (
-        SELECT at,action,value,previous,NULL AS ref,NULL AS attempts,NULL AS complete,NULL AS cost,amount_jiao,reference,rowid AS seq FROM edits WHERE code=?
+      SELECT at,action,value,previous,ref,attempts,complete,cost,amount_jiao AS amountJiao,reference,project FROM (
+        SELECT at,action,value,previous,NULL AS ref,NULL AS attempts,NULL AS complete,NULL AS cost,amount_jiao,reference,rowid AS seq,NULL AS project FROM edits WHERE code=?
         UNION ALL
-        SELECT coalesce(finished,created),state,balance_after,NULL,substr(id,1,10),attempts,complete,cost,NULL,NULL,jobs.rowid
+        SELECT coalesce(finished,created),state,balance_after,NULL,substr(id,1,10),attempts,complete,cost,NULL,NULL,jobs.rowid,project
           FROM jobs LEFT JOIN images ON images.job=jobs.id WHERE code=?
       ) ORDER BY at DESC,ref IS NOT NULL DESC,seq DESC LIMIT 30`).all(id, id)
   }
@@ -192,7 +199,7 @@ export class Store {
       if (ref)
         requireThat(!this.db.prepare('SELECT 1 FROM edits WHERE reference=?').get(ref), 409, '此单号已入账，请核对历史记录。')
       const row = this.db.prepare('SELECT * FROM balances WHERE id=?').get(id)
-      requireThat(row?.project === 'onecap', 404, '未找到 OneCap 编号。')
+      requireThat(row?.project === 'onecap', 404, '未找到积分账户。')
       requireThat(!row.pause && (!row.expires || row.expires > Date.now()), 409, '该码已暂停或过期。')
       requireThat(expected && ['remaining', 'held', 'used', 'pause'].every(k => row[k] === expected[k]), 409, '余额或状态已变化，请刷新后核对。')
       const after = row.remaining + value
@@ -261,11 +268,11 @@ export class Store {
   }
 
   // Check before reading any bytes, then again in the transaction after decoding.
-  canSubmit(code, mode = 'front') {
+  canSubmit(code, mode = 'front', project = code.project) {
     requireThat(!code.paused, 403, '这个码已暂停，请联系我核对。')
     requireThat(!code.expired, 403, '这个码已过期，请联系我。')
     requireThat(!code.held, 409, '这个码已有一个任务在处理，请稍后再提交。')
-    const cost = jobPrice(code.project, mode)
+    const cost = jobPrice(project, mode, code.project)
     requireThat(!code.pending, 409, '这个码还未充值，请私聊发送 8 位编号。')
     requireThat(code.remaining >= cost, 409, code.project === 'onecap' ? `积分不足，本次需要 ${cost} 积分。` : '次数已用完。')
     const { n } = this.db.prepare('SELECT count(*) AS n FROM jobs WHERE state IN (\'queued\',\'running\')').get()
@@ -273,12 +280,14 @@ export class Store {
     return cost
   }
 
-  reserve(id, receipt, code, mode = 'front') {
+  reserve(id, receipt, code, mode = 'front', project) {
     this.atomic(() => {
-      const cost = this.canSubmit(this.balance(code), mode)
+      const balance = this.balance(code)
+      const service = project ?? balance.project
+      const cost = this.canSubmit(balance, mode, service)
       this.db.prepare(`INSERT INTO jobs(id,receipt,code,project,state,created,mode,cost)
-        SELECT ?,?,id,project,'queued',?,?,? FROM codes WHERE id=?`)
-        .run(id, receipt, Date.now(), mode, cost, code)
+        VALUES(?,?,?,?,'queued',?,?,?)`)
+        .run(id, receipt, code, service, Date.now(), mode, cost)
     })
   }
 

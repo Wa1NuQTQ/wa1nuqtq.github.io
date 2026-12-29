@@ -1,10 +1,16 @@
-# OneCap 独立服务
+# Walnut 演示服务
 
-[个人站](https://wa1nuqtq.github.io/demos/) 只放成片和「使用 OneCap」外链。独立站处理照片、积分和任务，管理页只在本机开放。当前只上线 OneCap。
+[个人站](https://wa1nuqtq.github.io/demos/) 展示成片。点击「使用」进入独立服务，三个工作台共用使用码、积分和任务记录。管理页仅在本机开放。
+
+| 工作台 | 输入 | 结果 | 成功扣费 |
+| --- | --- | --- | ---: |
+| OneCap `/` | 1–3 个视角 | 头模 GLB、可选 HDR 和其他导出格式 | 80 / 90 / 100 积分 |
+| SwiftCap `/swiftcap/` | 8 张照片 | OBJ、MTL 与漫反射 PNG，打包为 ZIP | 10 积分 |
+| EyeGaze `/eyegaze/` | 一段视频 | 叠加双眼视线箭头的无声 MP4 | 10 积分 |
 
 ## 充值
 
-用户点击「我的积分」领取或导入使用码。余额不足时，页面按当前选项填入差额，也可手动改成其他积分数。「复制充值信息」只复制 **8 位充值编号**、积分和金额，用户通过个人 QQ `2188726251` 私聊充值。完整使用码可以查看和删除模型，只有用户自己保存。群 `1078771742` 仅用于交流。两个号码在 [contact.ts](src/contact.ts) 配置。
+用户点击「我的积分」领取或导入使用码。余额不足时，页面按当前选项填入差额，也可手动改成其他积分数。「复制充值信息」只复制 **8 位充值编号**、积分和金额，用户通过个人 QQ `2188726251` 私聊充值。完整使用码可以查看和删除任务结果，只有用户自己保存。群 `1078771742` 仅用于交流。两个号码在 [contact.ts](src/contact.ts) 配置。
 
 在 Walnut 目录启动管理页。
 
@@ -25,9 +31,9 @@ ssh -N -L 4324:127.0.0.1:4324 gpu
 
 重复提交同一请求只记一笔。手动输入相同收款单号会被拦截。若未填单号且浏览器中断，重新充值前请先查看流水。管理链接每次启动都会更换，用完点「锁定」并关闭终端。不要把管理链接发给访客，也不要把 4324 端口接入隧道。
 
-## 计费和照片
+## 计费与上传
 
-1 元兑换 10 积分。收费按输入视角计算。修改 [pricing.ts](src/pricing.ts) 后重新构建独立站并重启访客端和管理端。提交时服务端校验照片数量、视角和报价，旧报价要求刷新后重新确认。
+1 元兑换 10 积分。SwiftCap 和 EyeGaze 每次各 1 元。OneCap 按输入视角计算。修改 [pricing.ts](src/pricing.ts) 后重新构建独立站并重启访客端和管理端。提交时服务端校验照片数量、视角和报价，旧报价要求刷新后重新确认。
 
 | 视角 | 上传顺序 | 积分 | 对应金额 |
 | --- | --- | ---: | ---: |
@@ -40,11 +46,11 @@ ssh -N -L 4324:127.0.0.1:4324 gpu
 
 - 入队时预留积分，余额不能调低到预留额以下。每个码同时最多 1 个任务，全站最多排队或运行 6 个。交付文件检查通过后扣除任务入队时的价格。查询、下载或删除不再扣分，删除也不会返还积分。
 - 失败释放预留。中断或失败的外部调用可能已经计费，该码会暂停并标记「待核账」。按任务编号核对外部账单后再恢复。进程重启后仅继续排队任务，不自动重跑中断任务。
-- 首次启动新版服务会将旧 OneCap 账本按每次 80 积分换算一次，包括余额、历史和占用。使用码不变。停用的 SwiftCap 和 EyeGaze 仍以次数计量。升级前先停掉管理进程，等队列清空，停止访客服务，用 SQLite 备份后再启动新版。
+- 首次启动新版服务会将旧 OneCap 账本按每次 80 积分换算一次，包括余额、历史和占用。使用码不变。已有积分码无需迁移。数据库中原有的 `codes.project=onecap` 代表通用积分账户，`jobs.project` 才是实际消费项目。历史单项目次数码只保留原用途，网站只发通用积分码。升级前先停掉管理进程，等队列清空，停止访客服务，用 SQLite 备份后再启动新版。
 
 ## 运行和进度
 
-使用 Node.js 24 和仓库锁定的 pnpm。首次使用将 [配置样例](../.env.example) 复制到仓库根目录的 `.env.demo`。启用 OneCap 需要 `WALNUT_PROJECTS=onecap` 和 `WALNUT_PAID_IMAGES=yes`。访客服务和管理进程应使用同一个 `WALNUT_STATE`。生产环境已有服务进程时无需重复启动。
+使用 Node.js 24 和仓库锁定的 pnpm。首次使用将 [配置样例](../.env.example) 复制到仓库根目录的 `.env.demo`。同时开放三个项目时设置 `WALNUT_PROJECTS=onecap,swiftcap,eyegaze` 和 `WALNUT_PAID_IMAGES=yes`。后者仅用于 OneCap。访客服务和管理进程应使用同一个 `WALNUT_STATE`。生产环境已有服务进程时无需重复启动。
 
 ```sh
 corepack pnpm install --frozen-lockfile
@@ -52,7 +58,17 @@ corepack pnpm demo:build
 corepack pnpm demo
 ```
 
-未设置 `WALNUT_ORIGIN` 时访问 <http://127.0.0.1:4323/>。部署时可用 `WALNUT_DIST` 指向仓库外的独立目录，先复制 `service/dist/` 中的 `_astro/` 和 `onecap.svg`，再原子替换 `index.html`。个人站单独运行 `corepack pnpm build`。
+未设置 `WALNUT_ORIGIN` 时访问 <http://127.0.0.1:4323/>。部署时可用 `WALNUT_DIST` 指向仓库外的独立目录，先复制 `service/dist/` 中的 `_astro/` 和 `onecap.svg`，再原子替换 `swiftcap/index.html`、`eyegaze/index.html` 和根目录的 `index.html`。个人站单独运行 `corepack pnpm build`。
+
+### SwiftCap 和 EyeGaze
+
+[服务适配层](inference.py) 在对应项目目录导入推理入口，按阶段通知队列。模型、依赖和算法源码都由原项目维护。不要在服务端额外复制一套算法。
+
+- SwiftCap 设置 `WALNUT_SWIFTCAP_DIR` 和配套的 `WALNUT_CHECKPOINT`。默认使用同级 `SwiftCap`，本机已验证同级 `SwiftCap-spatial` 与其 `checkpoints/train.pt`。切换分支或权重后，先验证网格和贴图。输入同一人的 8 张 JPG 或 PNG，首张正面，其余覆盖左右不同角度。点一张照片可设为正面。预览可旋转、查看材质、线框、法线和贴图。点「打开结果」可在本地重新读取原始 ZIP。
+- EyeGaze 设置 `WALNUT_EYEGAZE_DIR`，默认同级 `EyeGaze`。视频为 MP4 或 MOV，1–60 秒、5–60 帧每秒、短边至少 240 像素、最高 1080p、64 MiB 以内。支持的浏览器还可以录制无声视频，先预览再提交。服务统一转为最高 30 帧每秒，调用 `Reconstruction` 并用 `GazeRenderer.drawEyeArrows` 标出双眼的视线。橙色代表被拍摄者右眼，蓝色代表左眼。眨眼或被遮挡时可能没有箭头。全片没有可用视线、导出帧数不符或编码失败均不扣积分。
+- 两个项目在本机推理，不调用 OpenAI Images。需要自定义解释器时设置 `WALNUT_SWIFTCAP_PYTHON` 和 `WALNUT_EYEGAZE_PYTHON`。系统命令依赖 `/usr/bin/zip`、`/usr/bin/ffmpeg`、`/usr/bin/ffprobe`。
+
+### OneCap
 
 如需提供 Blender 工程和静态 FBX，先在 Walnut 仓库根目录运行以下命令，再启动访客服务。转换环境与 OneCap 推理环境相互独立。
 
@@ -67,9 +83,9 @@ python3.11 -m venv ../.walnut-demos/blender
 
 访客提交前需同意将人像和参考图交给 OpenAI Images 处理。当前通常产生 3 次付费请求。双图的主图如果被识别为与第二张同侧，可能需要第 4 次请求，用户仍按双图固定价扣分。费用从服务端配置的 API 账户支付。
 
-「我的任务」显示当前码的任务。前台任务页每 2 秒查询进度，后台每 12 秒查询。参考图数量来自已完成的生图回执，阶段来自 OneCap 实际输出。原始日志、内部地址和回执不会返回浏览器。刷新时自动恢复进行中的任务。结果可用 WebGL 2 查看并下载 GLB。
+「我的任务」显示当前码的任务。前台任务页每 2 秒查询进度，后台每 12 秒查询。参考图数量来自已完成的生图回执，阶段来自各项目的实际输出。原始日志、内部地址和回执不会返回浏览器。刷新可恢复本项目进行中的任务。点击其他项目的任务会切换工作台，网址里仅附带短任务编号。
 
-## 预览和交付
+## OneCap 预览和交付
 
 首页用 Juniper 高精头模渲染白模和材质转台。点左下角的原图对照正面重建，选择「对比」可拖动白模与材质的分界。播放或拖动时才加载转台，开启省流量或无法播放 H.264 时改用 36 个角度的 WebP。「全身」把同一份头模配到通用身体，支持旋转、缩放、半身取景和换色。「表情」直接打开试用头模的表情面板。
 
@@ -88,6 +104,7 @@ ffmpeg -i service/src/media/juniper-turntable.mp4 -an \
 - 上传前可在「选择格式」中多选，当前标签页记住偏好。打开任务后可以改选、全选或取消。单个独立文件直接下载，带配套文件的选项和多选结果都打包成一个 ZIP，共享同一份外部贴图。「皮肤 OBJ」「去发 OBJ」仅限头模，后者需要双眼网格。
 - 拖动旋转，滚轮或双指缩放，右键拖动或双指平移，双击复位。「视图」可以调整光照、背景、垂直视场角和相机方向，查看当前可见网格的顶点数、三角面数。「材质」「白模」「线框」「法线」「对比」只影响预览和透明 PNG 快照。线框和对比左半侧隐藏发丝。模型带有头发时，可在 GLB、Blender 工程、分件 OBJ 和 PLY 中保留或移除头发。自选发色保留发丝明暗变化。兼容的高密度发丝可精简分段，保留每根发丝的根和尖。
 - 「四视图」会生成正、侧、背面合图，点任一格切换到该视角。「对照图」支持并排和叠图。叠图时对正面照片检测眼角，按两眼中心等比缩放、旋转和平移。调好相机可点「重新对齐」。两个点只能帮助比较五官位置，不能当作几何误差测量。提交页保留本次所选文件的临时引用，切换独立照片时同步调整相机。离开任务或刷新后需重新从本机选择，选作对照的照片不上传。
+- 预览直接使用 GLB 的皮肤底色、切线法线、遮蔽、粗糙度、镜面与双眼贴图。皮肤的金属度按模型设定为零。角膜和泪线采用薄层反射近似。默认柔光下混合少量原场景环境光。有配套 HDR 且浏览器支持时，可在「视图」中切到「原光」，或另存 HDR。重开本地模型时可同时选择 GLB 和 HDR。
 - 「贴图」支持单独保存。点图放大至原始尺寸，拖动查看细节。在皮肤的不同通道间切换时保留同一处 UV 位置。拆分通道与 PBR 下载共用同一套逻辑。
 - 全身模式把重建头部搭配固定姿势的着装模板，可调身高（150–195 cm）、体型和外套颜色。身高从鞋底量到头顶，不含发型。手部颜色取自皮肤底色贴图。衣领附近将头模肩部收进衣内，头身仍是独立网格。身体、衣服和身高均由模板或用户设置提供，不能用于量体，常规交付的身体是静态网格，不能直接用作打印的封闭表面。
 - 只有头模原件用于重新编辑。全身场景、体型、颜色和导出副本不会存入任务，离开页面前请自行下载。网页不向访客提供拟合参数、原图或算法缓存。
@@ -101,8 +118,8 @@ ffmpeg -i service/src/media/juniper-turntable.mp4 -an \
 | 去发 OBJ | 面部拟合 | 只保留皮肤、双眼和底色，附 MTL，可作为 MetaHuman 等工具的拟合参考。没有模板拓扑或绑定 |
 | 静态 FBX | 游戏素材 | 去除发丝、角膜和泪线，内嵌皮肤底色、法线和双眼底色，另附贴图。导入引擎后需检查材质。无骨骼、蒙皮和表情绑定 |
 | [PLY](https://www.paulbourke.org/dataformats/ply/) | 几何分析 | 二进制三角网格，把底色采样到顶点，略过透明角膜与泪线。没有高光或法线贴图 |
-| PBR 贴图 | 材质绘制 | 保留模型内嵌原图和通道说明。若有 ORM_Specular 贴图，另将遮蔽、粗糙度、金属度、镜面强度拆为四张灰度 PNG。头发的顶点色不在贴图里 |
-| PNG | 保存当前取景 | 三维预览就绪后，可单独「存图」或加入下载包，透明背景，长边 1800 像素 |
+| PBR 贴图 | 材质绘制 | 保留模型内嵌原图和通道说明。若有 ORM_Specular 贴图，另将遮蔽、粗糙度、金属度、镜面强度拆为四张灰度 PNG。有配套环境光时附带原始 `head.hdr`。头发的顶点色不在贴图里 |
+| PNG | 保存当前取景 | 三维预览就绪后，可单独「存图」或加入下载包，透明背景，长边 2560 像素 |
 
 ### 表情与跟随
 
@@ -120,7 +137,7 @@ ffmpeg -i service/src/media/juniper-turntable.mp4 -an \
 
 | 试用名 | 来源文件 | 高精文件 | 字节 |
 | --- | --- | --- | ---: |
-| Juniper | synth_10065.jpg | OneCap-Juniper.glb | 102063132 |
+| Juniper | synth_10065.jpg | OneCap-Juniper.glb | 108181400 |
 | Reed | synth_10305.jpg | OneCap-Reed.glb | 94964496 |
 | Ash | synth_5763303.jpg | OneCap-Ash.glb | 110815888 |
 
@@ -134,6 +151,8 @@ OneCap 使用 [GNM Head](https://github.com/google/GNM/blob/main/gnm/shape/READM
 
 [身体模板](src/body.ts)、[头颈对齐](src/model.ts)、[场景拼装](src/assemble.ts)和[格式转换](src/exports.worker.ts)均在 Walnut 中实现。切换视角、换装和下载不再调用 OneCap。本地头模仅在浏览器处理。在线任务选择 Blender 工程或 FBX 时，浏览器只发送任务凭据和装配选项，Walnut 在私有临时目录中读取该任务的原始 GLB 并转换。传输结束、取消或任务到期后清理临时副本。其余转换和 ZIP 打包均在浏览器中完成。
 
+SwiftCap 示例用 Juniper 的 8 个渲染视角作为输入，经 SwiftCap 实际推理得到网格与漫反射贴图。EyeGaze 示例截自 Mariam Al Hussona、Monica Maher、David Chan 等人 [The Virtual Neurologic Exam](https://doi.org/10.1017/cjn.2020.96) 的补充视频第 154–179 秒，裁剪、移除音频并标注视线。© 2020 The Canadian Journal of Neurological Sciences Inc. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+
 ## 数据和部署
 
 - 完整使用码保存在独立站的 HttpOnly Cookie，路径限定为 `/api/claim`，有效期 365 天。换设备、清理浏览器、退出或更换域名后，用原码登录。每个 IP 每小时最多新领 5 个，全站每小时最多 150 个。
@@ -141,4 +160,4 @@ OneCap 使用 [GNM Head](https://github.com/google/GNM/blob/main/gnm/shape/READM
 - [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) 只转发访客端口 4323。保留 Host 和 HTTPS 转发头，禁用缓存和脚本改写。`WALNUT_ORIGIN` 填准确的 HTTPS 源地址，不带末尾斜杠。配置后只接受该地址。
 - 临时网址更换时，同步修改 `.env.demo` 的 `WALNUT_ORIGIN` 和[部署工作流](../.github/workflows/deploy.yml)里的 `PUBLIC_DEMO_URL`，重启访客服务并重新发布博客。仓库变量同名时优先。未设置网址时博客只展示成片。
 - `corepack pnpm demo:test` 使用临时目录、模拟执行器和回环端口，覆盖积分、迁移、上传、进度和结果隔离，不发起付费生图。
-- 执行 `corepack pnpm demo:build` 后运行 `node --test service/tests/studio.browser.mjs`。需要 Playwright Chromium。浏览器测试在临时账本中领取码、充值、提交合成色块并下载测试网格，还会用合成样品的画布视频流测试权限、跟随、表情和导出，不依赖真实摄像头或生产数据。
+- 执行 `corepack pnpm demo:build` 后运行 `node --test service/tests/*.browser.mjs`。需要 Playwright Chromium。浏览器测试在临时账本中领取码、充值、提交合成色块并下载测试网格，还会用合成样品的画布视频流测试权限、跟随、表情和导出，不依赖真实摄像头或生产数据。双标签页测试还会验证同码积分、上传确认、两项交付、跨项目回看和同步退出。

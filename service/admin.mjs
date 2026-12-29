@@ -48,10 +48,11 @@ export async function admin(config) {
       return send(res, { events: store.activity(input.id) })
     let issued
     if (input.action === 'issue') {
+      requireThat(input.project === 'onecap', 400, '请使用通用积分码。')
       issued = store.issue(input.project, input.count, input.days, input.label)
     }
     else if (input.action === 'recharge') {
-      requireThat(config.enabled?.includes('onecap'), 409, 'OneCap 当前未开放充值。')
+      requireThat(config.enabled?.length, 409, '当前未开放充值。')
       store.recharge(input)
     }
     else if (input.action !== 'list') {

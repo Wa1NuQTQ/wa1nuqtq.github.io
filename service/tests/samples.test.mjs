@@ -16,8 +16,12 @@ async function sampleSite(t) {
   await writeFile(join(samples, 'OneCap-Juniper.glb'), '0123456789')
   await writeFile(join(samples, 'OneCap-Other.glb'), 'not published')
   await symlink('OneCap-Other.glb', join(samples, 'OneCap-Ash.glb'))
-  for (const name of ['trial-reed.X1.glb', 'head.X1.glb', 'face_landmarker-H1.task', 'vision_wasm_module_internal-G1.wasm', 'tracking.worker-a1.js', 'notices.txt', 'private.txt'])
+  for (const name of ['trial-reed.X1.glb', 'head.X1.glb', 'face_landmarker-H1.task', 'vision_wasm_module_internal-G1.wasm', 'tracking.worker-a1.js', 'notices.txt', 'private.txt', 'juniper-light.HDR1.hdr', 'head.HDR1.hdr', 'swift-face.ZIP1.zip', 'private.ZIP1.zip', 'gaze.VID1.mp4'])
     await writeFile(join(assets, name), 'asset')
+  for (const project of ['swiftcap', 'eyegaze']) {
+    await mkdir(join(dist, project))
+    await writeFile(join(dist, project, 'index.html'), `<html lang="zh" data-project="${project}"><head></head></html>`)
+  }
   const app = await serve({ samples, dist, state: join(root, 'state'), port: 0, enabled: ['onecap'] }, () => assert.fail('samples must not start inference'))
   t.after(async () => {
     await app.stop()
@@ -71,4 +75,23 @@ test('静态模型、跟随模型及 WASM 同源加载，只有跟随 Worker 需
   const worker = await visit('/_astro/tracking.worker-a1.js')
   assert.match(worker.headers.get('Content-Security-Policy'), /'wasm-unsafe-eval'; connect-src 'self'/)
   assert.doesNotMatch((await visit('/')).headers.get('Content-Security-Policy'), /unsafe-eval/)
+})
+
+test('两个独立入口支持无尾斜杠直达，只提供公开样品和按需读取的视频片段', async (t) => {
+  const visit = await sampleSite(t)
+  for (const id of ['swiftcap', 'eyegaze']) {
+    const page = await visit(`/${id}`)
+    assert.equal(page.status, 200)
+    assert.match(await page.text(), new RegExp(`data-project="${id}"`))
+    assert.match(page.headers.get('Content-Security-Policy'), /media-src 'self' blob:/)
+  }
+  for (const path of ['juniper-light.HDR1.hdr', 'swift-face.ZIP1.zip'])
+    assert.equal((await visit(`/_astro/${path}`)).status, 200)
+  for (const path of ['head.HDR1.hdr', 'private.ZIP1.zip'])
+    assert.equal((await visit(`/_astro/${path}`)).status, 404)
+  const clip = await visit('/_astro/gaze.VID1.mp4', { headers: { range: 'bytes=1-2' } })
+  assert.equal(clip.status, 206)
+  assert.equal(clip.headers.get('Content-Type'), 'video/mp4')
+  assert.equal(clip.headers.get('Content-Range'), 'bytes 1-2/5')
+  assert.equal(await clip.text(), 'ss')
 })

@@ -11,7 +11,7 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, i) => {
   return i
 })
 
-function crc32(bytes: Uint8Array) {
+export function crc32(bytes: Uint8Array) {
   let crc = -1
   for (const value of bytes)
     crc = crcTable[(crc ^ value) & 255] ^ (crc >>> 8)

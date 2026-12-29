@@ -1,17 +1,24 @@
 ---
 import Deliverables from './Deliverables.astro'
+import Icon from './Icon.astro'
+import Inspector from './Inspector.astro'
 ---
 
 <div id="task" class="workspace-grid" hidden>
   <div class="stage" id="stage">
     <div id="waiting" role="status">
-      <span class="orbit" aria-hidden="true"></span>
+      <div class="orbit" aria-hidden="true"><img src="/onecap.svg" alt="" width="116" height="92" /></div>
+      <span id="phase-count" hidden></span>
       <h2 id="phase"></h2>
       <progress id="progress" max="100" aria-label="上传进度" hidden></progress>
       <p id="phase-note"></p>
       <p id="elapsed" class="note" aria-live="off" hidden></p>
     </div>
     <div id="result" hidden>
+      <button id="toggle-reference" class="glass" type="button" aria-controls="reference-panel" aria-expanded="false" hidden>
+        <Icon name="photo" /><span>对照图</span>
+      </button>
+      <input id="pick-reference" type="file" accept="image/jpeg,image/png" hidden />
       <button id="expand-result" type="button" aria-label="放大预览" title="放大预览" aria-controls="full-preview">
         <svg aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path class="enlarge" d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
@@ -29,8 +36,10 @@ import Deliverables from './Deliverables.astro'
       <button id="exit-studio" class="link" type="button">返回工作台</button>
     </div>
     <p id="task-note" role="status"></p>
-    <ol id="steps" hidden>
-      {['生成参考图', '重建几何', '生成材质', '眼睛与头发', '打包模型'].map(step => <li>{step}</li>)}
+    <ol id="steps" aria-label="重建阶段" hidden>
+      {['生成参考图', '重建几何', '生成材质', '眼睛与头发', '打包模型'].map(step => (
+        <li><span class="milestone"><Icon name="check" /></span>{step}</li>
+      ))}
     </ol>
     <section id="output" hidden>
       <div class="part-switch" role="group" aria-label="交付范围">
@@ -64,7 +73,18 @@ import Deliverables from './Deliverables.astro'
     </div>
   </div>
 </div>
-<dialog id="full-preview" aria-label="查看结果"></dialog>
+<dialog id="full-preview" aria-label="查看结果">
+  <aside id="reference-panel" aria-label="照片对照" hidden>
+    <div class="row">
+      <span>本地对照图</span>
+      <button type="button" class="link" id="change-reference">更换</button>
+      <button type="button" class="close" aria-label="收起对照图" id="hide-reference"><Icon name="close" /></button>
+    </div>
+    <img id="reference-image" alt="本地对照图" />
+    <div id="reference-angles" class="part-switch" role="group" aria-label="对照视角"></div>
+  </aside>
+</dialog>
+<Inspector />
 <dialog id="confirm-removal" aria-labelledby="delete-title">
   <h2 id="delete-title">删除这次的结果？</h2>
   <p>删除后将无法下载此模型，已扣积分不退。</p>

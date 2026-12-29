@@ -1,8 +1,10 @@
 import type { Task } from './request'
+import type { ReferencePhoto } from './upload'
 import { accessPanel } from './access'
 import { setupDeliveryOptions } from './deliverables'
+import { icon } from './icons'
 import { inspectHead } from './model'
-import { views } from './pricing'
+import { pricing, views } from './pricing'
 import { button, element, errorText, history, input, note, remove, RequestError, status, submit, verify } from './request'
 import { delivery } from './results'
 import { showcase } from './showcase'
@@ -25,7 +27,7 @@ export function init() {
   const nav = element('wallet').parentElement!
   const online = document.documentElement.dataset.workbench?.split(',').includes('onecap')
   const upload = uploader(update)
-  const access = accessPanel((switched) => {
+  const access = accessPanel(() => views[upload.mode()].cost, (switched) => {
     if (switched) {
       if (!task.hidden)
         exit()
@@ -37,7 +39,9 @@ export function init() {
     update()
   })
   let timer = 0
+  let refreshJobs = 0
   let selected = ''
+  let references: ReferencePhoto[] = []
   let revision = 0
   let dispose: (() => void) | undefined
   let uploading = false
@@ -52,9 +56,28 @@ export function init() {
     const available = balance ? balance.remaining - balance.held : 0
     const stopped = !online || balance?.available === false || balance?.paused || balance?.expired
     const short = balance && !balance.held && available < cost
-    note('top-up', !balance ? '领取或导入使用码' : short ? `充值积分（还差 ${cost - available}）` : '充值积分')
-    start.disabled = uploading || (!balance?.held && (stopped || !!short || !upload.ready()))
-    start.textContent = balance?.held ? '查看进度' : stopped ? '暂停提交' : '开始重建'
+    const ready = upload.ready()
+    button('history').classList.toggle('in-progress', !!balance?.held)
+    note('quote', `${cost} 积分 · ¥${cost / pricing.pointsPerYuan}`)
+    note('top-up', !balance ? '领取或导入使用码' : short ? `还差 ${cost - available} 积分` : '充值积分')
+    const local = ready && !short && !balance?.held && !stopped
+    button('top-up').hidden = local
+    element('local-only').hidden = !local
+    start.disabled = uploading || (!balance?.held && (stopped || upload.busy()))
+    let label = '开始重建'
+    if (balance?.held)
+      label = '查看进度'
+    else if (stopped)
+      label = '暂停提交'
+    else if (upload.busy())
+      label = '检查照片…'
+    else if (!ready)
+      label = upload.files().length ? '补充照片' : '选择照片'
+    else if (!balance)
+      label = '领取或导入使用码'
+    else if (short)
+      label = '充值积分'
+    note('submit-label', label)
     note('estimate', !stopped ? '' : balance?.paused ? '使用码已暂停，请私聊核对。' : balance?.expired ? '使用码已过期。' : '暂停接收新任务，已有结果仍可查看。')
   }
 
@@ -62,6 +85,7 @@ export function init() {
     revision++
     clearTimeout(timer)
     selected = ''
+    references = []
     dispose?.()
     dispose = undefined
     desk.hidden = false
@@ -75,10 +99,11 @@ export function init() {
     window.scrollTo(0, 0)
   }
 
-  function phase(title: string, hint = '', spinning = true) {
+  function phase(title: string, hint = '', spinning = true, index = -1) {
     element('waiting').classList.toggle('still', !spinning)
     note('phase', title)
     note('phase-note', hint)
+    note('phase-count', index >= 0 ? `阶段 ${index + 1} / ${steps.length}` : '')
   }
 
   function render(job: Task) {
@@ -93,18 +118,20 @@ export function init() {
       const index = stages.indexOf(job.stage ?? '')
       steps.forEach((step, i) => {
         step.className = i === index ? 'current' : i < index ? 'complete' : ''
+        step.setAttribute('aria-current', i === index ? 'step' : 'false')
       })
       const title = !running ? '等待处理' : index < 0 ? '启动重建' : steps[index].textContent!
       const extra = job.stage === 'references' ? `已完成 ${job.complete ?? 0} 张参考图` : ''
-      phase(title, !running && job.ahead ? `前面还有 ${job.ahead} 个任务` : extra)
+      phase(title, !running && job.ahead ? `前面还有 ${job.ahead} 个任务` : extra, true, index)
       note('elapsed', `已用时 ${Math.floor(job.elapsed / 60)} 分 ${job.elapsed % 60} 秒`)
-      note('task-note', `已预留 ${job.cost} 积分。可关闭页面，稍后在「我的任务」查看。`)
+      note('task-note', `已预留 ${job.cost} 积分，可在「我的任务」查看进度。`)
       timer = window.setTimeout(poll, document.hidden ? 12000 : 2000)
       return
     }
     button('another').hidden = job.state !== 'failed'
     note('elapsed')
     if (job.state === 'failed') {
+      references = []
       phase('重建未完成', '未扣积分', false)
       note('task-note', job.message)
       return
@@ -112,7 +139,7 @@ export function init() {
     element('waiting').hidden = true
     element('result').hidden = false
     button('remove').hidden = false
-    note('task-note', `已扣 ${job.cost} 积分`)
+    note('task-note', `已扣 ${job.cost} 积分 · ${job.ref}`)
     if (job.expires) {
       const time = new Date(job.expires).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
       note('deadline', `${time} 到期`)
@@ -121,7 +148,7 @@ export function init() {
         note('entry-message', '结果已到期。')
       }, Math.max(0, job.expires - Date.now()))
     }
-    dispose = delivery(job.project, access.code(), selected, job.ref)
+    dispose = delivery(job.project, access.code(), selected, job.ref, { references })
   }
 
   async function poll() {
@@ -145,6 +172,7 @@ export function init() {
         return
       }
       phase('等待重新连接', '正在重查进度，不会重复提交。', false)
+      note('elapsed')
       button('retry').hidden = false
       timer = window.setTimeout(poll, 8000)
     }
@@ -153,10 +181,11 @@ export function init() {
     }
   }
 
-  function open(job: Task) {
+  function open(job: Task, photos = job.id === selected ? references : []) {
     records.close()
     exit()
     selected = job.id
+    references = photos
     desk.hidden = true
     task.hidden = false
     render(job)
@@ -164,12 +193,20 @@ export function init() {
       void poll()
   }
 
-  async function showJobs(resume = false) {
+  records.onclose = () => clearTimeout(refreshJobs)
+  async function showJobs(resume = false, refresh = false) {
     const code = access.code()
-    if (!code)
+    if (!code) {
+      element('account').addEventListener('close', () => {
+        if (access.code())
+          void showJobs()
+      }, { once: true })
       return access.show()
+    }
     const list = element('jobs')
-    if (!resume) {
+    if (refresh && !records.open)
+      return
+    if (!resume && !refresh) {
       records.showModal()
       list.textContent = '正在查询…'
     }
@@ -188,17 +225,38 @@ export function init() {
         list.textContent = '暂无任务'
         return
       }
-      list.replaceChildren()
+      access.sync(jobs[0].balance)
+      const previous = new Map(Array.from(list.querySelectorAll('button'), row => [row.dataset.id, row]))
+      if (!previous.size)
+        list.replaceChildren()
       for (const job of jobs) {
-        const row = document.createElement('button')
-        const when = new Date(job.created).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-        for (const text of [views[job.mode].label, when, labels[job.state]]) {
-          const col = document.createElement('span')
-          col.textContent = text
-          row.append(col)
+        let row = previous.get(job.id)
+        if (!row) {
+          row = document.createElement('button')
+          row.type = 'button'
+          row.dataset.id = job.id
+          const detail = document.createElement('span')
+          const name = document.createElement('strong')
+          const time = document.createElement('small')
+          name.textContent = views[job.mode].label
+          const when = new Date(job.created).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+          time.textContent = `${when} · ${job.ref}`
+          detail.append(name, time)
+          row.append(icon('cube'), detail, document.createElement('span'), icon('next'))
+          list.append(row)
+        }
+        previous.delete(job.id)
+        if (row.dataset.state !== job.state) {
+          row.dataset.state = job.state
+          row.querySelector('span:last-of-type')!.textContent = labels[job.state]
         }
         row.onclick = () => open(job)
-        list.append(row)
+      }
+      for (const row of previous.values())
+        row.remove()
+      if (jobs.some(job => job.state === 'running' || job.state === 'queued')) {
+        clearTimeout(refreshJobs)
+        refreshJobs = window.setTimeout(showJobs, document.hidden ? 12000 : 5000, false, true)
       }
     }
     catch (error) {
@@ -215,16 +273,20 @@ export function init() {
     const { cost, label } = views[mode]
     if (balance?.held)
       return showJobs(true)
+    if (!upload.ready())
+      return upload.pick()
     if (!balance || balance.remaining < cost)
       return access.show()
+    upload.review()
     note('order-mode', label)
-    note('order-price', `${cost} 积分`)
+    note('order-price', `${cost} 积分 · ¥${cost / pricing.pointsPerYuan}`)
     note('after', `完成后剩余 ${balance.remaining - cost} 积分`)
     note('requests', views[mode].count === 2 ? '通常付费生图 3 次，最多 4 次，积分不变。' : '共 3 次付费生图。')
     input('authorized').checked = input('paid').checked = false
     button('confirm-submit').disabled = true
     order.showModal()
   }
+  order.onclose = () => element('review-photos').replaceChildren()
   order.onchange = () => {
     button('confirm-submit').disabled = !input('authorized').checked || !input('paid').checked
   }
@@ -248,8 +310,9 @@ export function init() {
         progress.value = percent
         phase(percent < 100 ? '上传照片' : '检查照片', `${percent}%`)
       })
+      const photos = upload.references()
       upload.clear()
-      open(job)
+      open(job, photos)
     }
     catch (error) {
       exit()
@@ -285,7 +348,7 @@ export function init() {
       element('result').hidden = false
       note('task-head', '本地头模')
       note('task-note')
-      dispose = delivery('onecap', '', '', 'local', file)
+      dispose = delivery('onecap', '', '', 'local', { local: file })
     }
     catch {
       note('local-error', '请打开 OneCap 导出的原始头模 GLB（最大 256 MB）。')

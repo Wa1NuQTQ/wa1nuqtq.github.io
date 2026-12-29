@@ -4,58 +4,7 @@ import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { assemble, readGLB } from '../src/assemble.ts'
 import { collar, inspectHead } from '../src/model.ts'
-
-// Keep Hair in the middle, with a shared triangle index and a texture after
-// it. A test that only removes the final mesh would miss broken references.
-function fixture() {
-  const names = ['Skin', 'Hair', 'Eye']
-  const triangle = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
-  const payload = [new Uint32Array([0, 1, 2]), triangle, new Float32Array(900), triangle, new Uint8Array([15, 16, 17, 18])]
-  let size = 0
-  const bufferViews = payload.map(({ byteLength }) => {
-    const view = { buffer: 0, byteOffset: size, byteLength }
-    size += byteLength
-    return view
-  })
-  const text = JSON.stringify({
-    asset: { version: '2.0' },
-    scene: 0,
-    scenes: [{ nodes: [0, 4] }],
-    nodes: [
-      { name: 'world', children: [1, 2, 3] },
-      ...names.map((name, mesh) => ({ name, mesh })),
-      { extensions: { KHR_lights_punctual: { light: 0 } } },
-    ],
-    extensionsUsed: ['KHR_lights_punctual', 'KHR_materials_ior'],
-    extensions: { KHR_lights_punctual: { lights: [{ type: 'directional', name: 'Key' }] } },
-    meshes: names.map((name, i) => ({
-      name,
-      primitives: [{ attributes: { POSITION: i + 1 }, indices: 0, material: i }],
-    })),
-    materials: names.map(name => ({ name, extensions: { KHR_materials_ior: { ior: 1.336 } } })),
-    images: [{ bufferView: 4, mimeType: 'image/png' }],
-    accessors: [
-      { componentType: 5125, type: 'SCALAR', bufferView: 0, count: 3 },
-      ...names.map((name, i) => ({
-        componentType: 5126,
-        type: 'VEC3',
-        count: name === 'Hair' ? 300 : 3,
-        bufferView: i + 1,
-        min: [0, 0, 0],
-        max: [1, 1, 0],
-      })),
-    ],
-    buffers: [{ byteLength: size }],
-    bufferViews,
-  })
-  const length = Math.ceil(text.length / 4) * 4
-  return new Blob([
-    new Uint32Array([0x46546C67, 2, 28 + length + size, length, 0x4E4F534A]),
-    text.padEnd(length),
-    new Uint32Array([size, 0x004E4942]),
-    ...payload,
-  ])
-}
+import { fixture } from './head.mjs'
 
 test('头模直接交付原文件，去发移除网格数据并保留其后的材质、贴图和灯光', async () => {
   const input = fixture()

@@ -302,8 +302,13 @@ export async function convert({ glb, formats, stem, png, blend, fbx }: ExportReq
   return new Blob(chunks, { type: 'application/zip' })
 }
 
-globalThis.onmessage = async ({ data }: MessageEvent<ExportRequest>) => {
+globalThis.onmessage = async ({ data }: MessageEvent<ExportRequest | { preview: true, glb: Blob }>) => {
   try {
+    if ('preview' in data) {
+      const { images } = await surfaces(data.glb, true)
+      globalThis.postMessage([...images, ...await splitMaps(images)])
+      return
+    }
     globalThis.postMessage(await convert(data))
   }
   catch {

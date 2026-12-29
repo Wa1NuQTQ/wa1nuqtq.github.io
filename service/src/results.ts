@@ -1,7 +1,9 @@
 import type { Project } from './catalog'
+import type { ReferencePhoto } from './upload'
 import { catalog } from './catalog'
 import { nativeAvailable, preferred } from './deliverables'
 import { finishing, save } from './finishing'
+import { comparePhotos } from './reference'
 import { artifact, button, element, errorText, note, sceneExport } from './request'
 import { review } from './review'
 
@@ -11,7 +13,7 @@ const previews = {
   onecap: [['head.glb', '三维头模']],
 } as const
 
-export function delivery(project: Project, code: string, id: string, ref: string, local?: File) {
+export function delivery(project: Project, code: string, id: string, ref: string, { local, references = [] }: { local?: File, references?: ReferencePhoto[] } = {}) {
   const files = new Map<string, Promise<Blob>>()
   const control = new AbortController()
   const display = element('display')
@@ -22,6 +24,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
   const expand = button('expand-result')
   const download = button('download')
   let active = new AbortController()
+  let hideReference: (() => void) | undefined
 
   function fitPhoto() {
     const photo = display.querySelector<HTMLButtonElement>('.inspect-photo')
@@ -42,6 +45,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
       overlay.showModal()
     }
     else {
+      hideReference?.()
       overlay.close()
       stage.append(result)
       stage.style.removeProperty('min-height')
@@ -116,8 +120,15 @@ export function delivery(project: Project, code: string, id: string, ref: string
         if (signal.aborted)
           return
         const model = await viewer(display, project === 'onecap', load, signal)
-        if (!signal.aborted && model)
+        if (!signal.aborted && model) {
           editor?.(model)
+          if (editor) {
+            hideReference = comparePhotos(references, () => {
+              if (!overlay.open)
+                expanded(true)
+            }, model.snap, signal)
+          }
+        }
         return
       }
       const blob = await load(file)

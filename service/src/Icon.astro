@@ -1,0 +1,9 @@
+---
+import { paths } from './icons'
+
+interface Props {
+  name: keyof typeof paths
+}
+const { name } = Astro.props
+---
+<svg class={`icon icon-${name}`} viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>

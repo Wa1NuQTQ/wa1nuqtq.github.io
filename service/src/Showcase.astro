@@ -1,0 +1,68 @@
+---
+import { getImage } from 'astro:assets'
+import turntable from '../../public/images/OneCap/gnm-turntable.mp4?url'
+import poster from '../../public/images/OneCap/gnm-turntable.webp?url'
+import photo from '../../public/images/OneCap/portrait.jpg'
+import Icon from './Icon.astro'
+import angles from './media/turntable-angles.webp?url'
+
+const portrait = (await getImage({ src: photo, format: 'webp', quality: 88 })).src
+---
+<div class="demo-holder">
+  <section id="showcase" aria-label="三维头模示例">
+    <div id="turntable" data-view="material" aria-label="拖动旋转，双击复位">
+      <div class="frame">
+        <img src={poster} alt="同一人像的白模和带发头模" draggable="false" fetchpriority="high" />
+        <video muted playsinline loop data-src={turntable} hidden></video>
+        <canvas id="sample-angles" width="768" height="384" data-src={angles} hidden aria-hidden="true"></canvas>
+        <canvas id="sample-clay" width="640" height="640" hidden aria-hidden="true"></canvas>
+      </div>
+    </div>
+    <div id="dress-form" hidden></div>
+    <div id="sample-split" class="split" hidden></div>
+    <div class="demo-heading">
+      <span class="demo-label"><i></i>效果示例</span>
+      <div class="segments" role="group" aria-label="示例显示模式">
+        <button type="button" data-look="material" aria-pressed="true">材质</button>
+        <button type="button" data-look="clay" aria-pressed="false">白模</button>
+        <button type="button" data-look="compare" aria-pressed="false" title="滑动对比白模和材质">对比</button>
+        <button type="button" data-look="body" aria-pressed="false">全身模板</button>
+      </div>
+      <button id="expand-demo" class="round glass" type="button" aria-label="放大示例" title="放大示例"><Icon name="full" /><Icon name="shrink" /></button>
+    </div>
+    <div id="demo-controls">
+      <button type="button" id="source-photo" aria-label="对比原图和重建结果" aria-haspopup="dialog">
+        <img src={portrait} width="86" height="86" alt="合成示例原图" draggable="false" />
+        <span>示例原图 <Icon name="full" /></span>
+      </button>
+      <div class="zoom-tools glass">
+        <button class="round" type="button" id="zoom-in" aria-label="放大" title="放大"><Icon name="plus" /></button>
+        <button class="round" type="button" id="zoom-out" aria-label="缩小" title="缩小"><Icon name="minus" /></button>
+        <button class="round" type="button" id="reset-demo" aria-label="复位示例" title="复位"><Icon name="reset" /></button>
+      </div>
+      <div class="scrub">
+        <button id="play-demo" class="round glass" type="button" aria-label="播放旋转示例" title="播放旋转示例">
+          <Icon name="play" /><Icon name="pause" />
+        </button>
+        <div class="ruler">
+          <input id="angle" type="range" min="-180" max="180" value="0" aria-label="示例旋转角度" />
+        </div>
+        <output id="degrees" for="angle" aria-live="off">0°</output>
+      </div>
+    </div>
+    <p id="demo-state" role="status" hidden></p>
+  </section>
+</div>
+<dialog id="demo-large" aria-label="放大示例"></dialog>
+<dialog id="photo-compare" aria-label="示例原图和重建效果">
+  <div class="row">
+    <h2>原图对比</h2>
+    <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
+  </div>
+  <div class="proof">
+    <img src={portrait} alt="示例原图" width="512" height="512" />
+    <div class="proof-model"><img src={poster} alt="正面重建结果" draggable="false" /></div>
+    <span>原图</span><span>重建</span>
+    <div class="split" id="proof-split"></div>
+  </div>
+</dialog>

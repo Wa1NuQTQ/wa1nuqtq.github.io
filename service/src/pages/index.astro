@@ -1,9 +1,9 @@
 ---
-import turntable from '../../../public/images/OneCap/gnm-turntable.mp4?url'
-import poster from '../../../public/images/OneCap/gnm-turntable.webp?url'
 import Deliverables from '../Deliverables.astro'
+import Icon from '../Icon.astro'
 import { pricing } from '../pricing'
 import QQContact from '../QQContact.astro'
+import Showcase from '../Showcase.astro'
 import Workbench from '../Workbench.astro'
 import '../studio.css'
 import '../showcase.css'
@@ -29,52 +29,30 @@ const choices = [
     <main id="studio">
       <header>
         <div class="brand"><img src="/onecap.svg" alt="" width="58" height="46" />OneCap</div>
-        <nav>
-          <button type="button" id="history" disabled>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l3 2" /></svg>
-            我的任务
+        <h1>三维人像重建</h1>
+        <nav aria-label="工作台">
+          <button id="open-model" type="button" title="打开本地头模" aria-label="打开本地头模">
+            <Icon name="open" /><span>打开头模</span>
           </button>
+          <input hidden type="file" id="local-model" accept=".glb" />
+          <button type="button" id="history" aria-label="我的任务" title="我的任务" disabled><Icon name="history" /><span>我的任务</span></button>
           <button id="wallet" class="wallet" type="button" disabled>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5Z" fill="currentColor" /></svg>
-            <span id="balance">我的积分</span>
+            <Icon name="wallet" /><span id="balance">我的积分</span>
           </button>
         </nav>
       </header>
 
+      <p id="local-error" role="alert" hidden></p>
       <section id="desk">
-        <div class="heading">
-          <h1>三维人像重建</h1>
-          <button id="open-model" type="button" class="secondary">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v3M2 10h20l-2 10H4Z" /></svg>打开本地头模
-          </button>
-          <input hidden type="file" id="local-model" accept=".glb" />
-        </div>
-        <p id="local-error" role="alert" hidden></p>
         <div class="workspace-grid">
-          <section id="showcase" aria-label="头模旋转示例">
-            <div id="turntable" data-view="material">
-              <img src={poster} alt="同一人像的头模和白模" draggable="false" />
-              <video muted playsinline loop data-src={turntable} hidden></video>
-            </div>
-            <div id="dress-form" hidden></div>
-            <div class="demo-heading">
-              <span>效果示例</span>
-              <div class="segments">
-                <button type="button" data-look="material" aria-pressed="true">材质</button>
-                <button type="button" data-look="clay" aria-pressed="false">白模</button>
-                <button type="button" data-look="body" aria-pressed="false">全身模板</button>
-              </div>
-            </div>
-            <div class="scrub">
-              <button id="play-demo" type="button" aria-label="播放旋转示例" title="播放旋转示例">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M7 4v16l13-8Z" /><path class="pause" d="M6 4h4v16H6Zm8 0h4v16h-4Z" /></svg>
-              </button>
-              <input id="angle" type="range" min="0" max="359" value="0" aria-label="拖动查看示例角度" />
-              <output id="degrees" for="angle" aria-live="off">0°</output>
-            </div>
-          </section>
+          <Showcase />
           <section class="checkout" aria-label="重建设置">
-            <h2>选择视角</h2>
+            <div class="row checkout-heading">
+              <h2>新建头模</h2>
+              <button type="button" class="plain" id="guide" aria-haspopup="dialog">
+                <Icon name="help" />拍摄指南
+              </button>
+            </div>
             <div class="tiers" role="group" aria-label="选择视角数量">
               {choices.map(([key, name, points], idx) => (
                 <button type="button" data-tier={key} aria-pressed={idx === 0 ? 'true' : 'false'}>
@@ -93,15 +71,6 @@ const choices = [
                 <option value="left-front-right">三联图 · 左正右</option>
                 <option value="front-left-right">三联图 · 正左右</option>
               </select>
-            </div>
-            <button type="button" id="choose-delivery" class="row" aria-haspopup="dialog" aria-controls="delivery-options">
-              选择格式
-              <span>GLB</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
-            </button>
-            <div class="row upload-heading">
-              <h2>上传照片</h2>
-              <span class="note" id="requirements">JPG / PNG · 每张 ≤ 10 MB</span>
             </div>
             <div id="slots" aria-label="人像照片">
               {['front', 'left', 'right', 'sheet'].map((key, index) => (
@@ -123,27 +92,68 @@ const choices = [
                       {index > 0 && <img src="/onecap.svg" alt="" />}
                       {index === 3 && <img src="/onecap.svg" alt="" />}
                     </div>
-                    <span class="pick-label"><b>+</b>{['正面照', '鼻尖向左', '鼻尖向右', '等宽三联图'][index]}</span>
+                    <span class="pick-label"><Icon name="plus" />{['正面照', '鼻尖向左', '鼻尖向右', '等宽三联图'][index]}</span>
                     <img class="preview" alt="" hidden />
                   </button>
-                  <button type="button" class="cut" aria-label="移除照片" hidden>×</button>
+                  <button type="button" class="cut round" aria-label="移除照片" hidden><Icon name="close" /></button>
                 </div>
               ))}
             </div>
             <input id="file-input" type="file" accept="image/jpeg,image/png" hidden />
             <div class="row caption">
-              <button type="button" class="link" id="top-up" disabled>领取或导入使用码</button>
+              <span class="note" id="requirements">JPG / PNG · 每张 ≤ 10 MB</span>
+              <span class="note" id="drop-tip">可拖入或粘贴</span>
               <button type="button" class="link" id="swap" hidden>交换左右</button>
               <button type="button" class="link" id="clear" hidden>清空</button>
             </div>
             <p id="upload-warning" role="alert" hidden></p>
-            <button id="submit-job" class="primary" type="button" disabled>开始重建</button>
+            <button type="button" id="choose-delivery" class="row" aria-haspopup="dialog" aria-controls="delivery-options">
+              <Icon name="layers" />导出格式
+              <span>GLB</span><Icon name="next" />
+            </button>
+            <div class="quote-actions">
+              <div class="row quote">
+                <span id="quote" aria-live="polite"></span>
+                <button type="button" class="link" id="top-up" disabled>领取或导入使用码</button>
+                <span id="local-only" class="note" hidden><Icon name="lock" />确认后才上传</span>
+              </div>
+              <button id="submit-job" class="primary" type="button" disabled>
+                <span id="submit-label">选择照片</span><Icon name="arrow" />
+              </button>
+            </div>
             <p id="estimate" class="note" hidden></p>
             <p id="entry-message" role="alert" hidden></p>
           </section>
         </div>
         <noscript>请启用 JavaScript 后再使用 OneCap。</noscript>
       </section>
+
+      <dialog id="photo-guide" aria-labelledby="guide-title">
+        <div class="row">
+          <h2 id="guide-title">拍摄指南</h2>
+          <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
+        </div>
+        <div id="guide-views"></div>
+        <p>正面平视镜头，露出双眼、下巴和完整发型。选光线均匀的照片，关掉美颜。</p>
+        <p id="guide-extra"></p>
+        <button class="primary" type="button" id="guide-pick">选择照片</button>
+      </dialog>
+
+      <dialog id="edit-photo" aria-labelledby="edit-title">
+        <div class="row">
+          <h2 id="edit-title">查看照片</h2>
+          <button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button>
+        </div>
+        <div id="original-photo"><img alt="待提交照片" /><div class="sheet-lines" hidden></div></div>
+        <div id="position-edit" hidden>
+          <span class="note">调整位置</span>
+          <div id="position-buttons" class="part-switch" role="group" aria-label="交换照片位置"></div>
+        </div>
+        <div class="actions">
+          <button id="replace-photo" class="secondary" type="button">更换照片</button>
+          <button class="primary" type="button" data-close>完成</button>
+        </div>
+      </dialog>
 
       <dialog id="delivery-options" aria-labelledby="delivery-title">
         <Deliverables preview />
@@ -159,8 +169,9 @@ const choices = [
       </footer>
 
       <dialog id="account" aria-labelledby="account-title">
-        <div class="row"><h2 id="account-title">我的积分</h2><button type="button" class="close" aria-label="关闭" data-close>×</button></div>
+        <div class="row"><h2 id="account-title">我的积分</h2><button type="button" class="close" aria-label="关闭" data-close><Icon name="close" /></button></div>
         <section id="signed-out">
+          <p class="note">一个码管理积分和任务，换设备可用原码。</p>
           <button type="button" id="claim-code" class="primary">领取使用码</button>
           <form id="enter" method="post" autocomplete="off">
             <label for="credential">已有使用码</label>
@@ -172,10 +183,22 @@ const choices = [
         </section>
         <section id="signed-in" hidden>
           <div class="row balance-line"><strong id="credit"></strong><button type="button" class="link" id="refresh-balance">刷新余额</button></div>
+          <div class="row balance-notice" id="balance-notice" hidden>
+            <span id="added-credit" role="status"></span>
+            <button type="button" class="link" data-close>完成</button>
+          </div>
           <div class="row number"><span>充值编号</span><code id="short-id"></code><button type="button" class="link" id="copy-id">复制编号</button></div>
-          <p>私聊 QQ，发送充值编号和积分数。请勿发送完整码。</p>
-          <QQContact />
-          <p class="note">1 元 = {pricing.pointsPerYuan} 积分</p>
+          <div id="recharge">
+            <div class="row"><strong>联系充值</strong><span class="note">1 元 = {pricing.pointsPerYuan} 积分</span></div>
+            <label class="recharge-amount">
+              <input id="recharge-points" type="number" inputmode="numeric" min="1" step="1" required aria-label="充值积分" />
+              积分 <output id="recharge-price" for="recharge-points"></output>
+            </label>
+            <p id="points-error" role="alert" hidden></p>
+            <button type="button" class="secondary" id="copy-request">复制充值信息</button>
+            <p id="copied-request" role="status" hidden></p>
+            <p class="note">私聊 <QQContact /> 时只发充值编号，不要发完整码。</p>
+          </div>
           <details id="secret">
             <summary>保存完整使用码</summary>
             <code id="full-code" tabindex="0"></code>
@@ -195,17 +218,18 @@ const choices = [
         </div>
       </dialog>
       <dialog id="records" aria-labelledby="record-title">
-        <div class="row"><h2 id="record-title">我的任务</h2><button type="button" class="close" aria-label="关闭" data-close>×</button></div>
+        <div class="row"><h2 id="record-title">我的任务</h2><button type="button" class="close" aria-label="关闭" data-close><Icon name="close" /></button></div>
         <p class="note">结果保留 24 小时</p>
         <div id="jobs" role="status"></div>
       </dialog>
       <dialog id="confirm-job" aria-labelledby="order-title">
         <h2 id="order-title">确认重建</h2>
+        <div id="review-photos"></div>
         <div class="row order"><strong id="order-mode"></strong><strong id="order-price"></strong></div>
         <p id="after"></p>
         <label><input id="authorized" type="checkbox" />我有权上传并处理这些照片。</label>
-        <label><input id="paid" type="checkbox" />我同意将人像和参考图发送给 OpenAI Images 处理。<span id="requests"></span></label>
-        <p class="note">成功后扣分。任务结束即删除上传照片，结果保留 24 小时。</p>
+        <label><input id="paid" type="checkbox" /><span>我同意将人像和参考图发送给 OpenAI Images 处理。<span id="requests"></span></span></label>
+        <p class="note">成功后扣积分。任务结束后服务器删除原照，结果保留 24 小时。</p>
         <div class="actions">
           <button type="button" class="secondary" data-close>取消</button>
           <button type="button" id="confirm-submit" class="primary" disabled>确认提交</button>

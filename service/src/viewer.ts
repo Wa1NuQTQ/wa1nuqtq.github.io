@@ -6,22 +6,27 @@ import {
   DirectionalLight,
   DoubleSide,
   HemisphereLight,
+  Light,
   LoadingManager,
   MathUtils,
   Mesh,
   MeshBasicMaterial,
+  MeshNormalMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
   Texture,
   TextureLoader,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 import { save } from './finishing'
+import { icon } from './icons'
+import { splitter } from './split'
 
 export interface Viewer {
   capture: () => Promise<Blob>
@@ -144,16 +149,16 @@ export async function viewer(container: HTMLElement, head: boolean, load: LoadFi
     dispose(object)
     return
   }
-  return stage(container, object, head, signal)
+  return stage(container, object, signal, head ? () => load('head.glb') : undefined)
 }
 
 export async function example(container: HTMLElement, signal: AbortSignal) {
   const { mannequin } = await import('./body')
   if (!signal.aborted)
-    stage(container, mannequin(), false, signal, true)
+    stage(container, mannequin(), signal, undefined, true)
 }
 
-function stage(container: HTMLElement, object: Object3D, head: boolean, signal: AbortSignal, example = false) {
+function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, head?: () => Promise<Blob>, example = false) {
   // Do not hold a WebGL context idle while a large GLB is downloading.
   const canvas = document.createElement('canvas')
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
@@ -162,6 +167,8 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
   renderer.transmissionResolutionScale = 0.5
   const scene = new Scene()
   scene.add(object)
+  const hair = object.getObjectByName('Hair')
+  const originalHairCount = hair instanceof Mesh ? hair.geometry.index?.count : undefined
   const detail = head ? movingHair(object) : undefined
   if (!scene.getObjectByProperty('isLight', true)) {
     const key = new DirectionalLight(0xFFFAF4, 1.8)
@@ -179,12 +186,15 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
   controls.zoomSpeed = 0.78
   controls.autoRotateSpeed = 1.65
 
-  const hair = object.getObjectByName('Hair')
   const face = object.getObjectByName('Skin')
   const positions = face instanceof Mesh ? face.geometry.getAttribute('position') : null
   const raw = positions?.array.slice()
   const clay = new MeshStandardMaterial({ color: 0xCFD6DE, side: DoubleSide, roughness: 0.87 })
-  const wire = new MeshBasicMaterial({ color: 0xB6D5EB, wireframe: true })
+  const wire = new MeshBasicMaterial({ color: 0x274563, wireframe: true })
+  const normal = new MeshNormalMaterial({ side: DoubleSide })
+  const size2D = new Vector2()
+  let mode = 'material'
+  let split = 0.5
   let outfit: Outfit = { body: null, offset: [0, 0, 0], scale: 1, hair: true }
   let lastW = 0
   let lastH = 0
@@ -193,6 +203,37 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
   let moving = false
   let refine = 0
   let settle = 0
+
+  // Use one camera for every pass, including a saved PNG. Scissor coordinates
+  // are logical pixels; Three applies the current device pixel ratio.
+  function draw() {
+    scene.overrideMaterial = mode === 'normal' ? normal : mode === 'clay' || mode === 'wire' ? clay : null
+    if (mode === 'wire') {
+      clay.polygonOffset = true
+      clay.polygonOffsetFactor = clay.polygonOffsetUnits = 1
+      renderer.render(scene, camera)
+      clay.polygonOffset = false
+      scene.overrideMaterial = wire
+      renderer.autoClear = false
+      renderer.render(scene, camera)
+      renderer.autoClear = true
+      return
+    }
+    renderer.render(scene, camera)
+    if (mode !== 'compare' || !split)
+      return
+    renderer.getSize(size2D)
+    renderer.setScissor(0, 0, size2D.x * split, size2D.y)
+    renderer.setScissorTest(true)
+    if (hair)
+      hair.visible = false
+    scene.overrideMaterial = clay
+    renderer.render(scene, camera)
+    renderer.setScissorTest(false)
+    if (hair)
+      hair.visible = outfit.hair
+    scene.overrideMaterial = null
+  }
   function render() {
     if (frame || signal.aborted)
       return
@@ -200,7 +241,7 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
       if (controls.autoRotate)
         controls.update(Math.min((now - lastTime) / 1000, 0.08))
       lastTime = now
-      renderer.render(scene, camera)
+      draw()
       frame = 0
       if (controls.autoRotate)
         render()
@@ -213,15 +254,16 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
     const dim = Math.max(size.y / (1 - reserve), size.x * 1.14 / camera.aspect)
     return dim * 0.5 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + size.z * 0.2
   }
-  function reset() {
+  function reset(angle = 0) {
     controls.target.copy(center)
-    camera.position.copy(center).add(new Vector3(0.14, 0.015, 1).normalize().multiplyScalar(distance()))
+    camera.position.copy(center).add(new Vector3(0, 0, distance()).applyAxisAngle(camera.up, MathUtils.degToRad(angle)))
     controls.update()
     render()
   }
   function applyStyle() {
     if (hair)
-      hair.visible = outfit.hair && scene.overrideMaterial !== wire
+      hair.visible = outfit.hair && mode !== 'wire'
+    stats()
     render()
   }
   function dress(next: Outfit, reframe: boolean) {
@@ -271,48 +313,130 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
     }
   }
 
-  const modes = document.createElement('div')
-  modes.className = 'model-tools segments'
-  function action(parent: HTMLElement, title: string, onClick: () => void) {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = title
-    button.onclick = onClick
-    parent.append(button)
-    return button
+  const template = document.querySelector<HTMLTemplateElement>('#model-toolkit')!
+  const tools = template.content.cloneNode(true) as DocumentFragment
+  const find = <T extends HTMLElement = HTMLButtonElement>(selector: string) => tools.querySelector<T>(selector)!
+  const settings = find<HTMLElement>('#view-settings')
+  const trigger = find('.view-tools')
+  const spin = find('.spin')
+  const snapshot = find('.capture')
+  const divider = find<HTMLElement>('.model-split')
+  const modes = tools.querySelectorAll<HTMLButtonElement>('[data-mode]')
+  const maps = find('.texture')
+  const light = find<HTMLInputElement>('#view-settings input')
+  const lights = new Map<Light, number>()
+  scene.traverse((node) => {
+    if (node instanceof Light)
+      lights.set(node, node.intensity)
+  })
+  light.oninput = () => {
+    for (const [lamp, intensity] of lights)
+      lamp.intensity = intensity * light.valueAsNumber / 100
+    settings.querySelector('output')!.textContent = `${light.value}%`
+    render()
   }
-  for (const [title, material] of [['材质', null], ['白模', clay], ['线框', wire]] as const) {
-    const mode = action(modes, title, () => {
-      scene.overrideMaterial = material
-      for (const b of modes.querySelectorAll('button'))
-        b.setAttribute('aria-pressed', String(b === mode))
-      applyStyle()
+  function stats() {
+    if (settings.hidden)
+      return
+    let vertices = 0
+    let triangles = 0
+    scene.traverseVisible((mesh) => {
+      if (!(mesh instanceof Mesh))
+        return
+      const points = mesh.geometry.getAttribute('position').count
+      const count = mesh === hair ? originalHairCount : mesh.geometry.index?.count
+      vertices += points
+      triangles += Math.floor((count ?? points) / 3)
     })
-    mode.setAttribute('aria-pressed', String(material === null))
-    if (material === wire)
-      mode.title = '查看网格拓扑，隐藏密集发丝'
+    settings.querySelector('.vertices')!.textContent = `${vertices.toLocaleString()} 顶点`
+    settings.querySelector('.triangles')!.textContent = `${triangles.toLocaleString()} 三角面`
   }
-  const toolbar = document.createElement('div')
-  toolbar.className = 'model-actions'
-  const spin = action(toolbar, '旋转', () => {
-    controls.autoRotate = !controls.autoRotate
-    spin.setAttribute('aria-pressed', String(controls.autoRotate))
-    detail?.(controls.autoRotate || moving)
+  function showSettings(show: boolean) {
+    settings.hidden = !show
+    trigger.setAttribute('aria-expanded', String(show))
+    if (show)
+      stats()
+  }
+  trigger.onclick = () => showSettings(!!settings.hidden)
+  container.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !settings.hidden) {
+      event.preventDefault()
+      showSettings(false)
+      trigger.focus()
+    }
+  }, { signal })
+  document.addEventListener('pointerdown', (event) => {
+    if (!settings.hidden && !settings.contains(event.target as Node) && !trigger.contains(event.target as Node))
+      showSettings(false)
+  }, { signal })
+  function rotate(enabled: boolean) {
+    controls.autoRotate = enabled
+    spin.setAttribute('aria-pressed', String(enabled))
+    detail?.(enabled || moving)
+    render()
+  }
+  spin.onclick = () => rotate(!controls.autoRotate)
+  function snap(angle = 0) {
+    rotate(false)
+    reset(angle)
+  }
+  for (const preset of settings.querySelectorAll<HTMLButtonElement>('[data-angle]')) {
+    preset.onclick = () => {
+      snap(Number(preset.dataset.angle))
+      showSettings(false)
+      trigger.focus({ preventScroll: true })
+    }
+  }
+  const colors = settings.querySelectorAll<HTMLButtonElement>('[data-swatch]')
+  for (const swatch of colors) {
+    swatch.onclick = () => {
+      container.dataset.backdrop = swatch.dataset.swatch
+      for (const item of colors)
+        item.setAttribute('aria-pressed', String(item === swatch))
+    }
+  }
+  function zoom(factor: number) {
+    camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target)
+    controls.update()
+  }
+  find('[data-zoom=in]').onclick = () => zoom(0.8)
+  find('[data-zoom=out]').onclick = () => zoom(1.25)
+  find('[data-zoom=reset]').onclick = () => snap()
+  const setSplit = splitter(divider, '拖动对比白模与材质', (value) => {
+    split = value
     render()
   })
-  spin.setAttribute('aria-pressed', 'false')
-  action(toolbar, '复位', () => {
-    if (controls.autoRotate)
-      spin.click()
-    reset()
-  })
+  for (const item of modes) {
+    if (item.dataset.mode === 'wire')
+      item.title = '查看网格拓扑，隐藏密集发丝'
+    item.onclick = () => {
+      mode = item.dataset.mode!
+      for (const button of modes)
+        button.setAttribute('aria-pressed', String(button === item))
+      divider.hidden = mode !== 'compare'
+      if (!divider.hidden)
+        setSplit(50)
+      light.disabled = mode === 'normal'
+      applyStyle()
+    }
+  }
+  maps.hidden = !head
+  if (head) {
+    maps.onclick = async () => {
+      rotate(false)
+      showSettings(false)
+      const { gallery } = await import('./gallery')
+      if (!signal.aborted)
+        await gallery(head, signal)
+    }
+  }
   function capture() {
     // Render full-resolution hair once, independent of the screen DPR.
     const ratio = renderer.getPixelRatio()
     try {
       detail?.(false)
       renderer.setPixelRatio(1800 / Math.max(container.clientWidth, container.clientHeight))
-      renderer.render(scene, camera)
+      draw()
       return new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法保存预览图。')))
       })
@@ -323,7 +447,7 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
       render()
     }
   }
-  const snapshot = action(toolbar, '存图', async () => {
+  snapshot.onclick = async () => {
     try {
       const blob = await capture()
       if (!signal.aborted)
@@ -332,15 +456,14 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
     catch {
       snapshot.textContent = '重试存图'
     }
-  })
-  snapshot.title = '当前角度另存为透明 PNG'
+  }
   canvas.title = '拖动旋转，滚轮缩放，双击复位'
   canvas.tabIndex = 0
   canvas.setAttribute('aria-label', '三维预览。方向键旋转，加减键缩放，回车复位。')
-  canvas.ondblclick = reset
+  canvas.ondblclick = () => snap()
   canvas.onkeydown = (e) => {
     if (e.key === 'Enter')
-      return reset()
+      return snap()
     const offset = camera.position.clone().sub(controls.target)
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
       offset.applyAxisAngle(camera.up, e.key === 'ArrowRight' ? 0.15 : -0.15)
@@ -392,32 +515,49 @@ function stage(container: HTMLElement, object: Object3D, head: boolean, signal: 
     controls.dispose()
     clay.dispose()
     wire.dispose()
+    normal.dispose()
+    delete container.dataset.backdrop
     dispose(scene)
     renderer.dispose()
     renderer.forceContextLoss()
   }, { once: true })
   if (example) {
-    const tint = action(toolbar, '换色', () => {
-      const swatches = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-color]'))
-      const index = (Number(tint.dataset.current ?? 0) + 1) % swatches.length
-      tint.dataset.current = String(index)
-      for (const part of object.children) {
-        if (part instanceof Mesh && ['Jacket', 'Rib'].includes(part.name)) {
-          part.material.color.set(swatches[index].dataset.color)
-          if (part.name === 'Rib')
-            part.material.color.multiplyScalar(0.62)
+    // The sample has no export. Show its real fabric choices in place of
+    // the model inspector so a colour can be picked in a single tap.
+    const toolbar = find<HTMLElement>('.model-actions')
+    const fabric = document.createElement('div')
+    fabric.className = 'fabric'
+    fabric.setAttribute('role', 'group')
+    fabric.setAttribute('aria-label', '外套颜色')
+    const swatches = document.querySelectorAll<HTMLButtonElement>('#tailor [data-color]')
+    swatches.forEach((swatch, i) => {
+      const tint = swatch.cloneNode(false) as HTMLButtonElement
+      delete tint.dataset.color
+      tint.setAttribute('aria-pressed', String(i === 0))
+      tint.onclick = () => {
+        for (const item of fabric.querySelectorAll('button'))
+          item.setAttribute('aria-pressed', String(item === tint))
+        for (const part of object.children) {
+          if (part instanceof Mesh && ['Jacket', 'Rib'].includes(part.name)) {
+            part.material.color.set(swatch.dataset.color)
+            if (part.name === 'Rib')
+              part.material.color.multiplyScalar(0.62)
+          }
         }
+        render()
       }
-      render()
+      fabric.append(tint)
     })
-    snapshot.remove()
-    container.replaceChildren(canvas, toolbar)
+    spin.setAttribute('aria-label', '旋转全身模板')
+    spin.replaceChildren(icon('spin'))
+    toolbar.replaceChildren(spin, fabric)
+    container.replaceChildren(canvas, toolbar, find('.zoom-tools'))
   }
   else {
-    container.replaceChildren(canvas, modes, toolbar)
+    container.replaceChildren(canvas, tools)
   }
   dress(outfit, true)
   resize()
   observer.observe(container)
-  return { dress, capture }
+  return { dress, capture, snap }
 }

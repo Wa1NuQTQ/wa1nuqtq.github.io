@@ -1,34 +1,88 @@
 import type { Account, Balance } from './request'
+import { pricing } from './pricing'
 import { account, button, element, errorText, input, note } from './request'
 
-export function accessPanel(changed: (switched: boolean) => void) {
+export function accessPanel(price: () => number, changed: (switched: boolean) => void) {
   const dialog = element<HTMLDialogElement>('account')
   const secret = element<HTMLDetailsElement>('secret')
   const remove = element<HTMLDialogElement>('forget-confirm')
   const credential = input('credential')
+  const points = input('recharge-points')
+  const copyRequest = button('copy-request')
   const controls = [button('wallet'), button('top-up'), button('history')]
   let user: Account = { code: '', balance: null }
   let busy = false
+  let edited = false
+
+  function quote() {
+    const amount = points.valueAsNumber
+    copyRequest.disabled = !points.validity.valid
+    note('points-error', points.validity.rangeOverflow ? '充值后将超过余额上限。' : points.value && copyRequest.disabled ? '请填写正整数积分。' : '')
+    note('recharge-price', copyRequest.disabled ? '' : `¥${amount / pricing.pointsPerYuan}`)
+    note('copied-request')
+  }
+  function suggest() {
+    const available = user.balance ? user.balance.remaining - user.balance.held : 0
+    points.value = String(available < price() ? price() - available : price())
+    edited = false
+    quote()
+  }
+  points.oninput = () => {
+    edited = true
+    quote()
+  }
+  copyRequest.onclick = async () => {
+    const id = user.balance?.id
+    if (!id || copyRequest.disabled)
+      return
+    const amount = points.valueAsNumber
+    const message = `你好，我想给 OneCap 充值。编号 ${id}，充值 ${amount} 积分（${amount / pricing.pointsPerYuan} 元）。`
+    try {
+      await navigator.clipboard.writeText(message)
+      note('copied-request', '已复制，请在 QQ 私聊中粘贴。')
+    }
+    catch {
+      note('copied-request', message)
+    }
+  }
 
   function set(next: Account) {
     const switched = next.code !== user.code
+    const previous = user.balance?.remaining
     user = next
     const { balance } = user
     element('signed-in').hidden = !balance
     element('signed-out').hidden = !!balance
+    element('recharge').hidden = !!(balance?.paused || balance?.expired)
+    points.max = String(10000000 - (balance?.remaining ?? 0))
     if (switched) {
+      element('balance-notice').hidden = true
       secret.open = false
       note('full-code')
       credential.value = ''
+      suggest()
+    }
+    else if (dialog.open && balance && previous !== undefined && balance.remaining !== previous) {
+      const added = balance.remaining - previous
+      element('balance-notice').hidden = added <= 0
+      if (added > 0)
+        note('added-credit', `已到账 ${added} 积分`)
+      if (edited)
+        quote()
+      else
+        suggest()
     }
     note('short-id', balance?.id)
     const credit = balance ? `${balance.remaining - balance.held} 积分` : ''
     note('balance', credit || '我的积分')
+    button('wallet').setAttribute('aria-label', credit ? `我的积分，余额 ${credit}` : '我的积分')
     note('credit', credit)
     changed(switched)
   }
 
   function show() {
+    element('balance-notice').hidden = true
+    suggest()
     note('account-error')
     note('refresh-balance', '刷新余额')
     dialog.showModal()
@@ -46,8 +100,6 @@ export function accessPanel(changed: (switched: boolean) => void) {
       const raw = action === 'use' ? credential.value.trim().replace(/\s/g, '') : action === 'forget' ? user.code : ''
       const next = await account(action, raw)
       set(next)
-      if (action === 'claim')
-        secret.open = dialog.open
       if (action === 'use' || action === 'forget')
         dialog.close()
       if (action === 'current' && dialog.open)

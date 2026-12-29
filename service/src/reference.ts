@@ -1,6 +1,7 @@
 import type { Point } from './alignment'
+import type { FacePhoto } from './face-fit'
 import type { ReferencePhoto } from './upload'
-import { locateEyes, matchEyes } from './alignment'
+import { matchPhoto, photoReader } from './alignment'
 import { button, element, input, note } from './request'
 import { checkPhoto } from './upload'
 
@@ -9,8 +10,11 @@ import { checkPhoto } from './upload'
 export function comparePhotos(
   originals: ReferencePhoto[],
   expand: () => void,
-  snap: (angle: number) => void,
-  projectedEyes: () => Point[] | undefined,
+  view: {
+    snap: (angle?: number, pitch?: number) => void
+    activePhoto?: () => number
+    matchView: (photo: FacePhoto, orient: boolean) => { points: Point[], target: Point[] } | undefined
+  },
   signal: AbortSignal,
 ) {
   const panel = element('reference-panel')
@@ -22,7 +26,9 @@ export function comparePhotos(
   const mix = element('mix-reference')
   const opacity = input('reference-opacity')
   const align = button('align-reference')
-  const eyes = new WeakMap<File, Point[]>()
+  const swift = document.documentElement.dataset.project === 'swiftcap'
+  const faces = new WeakMap<ReferencePhoto, FacePhoto>()
+  const reader = photoReader()
   let alignment: AbortController | undefined
   let photos = originals
   let current = 0
@@ -32,25 +38,32 @@ export function comparePhotos(
     alignment?.abort()
     alignment = undefined
     image.style.removeProperty('transform')
-    align.textContent = '对齐双眼'
+    choices.removeAttribute('aria-busy')
+    align.textContent = swift ? '对齐照片' : '对齐双眼'
     align.disabled = false
   }
-  async function position() {
-    if (mix.hidden)
-      return
-    const photo = photos[current].file
+  async function position(orient = false) {
+    const photo = photos[current]
     alignment?.abort()
     const job = alignment = new AbortController()
     align.disabled = true
     align.textContent = '对齐中…'
-    const points = eyes.get(photo) ?? await locateEyes(image, job.signal).catch(() => undefined)
+    choices.setAttribute('aria-busy', 'true')
+    let face = faces.get(photo)
+    if (face)
+      await image.decode().catch(() => undefined)
+    else
+      face = await reader.locate(image, job.signal).catch(() => undefined)
     if (job.signal.aborted)
       return
+    choices.removeAttribute('aria-busy')
     align.disabled = false
-    const target = projectedEyes()
-    if (points)
-      eyes.set(photo, points)
-    const matrix = points && target && matchEyes(points, target, image.clientWidth, image.clientHeight, image.naturalWidth, image.naturalHeight)
+    if (face)
+      faces.set(photo, face)
+    const match = face && view.matchView(face, orient)
+    if (mix.hidden)
+      return
+    const matrix = match && matchPhoto(match.points, match.target, image.clientWidth, image.clientHeight, image.naturalWidth, image.naturalHeight)
     if (matrix) {
       image.style.transform = `matrix(${matrix.join(',')})`
       align.textContent = '重新对齐'
@@ -59,7 +72,12 @@ export function comparePhotos(
       align.textContent = '重试对齐'
     }
   }
-  align.onclick = position
+  align.onclick = () => void position(swift)
+  element('display').addEventListener('pointerdown', () => {
+    // Don't override a manual turn while local landmark detection is in flight.
+    if (align.disabled)
+      resetAlignment()
+  }, { signal })
   const observer = new ResizeObserver(() => {
     if (!mix.hidden && image.style.transform)
       void position()
@@ -78,8 +96,8 @@ export function comparePhotos(
       element('display').append(image)
       opacity.value = '50'
       blend()
-      if (!photos[current].angle)
-        void position()
+      if (swift || !photos[current].angle)
+        void position(swift && photos[current].angle === undefined)
     }
     else {
       resetAlignment()
@@ -92,7 +110,8 @@ export function comparePhotos(
 
   function release() {
     image.removeAttribute('src')
-    URL.revokeObjectURL(url)
+    if (url)
+      URL.revokeObjectURL(url)
     url = ''
   }
 
@@ -100,6 +119,7 @@ export function comparePhotos(
     revision++
     overlay(false)
     release()
+    reader.close()
     choices.replaceChildren()
     panel.hidden = true
     toggle.setAttribute('aria-expanded', 'false')
@@ -111,8 +131,13 @@ export function comparePhotos(
     resetAlignment()
     release()
     const photo = photos[index]
-    url = URL.createObjectURL(photo.file)
-    image.src = url
+    if (typeof photo.file === 'string') {
+      image.src = photo.file
+    }
+    else {
+      url = URL.createObjectURL(photo.file)
+      image.src = url
+    }
     image.alt = photo.label
     choices.hidden = photos.length < 2
     choices.replaceChildren()
@@ -120,7 +145,8 @@ export function comparePhotos(
       photos.forEach(({ label }, i) => {
         const option = document.createElement('button')
         option.type = 'button'
-        option.textContent = label
+        option.textContent = photos.length > 3 ? String(i + 1) : label
+        option.setAttribute('aria-label', label)
         option.setAttribute('aria-pressed', String(i === index))
         option.onclick = () => {
           show(i)
@@ -133,21 +159,28 @@ export function comparePhotos(
     toggle.setAttribute('aria-expanded', 'true')
     panel.hidden = false
     expand()
-    if (photos === originals)
-      snap(photo.angle)
-    if (!mix.hidden && !photo.angle)
-      void position()
+    if (photos === originals && photo.angle !== undefined)
+      view.snap(photo.angle, photo.pitch)
+    if (photo.angle === undefined || (!mix.hidden && (swift || !photo.angle)))
+      void position(photo.angle === undefined)
   }
 
-  toggle.title = photos.length ? '对照本次提交的照片' : '从本机选择对照图，仅供预览'
+  const initialTitle = typeof originals[0]?.file === 'string' ? '对照示例照片' : photos.length ? '对照本次提交的照片' : '从本机选择对照图，仅供预览'
+  toggle.title = initialTitle
   toggle.hidden = false
-  toggle.onclick = () => photos.length ? show(current) : file.click()
+  toggle.onclick = () => {
+    if (!photos.length)
+      return file.click()
+    const active = photos === originals && view.activePhoto ? view.activePhoto() : -1
+    show(active < 0 ? current : active)
+  }
   const replace = button('change-reference')
   replace.textContent = '更换'
   replace.onclick = () => {
     if (!originals.length || photos === originals)
       return file.click()
     photos = originals
+    toggle.title = initialTitle
     replace.textContent = '更换'
     show(0)
   }
@@ -166,7 +199,7 @@ export function comparePhotos(
       if (version !== revision || signal.aborted)
         return
       note('view-hint')
-      photos = [{ file: photo, label: '本地对照图', angle: 0 }]
+      photos = [{ file: photo, label: '本地对照图', angle: swift ? undefined : 0 }]
       if (originals.length)
         replace.textContent = '还原'
       toggle.title = '对照本地照片'

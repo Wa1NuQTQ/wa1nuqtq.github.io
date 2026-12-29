@@ -53,15 +53,23 @@ def eyes(video, output):
         ]
         env = {"PATH": "/usr/bin:/bin", "LD_LIBRARY_PATH": "/usr/lib/x86_64-linux-gnu"}
         written = 0
+        marked = False
         with subprocess.Popen(command, env=env, stdin=subprocess.PIPE) as encoder:
             for index, _, image in source:
                 frame = result.frames[index]
-                if frame.eye_bounds is not None:
+                if frame.eye_bounds is not None and (marked or any(eye.arrow is not None for eye in frame.eyes)):
+                    # The renderer skips projected points outside the eye crop.
+                    # Verify a real mark before counting the video as delivered.
+                    before = None if marked else image.copy()
                     renderer.drawEyeArrows(image, frame, 1, frame.eye_bounds[:2])
+                    if before is not None:
+                        marked = cv2.norm(before, image, cv2.NORM_INF) > 0
                 encoder.stdin.write(image)
                 written += 1
         if encoder.returncode or written != len(result.frames):
             raise OSError("Incomplete gaze overlay")
+        if not marked:
+            raise ValueError("No visible gaze")
 
 
 def face(checkpoint, output, *photos):

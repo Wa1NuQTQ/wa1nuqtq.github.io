@@ -1,5 +1,8 @@
 ---
 import Icon from './Icon.astro'
+
+interface Props { video?: boolean }
+const { video } = Astro.props
 ---
 <div class="quote-actions">
   <div class="row quote">
@@ -8,7 +11,7 @@ import Icon from './Icon.astro'
     <span id="local-only" class="note" hidden><Icon name="lock" />确认后才上传</span>
   </div>
   <button id="submit-job" class="primary" type="button" disabled>
-    <span id="submit-label">选择照片</span><Icon name="arrow" />
+    <span id="submit-label">{video ? '选择视频' : '选择照片'}</span><Icon name="arrow" />
   </button>
 </div>
 <p id="estimate" class="note" hidden></p>

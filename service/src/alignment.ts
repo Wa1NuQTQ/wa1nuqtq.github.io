@@ -1,65 +1,86 @@
+import type { FacePhoto } from './face-fit'
+import { similarity } from './face-fit.ts'
+
 export interface Point { x: number, y: number }
 
-// Two points fix translation, rotation and uniform scale. The original
-// picture stays untouched, including its aspect ratio.
-export function matchEyes(photo: Point[], projected: Point[], width: number, height: number, naturalWidth: number, naturalHeight: number) {
+// OneCap uses the eye centres. On the SwiftCap surface more landmarks are
+// available to keep side views stable even when the eyes almost overlap.
+export function matchPhoto(photo: Point[], projected: Point[], width: number, height: number, naturalWidth: number, naturalHeight: number) {
   const fit = Math.min(width / naturalWidth, height / naturalHeight)
-  const [l, r] = photo.map(p => ({
+  const points = photo.map(p => ({
     x: width / 2 + (p.x - 0.5) * naturalWidth * fit,
     y: height / 2 + (p.y - 0.5) * naturalHeight * fit,
   }))
-  const [left, right] = projected
-  const dx = r.x - l.x
-  const dy = r.y - l.y
-  const dx2 = right.x - left.x
-  const dy2 = right.y - left.y
-  const length = dx * dx + dy * dy
-  if (length < 4)
+  const match = similarity(points, projected)
+  if (!match || match.error > 0.04)
     return
-  const a = (dx * dx2 + dy * dy2) / length
-  const b = (dx * dy2 - dy * dx2) / length
+  const [a, b] = match.matrix
   if (Math.abs(a) < 0.08 || Math.hypot(a, b) > 12)
     return
-  return [a, b, -b, a, left.x - l.x * a + l.y * b, left.y - l.x * b - l.y * a]
+  return match.matrix
 }
 
-// Same local detector as the camera, but a still photo never requests
-// video permission. The worker is released after this single frame.
-export async function locateEyes(image: HTMLImageElement, signal: AbortSignal) {
-  await image.decode()
-  if (signal.aborted)
-    return
-  const worker = new Worker(new URL('./tracking.worker.ts', import.meta.url), { type: 'module' })
-  let timeout = 0
-  try {
-    return await new Promise<Point[] | undefined>((resolve) => {
-      const stop = () => resolve(undefined)
-      signal.addEventListener('abort', stop, { once: true })
-      timeout = window.setTimeout(stop, 45000)
-      worker.onerror = stop
-      worker.onmessage = async ({ data }) => {
-        if (!data.ready)
-          return resolve(data.eyes)
-        const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight))
-        try {
-          const bitmap = await createImageBitmap(image, {
-            resizeWidth: Math.round(image.naturalWidth * scale),
-            resizeHeight: Math.round(image.naturalHeight * scale),
-          })
-          if (signal.aborted)
-            bitmap.close()
+// Reuse a single detector while comparing a set of photos. It owns no
+// camera stream. Cancelling an in-flight read also cancels its worker.
+export function photoReader() {
+  let worker: Worker | undefined
+  function close() {
+    worker?.terminate()
+    worker = undefined
+  }
+  async function locate(image: HTMLImageElement, signal: AbortSignal) {
+    await image.decode()
+    if (signal.aborted)
+      return
+    const ready = !!worker
+    const current = worker ??= new Worker(new URL('./tracking.worker.ts', import.meta.url), { type: 'module' })
+    let stop: () => void
+    let timeout = 0
+    try {
+      return await new Promise<FacePhoto | undefined>((resolve) => {
+        stop = () => {
+          if (worker === current)
+            close()
+          resolve(undefined)
+        }
+        signal.addEventListener('abort', stop, { once: true })
+        timeout = window.setTimeout(stop, 45000)
+        async function send() {
+          const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight))
+          try {
+            const bitmap = await createImageBitmap(image, {
+              resizeWidth: Math.round(image.naturalWidth * scale),
+              resizeHeight: Math.round(image.naturalHeight * scale),
+            })
+            if (worker !== current || signal.aborted)
+              bitmap.close()
+            else
+              current.postMessage(bitmap, [bitmap])
+          }
+          catch {
+            stop()
+          }
+        }
+        current.onerror = stop
+        current.onmessage = ({ data }) => {
+          if (data.ready)
+            void send()
+          else if (data.error)
+            stop()
           else
-            worker.postMessage(bitmap, [bitmap])
+            resolve(data.eyes ? data : undefined)
         }
-        catch {
-          stop()
-        }
-      }
-      worker.postMessage('photo')
-    })
+        if (ready)
+          void send()
+        else
+          current.postMessage('photo')
+      })
+    }
+    finally {
+      clearTimeout(timeout)
+      signal.removeEventListener('abort', stop!)
+      current.onerror = current.onmessage = null
+    }
   }
-  finally {
-    clearTimeout(timeout)
-    worker.terminate()
-  }
+  return { locate, close }
 }

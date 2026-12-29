@@ -27,11 +27,12 @@ const service = catalog[project]
     </button>
     {video && (
       <div id="clip-card" hidden>
-        <video playsinline muted controls preload="metadata" id="clip" aria-label="待提交视频"></video>
-        <div class="row">
+        <Icon name="video" />
+        <div>
+          <strong id="clip-name" dir="auto"></strong>
           <span id="clip-info" class="note"></span>
-          <button type="button" class="link" id="replace-clip">更换</button>
         </div>
+        <button type="button" class="link" id="replace-clip">更换</button>
       </div>
     )}
     {!video && (
@@ -64,7 +65,7 @@ const service = catalog[project]
     <span>{video ? '视线标注视频' : '人脸网格与漫反射贴图'}</span>
     <span class="note">{video ? 'MP4' : 'OBJ · MTL · PNG'}</span>
   </div>
-  <Quote />
+  <Quote video={video} />
 
   <dialog id="photo-guide" aria-labelledby="guide-title">
     <div class="row">

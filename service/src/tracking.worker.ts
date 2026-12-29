@@ -1,6 +1,7 @@
 import { FaceLandmarker } from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url'
+import { faceMarks } from './face-fit'
 import modelAssetPath from './media/face_landmarker.task?url'
 import { faceGaps } from './pose'
 
@@ -17,19 +18,21 @@ globalThis.onmessage = async ({ data }: MessageEvent<ImageBitmap | 'photo' | nul
         runningMode: photo ? 'IMAGE' : 'VIDEO',
         numFaces: 1,
         outputFaceBlendshapes: !photo,
-        outputFacialTransformationMatrixes: !photo,
+        outputFacialTransformationMatrixes: true,
       })
       globalThis.postMessage({ ready: true })
       return
     }
     if (photo) {
-      const points = detector.detect(data).faceLandmarks[0]
+      const result = detector.detect(data)
+      const points = result.faceLandmarks[0]
       // Midpoints of the eye corners are independent of the gaze.
       const eyes = points && [[33, 133], [362, 263]].map(([a, b]) => ({
         x: (points[a].x + points[b].x) / 2,
         y: (points[a].y + points[b].y) / 2,
       }))
-      globalThis.postMessage({ eyes })
+      const anchors = points && faceMarks.map(([i]) => ({ x: points[i].x, y: points[i].y }))
+      globalThis.postMessage({ eyes, anchors, matrix: result.facialTransformationMatrixes[0]?.data, aspect: data.width / data.height })
       return
     }
     const result = detector.detectForVideo(data, performance.now())

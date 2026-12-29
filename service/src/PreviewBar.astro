@@ -34,6 +34,11 @@ const positions = [[0, 0], [-21, 0], [21, 0], [-38, 0], [38, 0], [-56, 0], [56, 
       <time id="gaze-elapsed">0:00</time>
       <input type="range" min="0" max="1" value="0" step="0.01" id="gaze-timeline" aria-label="播放进度" />
       <time id="gaze-duration">0:00</time>
+      <div id="gaze-zoom" role="group" aria-label="画面缩放">
+        <button type="button" id="gaze-out" aria-label="缩小画面"><Icon name="minus" /></button>
+        <button type="button" id="gaze-fit" aria-label="还原画面" title="还原画面">100%</button>
+        <button type="button" id="gaze-in" aria-label="放大画面"><Icon name="plus" /></button>
+      </div>
       <select id="gaze-speed" aria-label="播放速度">
         {[0.25, 0.5, 1, 1.5, 2].map(speed => <option value={speed} selected={speed === 1}>{speed}×</option>)}
       </select>

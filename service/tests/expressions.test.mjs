@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { openAsBlob } from 'node:fs'
 import test from 'node:test'
 import { BufferAttribute, BufferGeometry, Group, Mesh } from 'three'
-import { matchEyes } from '../src/alignment.ts'
+import { matchPhoto } from '../src/alignment.ts'
 import { readGLB } from '../src/assemble.ts'
 import { expressionFile } from '../src/expressions.ts'
+import { closestView } from '../src/face-fit.ts'
 import { inspectHead } from '../src/model.ts'
 import { calibratedPose, expressions, faceGaps, neutral, trackedPose } from '../src/pose.ts'
 import { greeting, poseAt } from '../src/recording.ts'
@@ -14,12 +15,48 @@ import { compactStrands, simplifyStrands, strandLight } from '../src/strands.ts'
 test('按两眼对齐时只做等比缩放、旋转和平移', () => {
   const src = [{ x: 0.25, y: 0.4 }, { x: 0.75, y: 0.4 }]
   const target = [{ x: 30, y: 60 }, { x: 70, y: 70 }]
-  const [a, b, c, d, tx, ty] = matchEyes(src, target, 200, 100, 512, 512)
+  const [a, b, c, d, tx, ty] = matchPhoto(src, target, 200, 100, 512, 512)
   for (const [i, x] of [75, 125].entries()) {
     assert.equal(a * x + c * 40 + tx, target[i].x)
     assert.equal(b * x + d * 40 + ty, target[i].y)
   }
-  assert.equal(matchEyes([src[0], src[0]], target, 200, 100, 512, 512), undefined)
+  assert.equal(matchPhoto([src[0], src[0]], target, 200, 100, 512, 512), undefined)
+})
+
+test('多视角对照不受照片裁切、长宽比和画面内旋转影响', () => {
+  const landmarks = [[-46, 22, 32], [-16, 20, 33], [17, 19, 34], [44, 21, 31], [1, -8, 70], [-26, -45, 43], [27, -43, 42]]
+  const rad = Math.PI / 180
+  function project(yaw, pitch) {
+    const a = yaw * rad
+    const b = pitch * rad
+    return landmarks.map(([x, y, z]) => {
+      const vertical = x * Math.sin(a) + z * Math.cos(a)
+      const scale = 2000 / (600 - vertical * Math.cos(b) - y * Math.sin(b))
+      return {
+        x: (x * Math.cos(a) - z * Math.sin(a)) * scale,
+        y: (vertical * Math.sin(b) - y * Math.cos(b)) * scale,
+      }
+    })
+  }
+  for (const [yaw, pitch] of [[-48, 10], [0, -17], [32, 0]]) {
+    const matrix = Array.from({ length: 16 }).fill(0)
+    matrix[2] = Math.sin((yaw + 9) * rad)
+    matrix[10] = Math.cos((yaw + 9) * rad)
+    matrix[6] = Math.tan((pitch - 4) * rad)
+    const target = project(yaw, pitch)
+    const anchors = target.map(({ x, y }) => ({
+      x: (400 + 1.2 * x - 0.1 * y) / 800,
+      y: (540 + 0.1 * x + 1.2 * y) / 1280,
+    }))
+    const pose = closestView({ matrix, anchors, aspect: 800 / 1280 }, project)
+    assert(Math.abs(pose.yaw - yaw) < 0.01)
+    assert(Math.abs(pose.pitch - pitch) < 0.01)
+    const [a, b, c, d, tx, ty] = matchPhoto(anchors, target, 800, 1280, 800, 1280)
+    for (const [i, { x, y }] of anchors.entries()) {
+      assert(Math.abs(a * x * 800 + c * y * 1280 + tx - target[i].x) < 0.01)
+      assert(Math.abs(b * x * 800 + d * y * 1280 + ty - target[i].y) < 0.01)
+    }
+  }
 })
 
 test('跟随使用镜像方向，头部角度和表情幅度有界', () => {

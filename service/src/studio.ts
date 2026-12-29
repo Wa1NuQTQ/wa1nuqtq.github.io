@@ -42,12 +42,14 @@ export function init() {
   const steps = Array.from(document.querySelectorAll('#steps li'))
   const nav = document.querySelector('header')!
   const online = document.documentElement.dataset.workbench?.split(',').includes(project)
-  const upload = head ? uploader(update) : intake(project, update)
+  const batch = head ? undefined : intake(project, update)
+  const upload = batch ?? uploader(update)
   const quote = () => price(project, upload.mode())
   const access = accessPanel(quote, accountChanged)
   let timer = 0
   let refreshJobs = 0
   let selected = ''
+  let previewUrl: string | undefined
   let sample: HTMLElement | undefined
   let edits: TrialEdits | undefined
   let fromShowcase = false
@@ -75,6 +77,8 @@ export function init() {
   }
 
   function update() {
+    if (video && !desk.hidden && batch?.videoUrl() !== previewUrl)
+      landingPreview()
     const balance = access.balance()
     const cost = quote()
     const available = balance ? balance.remaining - balance.held : 0
@@ -120,6 +124,7 @@ export function init() {
     references = []
     dispose?.()
     dispose = undefined
+    previewUrl = undefined
     desk.hidden = !landing
     task.hidden = head && landing
     for (const key of ['steps', 'elapsed', 'reference', 'result', 'retry', 'download', 'another', 'remove', 'deadline', 'progress', 'task-warning'])
@@ -128,15 +133,17 @@ export function init() {
     note('entry-message')
     note('local-error')
     if (landing && !head)
-      example()
+      landingPreview()
     update()
     window.scrollTo(0, 0)
   }
 
-  function example() {
+  function landingPreview() {
+    dispose?.()
     element('waiting').hidden = true
     element('result').hidden = false
-    dispose = delivery(project, '', '', 'sample', { example: true })
+    previewUrl = batch?.videoUrl()
+    dispose = delivery(project, '', '', 'sample', previewUrl ? { previewUrl } : { example: true })
   }
 
   function phase(title: string, hint = '', spinning = true, index = -1) {
@@ -517,7 +524,7 @@ export function init() {
 
   upload.draw()
   if (!head)
-    example()
+    landingPreview()
   void access.load().then((ok) => {
     if (head && location.hash === '#expressions' && deskIsActive()) {
       void tryPose()

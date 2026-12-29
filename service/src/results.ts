@@ -16,12 +16,13 @@ interface Options {
   local?: File
   environment?: File
   example?: boolean
+  previewUrl?: string
   references?: ReferencePhoto[]
   expressions?: boolean
   edits?: TrialEdits
 }
 
-export function delivery(project: Project, code: string, id: string, ref: string, { local, environment, example = false, references = [], expressions, edits }: Options = {}) {
+export function delivery(project: Project, code: string, id: string, ref: string, { local, environment, example = false, previewUrl, references = [], expressions, edits }: Options = {}) {
   const files = new Map<string, Promise<Blob>>()
   const control = new AbortController()
   const display = element('display')
@@ -106,14 +107,14 @@ export function delivery(project: Project, code: string, id: string, ref: string
   const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, signal, local ? ['glb'] : preferred(), { light, native, edits }) : null
 
   async function video() {
-    const source = example ? element('gaze-player').dataset.src! : await load(bundle)
+    const source = previewUrl ?? (example ? element('gaze-player').dataset.src! : await load(bundle))
     if (signal.aborted)
       return
     const clip = document.createElement('video')
     const url = typeof source === 'string' ? source : URL.createObjectURL(source)
     if (typeof source !== 'string')
       signal.addEventListener('abort', () => URL.revokeObjectURL(url), { once: true })
-    gazePlayer(clip, example, signal)
+    gazePlayer(clip, previewUrl ? 'input' : example ? 'example' : 'result', signal)
     clip.src = url
   }
 
@@ -166,18 +167,30 @@ export function delivery(project: Project, code: string, id: string, ref: string
       const model = await viewer(display, !swift, load, signal, swift ? undefined : light)
       if (signal.aborted || !model)
         return
+      let activePhoto: (() => number) | undefined
+      let snap = model.snap
       if (swift && example) {
         element('frame-strip').hidden = false
-        const angles = sample.querySelectorAll<HTMLButtonElement>('[data-angle]')
+        const angles = Array.from(sample.querySelectorAll<HTMLButtonElement>('[data-angle]'))
+        activePhoto = () => angles.findIndex(tile => tile.getAttribute('aria-pressed') === 'true')
         const mark = (current?: HTMLButtonElement) => {
           for (const tile of angles)
             tile.setAttribute('aria-pressed', String(current === tile))
         }
+        references = Array.from(angles, (tile, i) => ({
+          file: tile.querySelector('img')!.src,
+          label: `示例照片 ${i + 1}`,
+          angle: Number(tile.dataset.angle),
+          pitch: Number(tile.dataset.pitch),
+        }))
+        snap = (angle = 0, pitch = 0) => {
+          model.snap(angle, pitch)
+          mark(angles.find(tile => Number(tile.dataset.angle) === angle && Number(tile.dataset.pitch) === pitch))
+        }
         mark(angles[0])
         for (const tile of angles) {
           tile.addEventListener('click', () => {
-            model.snap(Number(tile.dataset.angle), Number(tile.dataset.pitch))
-            mark(tile)
+            snap(Number(tile.dataset.angle), Number(tile.dataset.pitch))
           }, { signal })
         }
         display.addEventListener('pointerdown', () => mark(), { signal })
@@ -189,11 +202,11 @@ export function delivery(project: Project, code: string, id: string, ref: string
           if (expressions)
             button('open-pose').click()
         }
-        hideReference = comparePhotos(references, () => {
-          if (!overlay.open)
-            expanded(true)
-        }, model.snap, model.projectedEyes, signal)
       }
+      hideReference = comparePhotos(references, () => {
+        if (!overlay.open)
+          expanded(true)
+      }, { snap, activePhoto, matchView: model.matchView }, signal)
     }
     catch (error) {
       if (signal.aborted)
@@ -257,7 +270,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
       }
     }
   }
-  if (!editor && !example && !local)
+  if (!editor && !example && !local && !previewUrl)
     offer(download, bundle, swift ? '下载全部 · ZIP' : '下载视线视频 · MP4')
   void preview()
 

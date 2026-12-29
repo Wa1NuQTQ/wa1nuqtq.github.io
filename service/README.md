@@ -65,7 +65,9 @@ corepack pnpm demo
 [服务适配层](inference.py) 在对应项目目录导入推理入口，按阶段通知队列。模型、依赖和算法源码都由原项目维护。不要在服务端额外复制一套算法。
 
 - SwiftCap 设置 `WALNUT_SWIFTCAP_DIR` 和配套的 `WALNUT_CHECKPOINT`。默认使用同级 `SwiftCap`，本机已验证同级 `SwiftCap-spatial` 与其 `checkpoints/train.pt`。切换分支或权重后，先验证网格和贴图。输入同一人的 8 张 JPG 或 PNG，首张正面，其余覆盖左右不同角度。点一张照片可设为正面。预览可旋转、查看材质、线框、法线和贴图。点「打开结果」可在本地重新读取原始 ZIP。
-- EyeGaze 设置 `WALNUT_EYEGAZE_DIR`，默认同级 `EyeGaze`。视频为 MP4 或 MOV，1–60 秒、5–60 帧每秒、短边至少 240 像素、最高 1080p、64 MiB 以内。支持的浏览器还可以录制无声视频，先预览再提交。服务统一转为最高 30 帧每秒，调用 `Reconstruction` 并用 `GazeRenderer.drawEyeArrows` 标出双眼的视线。橙色代表被拍摄者右眼，蓝色代表左眼。眨眼或被遮挡时可能没有箭头。全片没有可用视线、导出帧数不符或编码失败均不扣积分。
+- SwiftCap 的「对照图」可并排查看或半透明叠加。在当前结果页，浏览器还能从提交的八张照片中切换对照角度。识别出五官时，预览会根据眼角、鼻尖和嘴角在网格上的投影调整相机。侧脸和遮挡可能导致偏差，可手动旋转修正。退出当前结果页后原图不再保留，回看时可重新从本机选取。对照仅在浏览器内进行，不改动交付模型。
+- EyeGaze 设置 `WALNUT_EYEGAZE_DIR`，默认同级 `EyeGaze`。视频为 MP4 或 MOV，1–60 秒、5–60 帧每秒、短边至少 240 像素、最高 1080p、64 MiB 以内。支持的浏览器还可以录制无声视频。选好后主画面切换到本机原片，清空即恢复示例。展开播放器可用双指或滚轮放大到 6 倍，拖动平移，点击百分比复位。缩放和慢放不改变交付文件。
+- 视频在确认后才上传。服务统一转为最高 30 帧每秒，调用 `Reconstruction` 并用 `GazeRenderer.drawEyeArrows` 标出双眼的视线。橙色代表被拍摄者右眼，蓝色代表左眼。眨眼或被遮挡时可能没有箭头。全片没有可用视线、导出帧数不符或编码失败均不扣积分。
 - 两个项目在本机推理，不调用 OpenAI Images。需要自定义解释器时设置 `WALNUT_SWIFTCAP_PYTHON` 和 `WALNUT_EYEGAZE_PYTHON`。系统命令依赖 `/usr/bin/zip`、`/usr/bin/ffmpeg`、`/usr/bin/ffprobe`。
 
 ### OneCap

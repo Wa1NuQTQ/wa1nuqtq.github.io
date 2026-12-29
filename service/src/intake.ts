@@ -69,7 +69,7 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
   const editor = element<HTMLDialogElement>('batch-editor')
   const grid = element('photo-batch')
   const slots = Array.from(zone.querySelectorAll<HTMLDivElement>('.batch-slot'))
-  const videoPreview = element<HTMLVideoElement>('clip')
+  const pauseVideo = () => document.querySelector<HTMLVideoElement>('#display video')?.pause()
   const tip = element('intake-tip').textContent!
   const files: { file: File, url: string }[] = []
   let busy = false
@@ -89,16 +89,9 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
     if (video) {
       element('clip-card').hidden = !has
       button('replace-clip').disabled = busy
-      if (has) {
-        if (videoPreview.src !== files[0].url)
-          videoPreview.src = files[0].url
-        note('clip-info', status)
-      }
-      else {
-        videoPreview.pause()
-        videoPreview.removeAttribute('src')
-        videoPreview.load()
-      }
+      note('clip-name', files[0]?.file.name)
+      note('clip-info', has ? status : '')
+      note('intake-tip', has ? `${(files[0].file.size / 1024 / 1024).toFixed(1)} MB` : tip)
     }
     else {
       grid.hidden = !has
@@ -212,7 +205,7 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
       const record = button('record-clip')
       record.hidden = false
       record.onclick = async () => {
-        videoPreview.pause()
+        pauseVideo()
         const { recordVideo } = await import('./record-video')
         recordVideo(file => void add([file], 0))
       }
@@ -291,17 +284,18 @@ export function intake(project: Exclude<Project, 'onecap'>, update: () => void) 
 
   return {
     mode: (): Mode => 'front',
+    videoUrl: () => video ? files[0]?.url : undefined,
     files: () => files.map(item => item.file),
     ready: () => !busy && files.length === limit,
     busy: () => busy,
     draw,
     clear,
     pick: () => choose(),
-    references: () => [],
+    references: () => video ? [] : files.map(({ file }, i) => ({ file, label: `照片 ${i + 1}` })),
     review() {
       const area = element('review-photos')
       if (video) {
-        videoPreview.pause()
+        pauseVideo()
         const clip = previewVideo(files[0].url)
         clip.controls = true
         area.replaceChildren(clip)

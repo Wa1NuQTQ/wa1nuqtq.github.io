@@ -1,4 +1,5 @@
 import type { Object3D } from 'three'
+import type { FacePhoto } from './face-fit'
 import type { LoadLight, Outfit } from './model'
 import type { Pose, Take } from './pose'
 import {
@@ -23,6 +24,7 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 import { expressionFile } from './expressions'
+import { closestView, faceMarks } from './face-fit'
 import { save } from './finishing'
 import { icon } from './icons'
 import { lights, prepareMaterials, sourceLight } from './lighting'
@@ -84,6 +86,32 @@ async function readFace(load: LoadFile) {
     URL.revokeObjectURL(url)
   }
   return model
+}
+
+function surfacePoints(object: Object3D) {
+  const mesh = object.getObjectByName('Face')
+  if (!(mesh instanceof Mesh))
+    return
+  const uv = mesh.geometry.getAttribute('uv')
+  const xyz = mesh.geometry.getAttribute('position')
+  if (!uv)
+    return
+  const points = []
+  for (const [, u, v] of faceMarks) {
+    let best = -1
+    let error = 0.01 ** 2
+    for (let i = 0; i < uv.count; i++) {
+      const d = (uv.getX(i) - u) ** 2 + (uv.getY(i) - v) ** 2
+      if (d < error) {
+        best = i
+        error = d
+      }
+    }
+    if (best < 0)
+      return
+    points.push(mesh.localToWorld(new Vector3().fromBufferAttribute(xyz, best)))
+  }
+  return points
 }
 
 function dispose(scene: Object3D) {
@@ -308,13 +336,16 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     const dim = Math.max(size.y / (1 - reserve), size.x * 1.14 / camera.aspect)
     return dim * 0.5 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + size.z * 0.2
   }
+  function orbit(angle: number, pitch: number) {
+    return new Vector3().setFromSphericalCoords(distance(), MathUtils.degToRad(90 - pitch), MathUtils.degToRad(angle))
+  }
   function reset(angle = 0, pitch = 0) {
     controls.target.copy(center)
     if (portrait)
       controls.target.set(0, 1.53, 0)
     if (performing)
       controls.target.set(0, 0.287, 0.035).multiplyScalar(outfit.scale).add(new Vector3(...outfit.offset))
-    camera.position.copy(controls.target).add(new Vector3(0, 0, distance()).applyAxisAngle(new Vector3(1, 0, 0), -MathUtils.degToRad(pitch)).applyAxisAngle(camera.up, MathUtils.degToRad(angle)))
+    camera.position.copy(controls.target).add(orbit(angle, pitch))
     controls.update()
     render()
   }
@@ -500,6 +531,33 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       return
     rotate(false)
     return eyes.sort((a, b) => a.x - b.x)
+  }
+  const surface = diffuse ? surfacePoints(object) : undefined
+  function matchView(photo: FacePhoto, orient: boolean) {
+    if (!surface) {
+      const target = projectedEyes()
+      return target && { points: photo.eyes, target }
+    }
+    resize()
+    rotate(false)
+    function project(view: PerspectiveCamera) {
+      view.updateMatrixWorld()
+      return surface!.map((point) => {
+        const { x, y } = point.clone().project(view)
+        return { x: (1 + x) * lastW / 2, y: (1 - y) * lastH / 2 }
+      })
+    }
+    if (orient) {
+      const trial = camera.clone()
+      const pose = closestView(photo, (angle, pitch) => {
+        trial.position.copy(center).add(orbit(angle, pitch))
+        trial.lookAt(center)
+        return project(trial)
+      })
+      if (pose)
+        snap(pose.yaw, pose.pitch)
+    }
+    return { points: photo.anchors, target: project(camera) }
   }
   for (const preset of settings.querySelectorAll<HTMLButtonElement>('[data-angle]')) {
     preset.onclick = () => {
@@ -815,5 +873,5 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       },
     }
   }
-  return { dress, capture, snap, projectedEyes, perform: head && canPose(object) ? perform : null }
+  return { dress, capture, snap, matchView, perform: head && canPose(object) ? perform : null }
 }

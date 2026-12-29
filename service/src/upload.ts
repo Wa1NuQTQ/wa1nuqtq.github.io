@@ -6,7 +6,7 @@ type Slot = 'front' | 'left' | 'right' | 'sheet'
 type Tier = 'front' | 'pair' | 'triple'
 const names = { front: '正面照', left: '鼻尖向左', right: '鼻尖向右', sheet: '三联图' }
 
-export interface ReferencePhoto { file: File, label: string, angle: number }
+export interface ReferencePhoto { file: File | string, label: string, angle?: number, pitch?: number }
 
 export async function checkPhoto(file: File, sheet: boolean) {
   if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > catalog.onecap.fileMiB * 1024 * 1024)

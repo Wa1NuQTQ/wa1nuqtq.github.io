@@ -1,3 +1,4 @@
+import { gazeZoom } from './gaze-zoom'
 import { button, element, input, note } from './request'
 
 function clock(value: number) {
@@ -5,7 +6,11 @@ function clock(value: number) {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`
 }
 
-export function gazePlayer(clip: HTMLVideoElement, example: boolean, signal: AbortSignal) {
+export function gazePlayer(clip: HTMLVideoElement, kind: 'input' | 'example' | 'result', signal: AbortSignal) {
+  const example = kind === 'example'
+  const original = kind === 'input'
+  const title = original ? '待提交的原视频' : '双眼视线估计'
+  const playbackError = original ? '此浏览器无法预览，提交后会检查视频格式。' : '浏览器无法播放这段视频，请下载后查看。'
   const panel = element('gaze-player')
   const play = button('gaze-play')
   const timeline = input('gaze-timeline')
@@ -16,25 +21,29 @@ export function gazePlayer(clip: HTMLVideoElement, example: boolean, signal: Abo
   center.type = 'button'
   center.className = 'play-overlay'
   center.append(play.querySelector('.icon-play')!.cloneNode(true))
-  center.setAttribute('aria-label', '播放视线视频')
+  center.setAttribute('aria-label', original ? '播放原视频' : '播放视线视频')
   // Keep the eye region unobstructed at every gaze angle, including on phones.
   panel.querySelector('.gaze-controls')!.append(button('expand-result'))
   panel.hidden = false
+  panel.querySelector<HTMLElement>('.sample-source')!.hidden = original
   button('source-credit').hidden = !example
   button('source-credit').onclick = () => credit.showModal()
   if (example)
     clip.poster = panel.dataset.poster!
+  if (original)
+    clip.id = 'clip'
   clip.playsInline = true
   clip.muted = true
   clip.tabIndex = 0
   clip.onerror = () => {
     if (!signal.aborted)
-      note('view-hint', '浏览器无法播放这段视频。请用本机播放器查看 MP4。')
+      note('view-hint', playbackError)
   }
   clip.preload = 'metadata'
-  clip.setAttribute('aria-label', '双眼视线估计，空格播放或暂停，左右方向键微调进度')
+  clip.setAttribute('aria-label', `${title}，空格播放或暂停，左右方向键微调进度`)
   clip.setAttribute('aria-keyshortcuts', 'Space ArrowLeft ArrowRight')
   display.replaceChildren(clip, center)
+  gazeZoom(clip, signal)
   display.classList.toggle('sample-video', example)
   speed.value = '1'
   timeline.disabled = true
@@ -76,7 +85,7 @@ export function gazePlayer(clip: HTMLVideoElement, example: boolean, signal: Abo
     if (clip.paused) {
       void clip.play().catch(() => {
         if (!signal.aborted && clip.error)
-          note('view-hint', '浏览器无法播放这段视频，请下载后查看。')
+          note('view-hint', playbackError)
       })
     }
     else {

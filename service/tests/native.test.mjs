@@ -105,6 +105,27 @@ test('只转换本人已完成的任务，保留 Blender 发丝，FBX 去发并�
   assert.deepEqual(store.balance(token.id), before)
 })
 
+test('Blender 可取本任务的 HDR，FBX 不接收环境光，两个导出都不保留中间文件', async (t) => {
+  const { result, post, temps } = await fixture(t, `
+if [ "$5" = "$PWD/scene.blend" ]; then
+  cp "$PWD/model.hdr" "$5"
+else
+  test ! -e "$PWD/model.hdr"
+  cp "$4" "$5"
+fi`)
+  await writeFile(join(result, 'head.hdr'), 'test panorama from this job')
+  const project = await post(blend)
+  assert.equal(project.status, 200)
+  assert.equal(await project.text(), 'test panorama from this job')
+  const game = await post(fbx)
+  assert.equal(game.status, 200)
+  await game.arrayBuffer()
+  for (let i = 0; i < 100 && (await temps()).length; i++)
+    await delay(20)
+  assert.deepEqual((await readdir(result)).sort(), ['head.glb', 'head.hdr'])
+  assert.deepEqual(await temps(), [])
+})
+
 test('拒绝任意模型上传、跨账号、无效服装参数和过期任务', async (t) => {
   const { store, post, id, temps } = await fixture(t)
   const other = store.issue('onecap', 100)

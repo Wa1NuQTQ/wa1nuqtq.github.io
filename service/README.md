@@ -77,7 +77,7 @@ python3.11 -m venv ../.walnut-demos/blender
 ../.walnut-demos/blender/bin/python -m pip install -r service/requirements-blender.txt
 ```
 
-自定义路径用 `WALNUT_BLENDER_PYTHON` 指向解释器的绝对路径。启动时未检测到兼容的导出器，网页会隐藏这两项。FBX 的相对路径处理依赖 Blender 4.5.3 的导出接口。升级时同步检查 [导出脚本](blender_export.py) 和 [启动探测](native.mjs)，用可信的头模或全身 GLB 运行 `../.walnut-demos/blender/bin/python -I -B service/tests/blender_check.py /path/to/head.glb`，核对网格、UV、法线、贴图和路径。
+自定义路径用 `WALNUT_BLENDER_PYTHON` 指向解释器的绝对路径。启动时未检测到兼容的导出器，网页会隐藏这两项。FBX 的相对路径处理依赖 Blender 4.5.3 的导出接口。升级时同步检查 [导出脚本](blender_export.py) 和 [启动探测](native.mjs)，用可信的头模或全身 GLB 运行 `../.walnut-demos/blender/bin/python -I -B service/tests/blender_check.py /path/to/head.glb`，核对网格、UV、法线、贴图、相机取景和路径。测试会一并读取与 GLB 同名的 `.hdr`（如有），逐字节核对工程里的环境贴图。
 
 [启动适配代码](algorithms.mjs) 每次从 `WALNUT_ONECAP_DIR`（默认 `../OneCap`）直接执行该项目的 `./onecap run`。多图附加 `--left`、`--right` 或 `--triptych`。模型、推理环境、密钥均由 OneCap 项目维护。只改算法实现，新任务直接使用新版本。如果更改命令参数、阶段输出、启动所需文件或 `head.glb` 的位置，需同步更新服务适配和测试。
 
@@ -99,7 +99,7 @@ ffmpeg -i service/src/media/juniper-turntable.mp4 -an \
 
 选图支持文件选择、拖放和粘贴。多张独立照可拖动交换位置，手机上点照片后选择新位置。确认提交前只在本地预览。任务阶段和参考图完成数来自服务端，只有最终头模生成后才展示本人的三维结果。
 
-**建议先保存原始头模 GLB。** 服务器保留结果 24 小时。需要 Blender 工程或 FBX 时，请在任务到期或删除前导出。之后可用「打开本地头模」重新打开 OneCap 原始 GLB（不超过 256 MiB），文件留在本机。预览、换装、重新导出都不扣积分。没有 WebGL 2 也可下载模型，转换较大的发丝网格时建议使用桌面浏览器。
+**建议先保存原始头模 GLB。** 服务器保留结果 24 小时。需要 Blender 工程或 FBX 时，请在任务到期或删除前导出。之后可用「打开本地头模」重新打开 OneCap 原始 GLB（不超过 256 MiB），文件留在本机。预览、换装、重新导出都不扣积分。没有 WebGL 2 也能查看原始贴图、保存配套的 HDR 并下载模型。转换较大的发丝网格时建议使用桌面浏览器。
 
 - 上传前可在「选择格式」中多选，当前标签页记住偏好。打开任务后可以改选、全选或取消。单个独立文件直接下载，带配套文件的选项和多选结果都打包成一个 ZIP，共享同一份外部贴图。「皮肤 OBJ」「去发 OBJ」仅限头模，后者需要双眼网格。
 - 拖动旋转，滚轮或双指缩放，右键拖动或双指平移，双击复位。「视图」可以调整光照、背景、垂直视场角和相机方向，查看当前可见网格的顶点数、三角面数。「材质」「白模」「线框」「法线」「对比」只影响预览和透明 PNG 快照。线框和对比左半侧隐藏发丝。模型带有头发时，可在 GLB、Blender 工程、分件 OBJ 和 PLY 中保留或移除头发。自选发色保留发丝明暗变化。兼容的高密度发丝可精简分段，保留每根发丝的根和尖。
@@ -112,7 +112,7 @@ ffmpeg -i service/src/media/juniper-turntable.mp4 -an \
 | 交付物 | 适合的用途 | 包含的内容 |
 | --- | --- | --- |
 | [GLB](https://www.khronos.org/gltf/) | 网页展示、保留材质 | 默认头模原样下载。全身版追加衣服和身体，保留灯光、眼睛透射层和皮肤 PBR 材质 |
-| Blender 工程 | 场景精修 | 内嵌贴图，按头部、眼睛、口腔、发丝、灯光等分组。皮肤合并接缝重合点，保留 UV 和法线 |
+| Blender 工程 | 场景精修 | 按部位分组，内嵌贴图及任务配套的 HDR。合并皮肤接缝重合点，保留 UV 和法线 |
 | [OBJ 与 MTL](https://docs.blender.org/manual/en/4.4/files/import_export/obj.html) | Blender 等软件二次编辑 | ZIP 内含分件网格、法线、UV、MTL 与原图。解压后保持相对路径，部分软件会忽略发色或透射效果 |
 | 头部表面 OBJ | 只处理皮肤拓扑 | 只在头模模式下可选。坐标完全相同的顶点共享一个位置索引，UV 独立编号，保留三角面顺序，不带眼球、口腔、发丝和材质 |
 | 去发 OBJ | 面部拟合 | 只保留皮肤、双眼和底色，附 MTL，可作为 MetaHuman 等工具的拟合参考。没有模板拓扑或绑定 |
@@ -149,7 +149,7 @@ OneCap 使用 [GNM Head](https://github.com/google/GNM/blob/main/gnm/shape/READM
 
 [VRM 的人形骨骼规范](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md)、[Unity 的人形动画映射](https://docs.unity3d.com/es/current/Manual/ConfiguringtheAvatar.html)和 [Unreal 的骨骼网格导入流程](https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-skeletal-mesh-pipeline-in-unreal-engine)都涉及骨骼层级或骨骼映射。当前身体模板没有绑定四肢和躯干骨骼，无法直接重定向全身动作。[Apple Quick Look](https://developer.apple.com/quick-look-gallery/) 使用的 USDZ 也未列入当前交付格式。
 
-[身体模板](src/body.ts)、[头颈对齐](src/model.ts)、[场景拼装](src/assemble.ts)和[格式转换](src/exports.worker.ts)均在 Walnut 中实现。切换视角、换装和下载不再调用 OneCap。本地头模仅在浏览器处理。在线任务选择 Blender 工程或 FBX 时，浏览器只发送任务凭据和装配选项，Walnut 在私有临时目录中读取该任务的原始 GLB 并转换。传输结束、取消或任务到期后清理临时副本。其余转换和 ZIP 打包均在浏览器中完成。
+[身体模板](src/body.ts)、[头颈对齐](src/model.ts)、[场景拼装](src/assemble.ts)和[格式转换](src/exports.worker.ts)均在 Walnut 中实现。切换视角、换装和下载不再调用 OneCap。本地头模仅在浏览器处理。在线任务选择 Blender 工程或 FBX 时，浏览器只发送任务凭据和装配选项，Walnut 在私有临时目录中读取该任务的原始 GLB 并转换。Blender 工程带有正交相机和四盏面光源，打开后按 F12 即可用 Cycles 渲染透明背景的肖像。头模默认输出 2048 × 2048，全身为 1536 × 2048。传输结束、取消或任务到期后清理临时副本。其余转换和 ZIP 打包均在浏览器中完成。
 
 SwiftCap 示例用 Juniper 的 8 个渲染视角作为输入，经 SwiftCap 实际推理得到网格与漫反射贴图。EyeGaze 示例截自 Mariam Al Hussona、Monica Maher、David Chan 等人 [The Virtual Neurologic Exam](https://doi.org/10.1017/cjn.2020.96) 的补充视频第 154–179 秒，裁剪、移除音频并标注视线。© 2020 The Canadian Journal of Neurological Sciences Inc. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
 

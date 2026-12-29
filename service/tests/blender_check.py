@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import bpy
 import numpy as np
 import zstandard
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 
@@ -39,21 +40,38 @@ def images(*labels):
     }
 
 
-def check_view():
+def check_view(hdr):
+    scene = bpy.context.scene
+    assert scene.render.engine == "CYCLES" and scene.render.film_transparent
+    assert scene.camera.data.type == "ORTHO"
+    studio = scene.collection.children["Studio"].objects
+    assert scene.camera.name in studio
+    assert sum(o.type == "LIGHT" and o.data.type == "AREA" for o in studio) == 4
+    env = [n.image for n in scene.world.node_tree.nodes if n.type == "TEX_ENVIRONMENT"]
+    expected = [("//head.hdr", hdr.read_bytes())] if hdr.is_file() else []
+    assert [(img.filepath, img.packed_file.data) for img in env] == expected
     view = next(a.spaces.active for a in bpy.context.screen.areas if a.type == "VIEW_3D")
     frame = view.region_3d
     assert frame.view_perspective == "ORTHO" and view.shading.type == "MATERIAL"
+    assert view.shading.use_scene_lights and view.shading.use_scene_world
     assert (frame.view_rotation @ Vector((0, 0, -1))).y > 0.99
-    for obj in bpy.context.scene.objects:
+    for obj in scene.objects:
         if obj.type == "MESH":
             for point in obj.bound_box:
-                delta = obj.matrix_world @ Vector(point) - frame.view_location
+                position = obj.matrix_world @ Vector(point)
+                delta = position - frame.view_location
                 assert max(abs(delta.x), abs(delta.z)) < frame.view_distance * 0.4
+                x, y, depth = world_to_camera_view(scene, scene.camera, position)
+                assert 0.01 < x < 0.99 and 0.01 < y < 0.99
+                assert scene.camera.data.clip_start < depth < scene.camera.data.clip_end
 
 
 def check(source, directory):
     glb = directory / "source.glb"
     shutil.copyfile(source, glb)
+    hdr = Path(source).with_suffix(".hdr")
+    if hdr.is_file():
+        shutil.copyfile(hdr, glb.with_suffix(".hdr"))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(glb))
     parts, textures = meshes(), images()
@@ -70,7 +88,7 @@ def check(source, directory):
             with zstandard.ZstdDecompressor().stream_reader(dest.open("rb")) as stream:
                 assert directory.name.encode() not in stream.read()
             bpy.ops.wm.open_mainfile(filepath=str(dest), load_ui=True)
-            check_view()
+            check_view(hdr)
             assert meshes() == parts and images() == textures
             assert len(bpy.data.objects["Skin"].data.vertices) == len(np.unique(corners, axis=0))
         else:

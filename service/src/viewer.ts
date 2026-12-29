@@ -1,5 +1,5 @@
 import type { Object3D } from 'three'
-import type { Outfit } from './model'
+import type { LoadLight, Outfit } from './model'
 import type { Pose, Take } from './pose'
 import {
   Box3,
@@ -28,7 +28,7 @@ import { icon } from './icons'
 import { lights, prepareMaterials, sourceLight } from './lighting'
 import trialLight from './media/juniper-light.hdr?url'
 import trial from './media/trial-juniper.glb?url'
-import { collar, inspectHead } from './model'
+import { collar, inspectHead, WebGLUnavailable } from './model'
 import { note } from './request'
 import { canPose, faceRig } from './rig'
 import { contactSheet } from './sheet'
@@ -36,7 +36,6 @@ import { splitter } from './split'
 import { simplifyStrands, strandLight } from './strands'
 
 export interface Viewer {
-  environment?: Blob
   capture: () => Promise<Blob>
   dress: (outfit: Outfit, reframe: boolean) => void
 }
@@ -153,13 +152,9 @@ function prepareHair(hair: Mesh) {
   }
 }
 
-export async function viewer(container: HTMLElement, head: boolean, load: LoadFile, signal: AbortSignal, environment?: File | (() => Promise<Blob>)) {
+export async function viewer(container: HTMLElement, head: boolean, load: LoadFile, signal: AbortSignal, light?: LoadLight) {
   const object = await (head ? readHead(load) : readFace(load))
-  // Local names follow the model (e.g. Juniper.hdr). A server task can
-  // only request its own fixed file. Never fetch a URI from GLB metadata.
-  const source = typeof environment === 'function'
-    ? object.userData.environment === 'head.hdr' && !signal.aborted ? await environment().catch(() => undefined) : undefined
-    : environment
+  const source = await light?.(object.userData.environment)
   if (signal.aborted) {
     dispose(object)
     return
@@ -204,7 +199,13 @@ export async function example(container: HTMLElement, signal: AbortSignal) {
 function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, head?: () => Promise<Blob>, example?: Outfit, environment?: { hdr?: Awaited<ReturnType<typeof sourceLight>>, source?: Blob }, diffuse?: () => Promise<Blob>) {
   // Do not hold a WebGL context idle while a large GLB is downloading.
   const canvas = document.createElement('canvas')
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
+  const context = canvas.getContext('webgl2', { alpha: true, antialias: true })
+  if (!context) {
+    dispose(object)
+    environment?.hdr?.dispose()
+    throw new WebGLUnavailable()
+  }
+  const renderer = new WebGLRenderer({ canvas, context, antialias: true, alpha: true })
   prepareMaterials(object, renderer)
   const scene = new Scene()
   scene.add(object)
@@ -814,5 +815,5 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       },
     }
   }
-  return { dress, capture, snap, projectedEyes, environment: environment?.source, perform: head && canPose(object) ? perform : null }
+  return { dress, capture, snap, projectedEyes, perform: head && canPose(object) ? perform : null }
 }

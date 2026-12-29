@@ -1,5 +1,5 @@
 import { constants, createWriteStream, openAsBlob } from 'node:fs'
-import { access, lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { access, copyFile, lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { DemoError, repo, requireThat } from './common.mjs'
@@ -131,8 +131,20 @@ export class NativeExports {
       cwd = await mkdtemp(join(this.config.state, 'onecap-render-'))
       const input = join(cwd, 'model.glb')
       const output = join(cwd, file)
-      const model = await scene(join(this.queue.root, job.id, 'result', 'head.glb'), options)
+      const result = join(this.queue.root, job.id, 'result')
+      const model = await scene(join(result, 'head.glb'), options)
       await pipeline(model.stream(), createWriteStream(input, { flags: 'wx', mode: 0o600 }), { signal })
+      if (file === 'scene.blend') {
+        // Never use a client-supplied path. Older heads without a panorama
+        // can still use the portrait lighting in the Blender project.
+        const hdr = join(result, 'head.hdr')
+        const info = await lstat(hdr).catch((error) => {
+          if (error.code !== 'ENOENT')
+            throw error
+        })
+        if (info?.isFile() && info.size > 0 && info.size <= 16 * 1024 * 1024)
+          await copyFile(hdr, join(cwd, 'model.hdr'))
+      }
       await python(this.config.blenderPython, [converter, input, output], cwd, signal)
       signal.throwIfAborted()
       this.queue.store.status(this.queue.store.ownedJob(job.code, job.id))

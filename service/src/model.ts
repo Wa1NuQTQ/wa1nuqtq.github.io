@@ -3,6 +3,8 @@ import type { HairStyle } from './strands.ts'
 import { readGLB } from './assemble.ts'
 
 interface Document {
+  scene?: number
+  scenes?: { extras?: { environment?: string } }[]
   meshes: { name: string, primitives: { attributes: { POSITION: number, TEXCOORD_0?: number, COLOR_0?: number }, indices?: number, material: number, targets?: unknown[] }[] }[]
   accessors: { componentType: number, count: number, type: string, bufferView: number, byteOffset?: number }[]
   bufferViews: { byteOffset?: number, byteLength: number, byteStride?: number }[]
@@ -12,6 +14,10 @@ interface Document {
   materials: { pbrMetallicRoughness?: { baseColorTexture?: { index: number } } }[]
   nodes: { name?: string, mesh?: number }[]
 }
+
+export type LoadLight = (reference: unknown) => Promise<Blob | undefined>
+
+export class WebGLUnavailable extends Error {}
 
 export interface Outfit extends HairStyle {
   body: Group | null
@@ -81,7 +87,8 @@ export async function inspectHead(file: Blob) {
   const indices = strands && json.accessors[strands.indices!]
   const color = strands && json.accessors[strands.attributes.COLOR_0!]
   const lightHair = !!indices && indices.componentType === 5125 && indices.count > 500000 && color?.componentType === 5121
-  return { positions, hair: !!strands, lightHair, eyes, handColor }
+  const environment = json.scenes?.[json.scene ?? 0]?.extras?.environment
+  return { positions, hair: !!strands, lightHair, eyes, handColor, environment }
 }
 
 // Work in metres, with the anatomical crown (not the hairstyle) at height.

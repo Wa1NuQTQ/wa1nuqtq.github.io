@@ -78,6 +78,7 @@ export async function gallery(load: () => Promise<Blob>, signal: AbortSignal, di
   lifetime.throwIfAborted()
   signal.addEventListener('abort', close, { signal: control.signal })
   dialog.addEventListener('close', close, { signal: control.signal })
+  note('map-title', diffuse ? '漫反射贴图' : '头模贴图')
   note('map-size', '正在读取贴图…')
   zoom.hidden = download.hidden = frame.hidden = true
   dialog.showModal()

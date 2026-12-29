@@ -5,6 +5,8 @@ import { catalog } from './catalog'
 import { nativeAvailable, preferred } from './deliverables'
 import { facePack } from './face-pack'
 import { finishing, save } from './finishing'
+import { icon } from './icons'
+import { WebGLUnavailable } from './model'
 import { expressionsPanel } from './motion'
 import { comparePhotos } from './reference'
 import { artifact, button, element, errorText, note, sceneExport } from './request'
@@ -92,8 +94,16 @@ export function delivery(project: Project, code: string, id: string, ref: string
     return next
   }
 
+  // Preview and export share the same file promise. A local GLB can only
+  // use the selected companion file, never a URL from scene metadata.
+  async function light(reference: unknown) {
+    if (local)
+      return environment
+    if (!signal.aborted && reference === 'head.hdr')
+      return load('head.hdr').catch(() => undefined)
+  }
   const native = !local && nativeAvailable() ? sceneExport(code, id) : undefined
-  const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, signal, local ? ['glb'] : preferred(), native, edits) : null
+  const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, signal, local ? ['glb'] : preferred(), { light, native, edits }) : null
 
   async function video() {
     const source = example ? element('gaze-player').dataset.src! : await load(bundle)
@@ -107,6 +117,43 @@ export function delivery(project: Project, code: string, id: string, ref: string
     clip.src = url
   }
 
+  function showMapsOnly() {
+    const panel = document.createElement('div')
+    panel.className = 'maps-only'
+    if (edits) {
+      const card = Array.from(document.querySelectorAll<HTMLElement>('[data-sample]')).find(el => el.dataset.sample === ref)
+      const cover = card?.querySelector<HTMLImageElement>('.cover-front')
+      if (cover) {
+        const poster = new Image()
+        poster.src = cover.src
+        poster.alt = `${ref} 正面渲染图`
+        panel.append(poster)
+      }
+    }
+    const label = document.createElement('p')
+    label.textContent = '三维预览需要 WebGL 2'
+    const open = document.createElement('button')
+    open.type = 'button'
+    open.append(icon('layers'), swift ? '查看漫反射贴图' : '查看原始贴图')
+    open.onclick = async () => {
+      open.disabled = true
+      try {
+        const { gallery } = await import('./gallery')
+        if (!signal.aborted)
+          await gallery(() => load(swift ? 'diffuse.png' : 'head.glb'), signal, swift)
+      }
+      catch {
+        if (!signal.aborted)
+          note('view-hint', '可以下载结果在本机查看。')
+      }
+      finally {
+        open.disabled = false
+      }
+    }
+    panel.append(label, open)
+    display.replaceChildren(panel)
+  }
+
   async function preview() {
     display.textContent = '正在载入预览…'
     note('view-hint')
@@ -116,8 +163,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
       const { viewer } = await import('./viewer')
       if (signal.aborted)
         return
-      const light = environment ?? (!swift && !local ? () => load('head.hdr') : undefined)
-      const model = await viewer(display, !swift, load, signal, light)
+      const model = await viewer(display, !swift, load, signal, swift ? undefined : light)
       if (signal.aborted || !model)
         return
       if (swift && example) {
@@ -149,7 +195,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
         }, model.snap, model.projectedEyes, signal)
       }
     }
-    catch {
+    catch (error) {
       if (signal.aborted)
         return
       if (swift && example) {
@@ -165,6 +211,8 @@ export function delivery(project: Project, code: string, id: string, ref: string
         signal.addEventListener('abort', () => clip.pause(), { once: true })
         return
       }
+      if (error instanceof WebGLUnavailable)
+        return showMapsOnly()
       display.textContent = project === 'eyegaze'
         ? '暂时无法预览，请下载后在本地查看。'
         : swift && local

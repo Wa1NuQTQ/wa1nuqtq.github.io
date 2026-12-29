@@ -1,6 +1,6 @@
 import type { ExportFormat } from './deliverables'
 import type { ExtraFiles } from './exports'
-import type { Outfit } from './model'
+import type { LoadLight, Outfit } from './model'
 import type { SceneExport, SceneOptions } from './request'
 import type { TrialEdits } from './samples'
 import type { Viewer } from './viewer'
@@ -21,7 +21,13 @@ export function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
 
-export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortSignal, initial: ExportFormat[], native?: SceneExport, edits?: TrialEdits) {
+interface OutputOptions {
+  light: LoadLight
+  native?: SceneExport
+  edits?: TrialEdits
+}
+
+export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortSignal, initial: ExportFormat[], { light: loadLight, native, edits }: OutputOptions) {
   const look = edits?.look
   const output = element('output')
   const download = button('download')
@@ -201,10 +207,12 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
     const scope = single === 'textures' || single === 'surface' || single === 'fit' ? single : (body ? 'body' : 'head') + (hair ? '' : '-no-hair')
     const stem = `OneCap-${ref}-${scope}`
     const extras: ExtraFiles = {}
-    if (keys.includes('textures') && view?.environment)
-      extras.hdr = view.environment
     download.textContent = '正在导出…'
     try {
+      // The HDR is a deliverable even if WebGL is unavailable or still loading.
+      if (keys.includes('textures'))
+        extras.hdr = await loadLight(mesh.environment)
+      request.throwIfAborted()
       if (keys.includes('png'))
         extras.png = await view!.capture()
       // Never post a local model. Server conversions read the authenticated

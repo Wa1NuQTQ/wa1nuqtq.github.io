@@ -73,6 +73,26 @@ header h1 { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; 
 #task:has(> #desk:not([hidden])) > .instructions { display: none; }
 #task:has(.intake) > .instructions { align-self: start; }
 #result, #stage { min-width: 0; }
+.maps-only {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1rem;
+}
+.maps-only img { width: min(100%, 30rem); height: auto; border-radius: 1rem; }
+.maps-only button {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 2.85rem;
+  padding-inline: 1.3rem;
+  color: #16283d;
+  background: var(--brand);
+  font-weight: 600;
+  border-radius: 2rem;
+}
+.maps-only button:hover { filter: brightness(1.09); }
 #task:has(.intake) #result #display { min-height: clamp(24rem, 54svh, 36rem); }
 :root[data-project="swiftcap"] #display:not([data-backdrop]) {
   background: radial-gradient(ellipse at 42% 34%, #43565d, #22343b 68%, #142329);

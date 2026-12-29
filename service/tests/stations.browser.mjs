@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
+import { unzipSync } from 'three/addons/libs/fflate.module.js'
 import { serve } from '../server.mjs'
 import { facePack } from '../src/face-pack.ts'
 import { Store } from '../store.mjs'
@@ -142,5 +143,48 @@ test('SwiftCap 和 EyeGaze 共用余额，跨页回看，视线只交付视频',
   await eye.waitForSelector('#desk:visible')
   assert.equal(await eye.textContent('#balance'), '我的积分')
   assert.deepEqual(calls, ['swiftcap', 'eyegaze'])
+  assert.deepEqual(failures, [])
+})
+
+test('禁用 WebGL 仍能看 SwiftCap 漫反射、导出 OneCap 原始贴图和 HDR', { timeout: 90000 }, async (t) => {
+  const state = await mkdtemp(join(tmpdir(), 'walnut-no-webgl-'))
+  const app = await serve({ state, port: 0, enabled: ['onecap', 'swiftcap'], dist: resolve('service/dist') }, () => assert.fail('无需启动重建'))
+  let browser
+  t.after(async () => {
+    await browser?.close()
+    await app.stop()
+    await rm(state, { recursive: true, force: true })
+  })
+  browser = await chromium.launch({ args: ['--disable-webgl'] })
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const base = `http://127.0.0.1:${app.port}/`
+  const failures = []
+  page.on('pageerror', e => failures.push(e.message))
+  page.on('request', (req) => {
+    const url = new URL(req.url())
+    if (url.pathname.startsWith('/api/') && url.pathname !== '/api/claim/current')
+      failures.push(url.pathname)
+  })
+  await page.goto(`${base}swiftcap/`)
+  await page.waitForSelector('#display video')
+  await page.setInputFiles('#local-model', resolve('service/src/media/swift-face.zip'))
+  await page.click('.maps-only button')
+  await page.waitForSelector('#map-size:text("2048")')
+  assert.equal(await page.textContent('#map-title'), '漫反射贴图')
+  await page.keyboard.press('Escape')
+  await page.click('.services a[href="/"]')
+  await page.click('[data-sample="Juniper"] .sample-start')
+  await page.click('.maps-only button')
+  await page.waitForSelector('#map-size:text("2048")')
+  assert.equal(await page.locator('#maps button').count(), 9)
+  await page.keyboard.press('Escape')
+  await page.check('#formats input[value=textures]')
+  await page.uncheck('#formats input[value=glb]')
+  const pending = page.waitForEvent('download')
+  await page.click('#download')
+  const download = await pending
+  const files = unzipSync(await readFile(await download.path()))
+  assert.equal(Object.keys(files).filter(name => name.endsWith('.png')).length, 9)
+  assert.deepEqual(files['head.hdr'], new Uint8Array(await readFile(resolve('service/src/media/juniper-light.hdr'))))
   assert.deepEqual(failures, [])
 })

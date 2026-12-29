@@ -2,6 +2,7 @@ import type { ExportFormat } from './deliverables'
 import type { ExtraFiles } from './exports'
 import type { Outfit } from './model'
 import type { SceneExport, SceneOptions } from './request'
+import type { TrialEdits } from './samples'
 import type { Viewer } from './viewer'
 import { assemble } from './assemble'
 import { deliverables, picker } from './deliverables'
@@ -20,7 +21,8 @@ export function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
 
-export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortSignal, initial: ExportFormat[], native?: SceneExport) {
+export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortSignal, initial: ExportFormat[], native?: SceneExport, edits?: TrialEdits) {
+  const look = edits?.look
   const output = element('output')
   const download = button('download')
   const cancel = button('cancel-export')
@@ -28,11 +30,16 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
   const height = input('stature')
   const build = input('build')
   const hair = input('with-hair')
+  const light = input('light-hair')
+  const palette = element('hair-tones')
+  const dyes = Array.from(palette.querySelectorAll<HTMLButtonElement>('[data-dye]'))
+  const custom = input('color-dye')
+  let dye = look?.dye ?? ''
   const colors = Array.from(output.querySelectorAll<HTMLButtonElement>('[data-color]'))
   const head = button('head-only')
   const full = button('full-body')
   const settings = element('tailor')
-  let shade = colors[0]
+  let shade = colors.find(option => option.dataset.color === look?.shade) ?? colors[0]
   let outfit: Outfit = { body: null, scale: 1, offset: [0, 0, 0], hair: true }
   let form: SceneOptions['body'] = null
   let view: Viewer | undefined
@@ -49,12 +56,33 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
   function update() {
     const keys = choices.selected()
     hair.disabled = !includesModel(keys) && !keys.includes('blend') && !keys.includes('png')
+    palette.hidden = !hair.checked
+    element('light-option').hidden = !mesh?.lightHair || !hair.checked
+    custom.disabled = light.disabled = hair.disabled
+    for (const swatch of dyes) {
+      swatch.disabled = hair.disabled
+      swatch.setAttribute('aria-pressed', String(swatch.dataset.dye === dye))
+    }
+    custom.classList.toggle('active', !dyes.some(item => item.dataset.dye === dye))
     download.disabled = changing || output.inert || !keys.length
     if (output.inert)
       return
     download.textContent = !keys.length ? '请选择格式' : keys.length === 1 ? `下载 ${deliverables[keys[0]].file}` : `打包下载 · ${keys.length} 项`
   }
 
+  function hairSettings() {
+    return {
+      hair: hair.checked,
+      ...(hair.checked && dye && { hairColor: dye }),
+      ...(hair.checked && mesh?.lightHair && light.checked && { lightHair: true }),
+    }
+  }
+  function applyHair() {
+    const { body, offset, scale, skin } = outfit
+    outfit = { body, offset, scale, skin, ...hairSettings() }
+    view?.dress(outfit, false)
+    update()
+  }
   function disposeBody() {
     for (const node of outfit.body?.children ?? []) {
       if ('geometry' in node && 'material' in node) {
@@ -79,8 +107,8 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
         return
       const options = { height: cm, build: width, color: shade.dataset.color!, handColor }
       const next: Outfit = make
-        ? { ...collar(mesh.positions, cm), body: make(options), hair: hair.checked }
-        : { body: null, scale: 1, offset: [0, 0, 0], hair: hair.checked }
+        ? { ...collar(mesh.positions, cm), body: make(options), ...hairSettings() }
+        : { body: null, scale: 1, offset: [0, 0, 0], ...hairSettings() }
       const reframe = !!outfit.body !== whole
       disposeBody()
       outfit = next
@@ -111,9 +139,11 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
   output.inert = false
   download.hidden = false
   cancel.hidden = true
-  height.value = '172'
-  build.value = '0'
-  hair.checked = true
+  height.value = look?.height ?? '172'
+  build.value = look?.build ?? '0'
+  hair.checked = look?.hair ?? true
+  light.checked = look?.light ?? false
+  custom.value = look?.custom ?? custom.defaultValue
   changing = true
   configure(['glb'])
   download.textContent = '正在载入头模…'
@@ -122,9 +152,9 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
       return
     mesh = data
     element('hair-option').hidden = !data.hair
-    configure(initial)
+    configure(look?.formats ?? initial)
     output.hidden = false
-    return change(false)
+    return change(!!look?.whole)
   }).catch(() => {
     if (!signal.aborted) {
       changing = false
@@ -134,7 +164,17 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
   })
   head.onclick = () => change(false)
   full.onclick = () => change(true)
-  hair.onchange = () => change(!settings.hidden)
+  hair.onchange = light.onchange = applyHair
+  for (const swatch of dyes) {
+    swatch.onclick = () => {
+      dye = swatch.dataset.dye!
+      applyHair()
+    }
+  }
+  custom.oninput = () => {
+    dye = custom.value
+    applyHair()
+  }
   for (const tint of colors) {
     tint.onclick = () => {
       shade = tint
@@ -172,7 +212,7 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
           continue
         request.throwIfAborted()
         download.textContent = format === 'blend' ? '生成 Blender 工程…' : '生成 FBX…'
-        extras[format] = await native!(format, { hair, body: form }, request)
+        extras[format] = await native!(format, { ...hairSettings(), body: form }, request)
       }
       request.throwIfAborted()
       if (single === 'png' || single === 'blend') {
@@ -183,7 +223,7 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
         download.textContent = '正在打包…'
       const raw = await load()
       request.throwIfAborted()
-      const source = includesModel(keys) ? await assemble(raw, body, offset, scale, hair, skin) : raw
+      const source = includesModel(keys) ? await assemble(raw, body, offset, scale, hair, skin, outfit) : raw
       request.throwIfAborted()
       const blob = single === 'glb' ? source : await (await import('./exports')).exportModel(source, keys, stem, request, extras)
       if (!request.aborted)
@@ -204,12 +244,27 @@ export function finishing(load: () => Promise<Blob>, ref: string, signal: AbortS
   }
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(pending)
+    if (edits && mesh) {
+      edits.look = {
+        whole: !!outfit.body,
+        height: height.value,
+        build: build.value,
+        shade: shade.dataset.color!,
+        hair: hair.checked,
+        dye,
+        custom: custom.value,
+        light: light.checked,
+        formats: choices.selected(),
+      }
+    }
     output.hidden = true
     if (!view)
       disposeBody()
     choices.destroy()
     cancel.hidden = true
-    head.onclick = full.onclick = cancel.onclick = height.oninput = build.oninput = hair.onchange = null
+    head.onclick = full.onclick = cancel.onclick = height.oninput = build.oninput = hair.onchange = light.onchange = custom.oninput = null
+    for (const dye of dyes)
+      dye.onclick = null
     for (const tint of colors)
       tint.onclick = null
   }, { once: true })

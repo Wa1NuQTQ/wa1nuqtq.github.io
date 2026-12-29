@@ -22,7 +22,10 @@ function outfit(header) {
   catch {
     throw new DemoError(400, invalid)
   }
-  requireThat(typeof data?.hair === 'boolean' && Object.keys(data).length === 2, 400, invalid)
+  requireThat(typeof data?.hair === 'boolean'
+    && (data.hairColor === undefined || color(data.hairColor))
+    && (data.lightHair === undefined || typeof data.lightHair === 'boolean')
+    && Object.keys(data).every(key => ['hair', 'body', 'hairColor', 'lightHair'].includes(key)), 400, invalid)
   const form = data.body
   if (form !== null) {
     requireThat(Number.isInteger(form?.height) && form.height >= 150 && form.height <= 195
@@ -35,14 +38,14 @@ function outfit(header) {
 
 // Rebuild the selected outfit from the job's original head. Never accept a
 // client-supplied GLB, path, Blender project or command-line argument.
-async function scene(source, { hair, body: form }) {
+async function scene(source, { hair, body: form, ...style }) {
   requireThat((await lstat(source)).isFile(), 404, '未找到模型。')
   const glb = await openAsBlob(source)
   const { positions } = await inspectHead(glb)
   if (!form)
-    return assemble(glb, null, [0, 0, 0], 1, hair)
+    return assemble(glb, null, [0, 0, 0], 1, hair, undefined, style)
   const { offset, scale, skin } = collar(positions, form.height)
-  return assemble(glb, body(form), offset, scale, hair, skin)
+  return assemble(glb, body(form), offset, scale, hair, skin, style)
 }
 
 function python(executable, args, cwd, signal) {

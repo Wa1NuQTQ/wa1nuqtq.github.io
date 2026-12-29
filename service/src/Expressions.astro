@@ -1,0 +1,83 @@
+---
+import Icon from './Icon.astro'
+import { expressions } from './pose'
+
+const controls = [
+  [['smile', '嘴角', -100, 100], ['jaw', '张嘴', 0, 100], ['pucker', '嘟嘴', 0, 100], ['brows', '眉毛', -100, 100], ['blinkL', '闭左眼', 0, 100], ['blinkR', '闭右眼', 0, 100]],
+  [['yaw', '转头', -38, 38], ['pitch', '抬头', -22, 22], ['tilt', '歪头', -24, 24], ['gazeX', '左右看', -100, 100], ['gazeY', '上下看', -100, 100]],
+] as const
+---
+<aside id="motion-panel" hidden aria-label="表情与跟随">
+  <div class="row motion-title">
+    <h2>表情与跟随</h2>
+    <button type="button" class="link" id="open-portraits" aria-haspopup="dialog">表情包</button>
+    <button type="button" class="link" id="reset-pose">复位</button>
+    <button type="button" class="close" id="close-pose" aria-label="退出表情预览"><Icon name="close" /></button>
+  </div>
+  <div class="motion-body">
+    <div class="camera-tools">
+      <button type="button" class="primary" id="start-camera" aria-pressed="false">
+        <Icon name="video" /><span>开启摄像头跟随</span>
+      </button>
+      <button type="button" class="secondary" id="demo-take" title="播放 6 秒示范，无需摄像头"><Icon name="play" />动作示范</button>
+      <button type="button" class="secondary" id="calibrate" aria-pressed="false" title="正视镜头并放松表情，再点校准" hidden>正脸校准</button>
+    </div>
+    <p id="camera-status" class="note" role="status">画面只在本机处理</p>
+    <video id="camera-feed" muted playsinline hidden></video>
+    <label id="intensity" hidden>表情幅度<input type="range" min="50" max="175" step="5" value="100" aria-label="表情幅度" /><output>100%</output></label>
+    <div class="expressions" role="group" aria-label="预设表情">
+      {Object.keys(expressions).map(name => (
+        <button type="button" data-emote={name} aria-pressed={name === '自然' ? 'true' : 'false'}>{name}</button>
+      ))}
+    </div>
+    <div class="part-switch" role="group" aria-label="手动调整">
+      <button type="button" data-sliders="0" aria-pressed="true">表情</button>
+      <button type="button" data-sliders="1" aria-pressed="false">转头与视线</button>
+    </div>
+    {controls.map((group, index) => (
+      <div class="pose-sliders" hidden={index !== 0}>
+        {group.map(([key, name, min, max]) => (
+          <label>
+            {name}<input type="range" data-channel={key} min={min} max={max} value="0" aria-label={name} />
+            <output>0{max === 100 ? '' : '°'}</output>
+          </label>
+        ))}
+      </div>
+    ))}
+  </div>
+  <div class="motion-save">
+    <button type="button" class="secondary" id="record-pose" aria-pressed="false" title="录制模型动作，最长 15 秒"><i></i><span>录制短片</span></button>
+    <button type="button" class="secondary" id="save-pose" title="保存透明图片"><Icon name="camera" />PNG</button>
+    <button type="button" class="secondary" id="shape-file" title="保留当前表情和 8 个形态键"><Icon name="cube" />表情 GLB</button>
+  </div>
+  <div id="take-options" hidden>
+    <div class="timeline">
+      <input id="take-progress" aria-label="定位动作时间" type="range" min="0" step="0.01" value="0" />
+      <span id="take-time"></span>
+    </div>
+    <div class="row">
+      <button type="button" id="play-take" class="link" aria-pressed="false"><Icon name="play" /><Icon name="pause" /><span>回放</span></button>
+      <button type="button" id="save-video" class="link" hidden>保存视频</button>
+      <button type="button" id="save-animation" class="link" title="导出本次录制的模型和动作">动作 GLB</button>
+      <button type="button" id="clear-take" class="close" aria-label="清除录制"><Icon name="close" /></button>
+    </div>
+  </div>
+  <p id="motion-message" role="status" hidden></p>
+</aside>
+<dialog id="portraits" aria-labelledby="portraits-title">
+  <div class="row">
+    <h2 id="portraits-title">表情包</h2>
+    <button type="button" class="close" aria-label="关闭" data-close><Icon name="close" /></button>
+  </div>
+  <div class="portrait-grid">
+    {Object.keys(expressions).map(name => (
+      <button type="button" data-portrait={name} aria-label={`下载${name} PNG`}>
+        <canvas width="1" height="1"></canvas><span>{name}<Icon name="download" /></span>
+      </button>
+    ))}
+  </div>
+  <div class="row">
+    <p class="note" id="portraits-status" role="status"></p>
+    <button type="button" class="primary" id="save-portraits">打包下载</button>
+  </div>
+</dialog>

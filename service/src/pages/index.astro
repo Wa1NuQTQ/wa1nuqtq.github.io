@@ -1,13 +1,17 @@
 ---
+import Consult from '../Consult.astro'
 import Deliverables from '../Deliverables.astro'
 import Icon from '../Icon.astro'
 import { pricing } from '../pricing'
 import QQContact from '../QQContact.astro'
+import Samples from '../Samples.astro'
 import Showcase from '../Showcase.astro'
 import Workbench from '../Workbench.astro'
 import '../studio.css'
 import '../showcase.css'
 import '../finishing.css'
+import '../motion.css'
+import '../samples.css'
 
 const choices = [
   ['front', '单图', pricing.front],
@@ -31,6 +35,7 @@ const choices = [
         <div class="brand"><img src="/onecap.svg" alt="" width="58" height="46" />OneCap</div>
         <h1>三维人像重建</h1>
         <nav aria-label="工作台">
+          <button type="button" id="sample-jump" title="免费试用" aria-label="免费试用"><Icon name="cube" /><span>免费试用</span></button>
           <button id="open-model" type="button" title="打开本地头模" aria-label="打开本地头模">
             <Icon name="open" /><span>打开头模</span>
           </button>
@@ -125,6 +130,7 @@ const choices = [
             <p id="entry-message" role="alert" hidden></p>
           </section>
         </div>
+        <Samples />
         <noscript>请启用 JavaScript 后再使用 OneCap。</noscript>
       </section>
 
@@ -163,7 +169,9 @@ const choices = [
         </div>
       </dialog>
       <Workbench />
+      <Consult />
       <footer>
+        <button type="button" class="plain" id="open-consult" aria-haspopup="dialog">定制咨询</button>
         <QQContact />
         <QQContact chat />
       </footer>

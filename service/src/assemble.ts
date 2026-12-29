@@ -1,15 +1,22 @@
 import type { BufferGeometry, Mesh, MeshStandardMaterial, Object3D } from 'three'
+import type { HairStyle } from './strands.ts'
+import { compactStrands, simplifyStrands, strandLight } from './strands.ts'
 
 // Only fields edited in the static OneCap scene. Keep the rest (including
 // punctual lights, cornea extensions and packed textures) exactly as supplied.
-interface Head {
+export interface Head {
   buffers: { byteLength: number }[]
   bufferViews: { buffer: number, byteOffset?: number, byteLength: number }[]
   accessors: { bufferView: number, componentType: number, count: number, type: string, min?: number[], max?: number[] }[]
   images?: { bufferView: number }[]
-  materials: object[]
-  meshes: { name: string, primitives: { attributes: Record<string, number>, indices: number, material: number }[] }[]
-  nodes: { name?: string, mesh?: number, children?: number[], matrix?: number[], translation?: number[], scale?: number[] }[]
+  materials: { name?: string, doubleSided?: boolean, pbrMetallicRoughness?: { baseColorFactor?: number[], metallicFactor?: number, roughnessFactor?: number } }[]
+  meshes: {
+    name: string
+    weights?: number[]
+    extras?: { targetNames?: string[] }
+    primitives: { attributes: Record<string, number>, indices: number, material: number, targets?: { POSITION: number, NORMAL?: number }[] }[]
+  }[]
+  nodes: { name?: string, mesh?: number, skin?: number, children?: number[], matrix?: number[], translation?: number[], rotation?: number[], scale?: number[] }[]
   scenes: { nodes: number[] }[]
   scene: number
 }
@@ -79,11 +86,11 @@ function stripHair(doc: Head) {
     item.bufferView = viewIndex(item.bufferView)
 }
 
-function bytes(array: ArrayBufferView) {
+export function bytes(array: ArrayBufferView) {
   return new Blob([new Uint8Array(array.buffer as ArrayBuffer, array.byteOffset, array.byteLength)])
 }
 
-function bounds(positions: ArrayLike<number>) {
+export function bounds(positions: ArrayLike<number>) {
   const min = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
   for (let i = 0; i < positions.length; i++) {
@@ -92,6 +99,62 @@ function bounds(positions: ArrayLike<number>) {
     max[axis] = Math.max(max[axis], positions[i])
   }
   return { min, max }
+}
+
+async function styleHair(doc: Head, views: Blob[], { lightHair, hairColor }: HairStyle) {
+  const primitive = doc.meshes.find(m => m.name === 'Hair')?.primitives[0]
+  if (!primitive)
+    return
+  const { attributes, material, indices } = primitive
+  const position = doc.accessors[attributes.POSITION]
+  const index = doc.accessors[indices]
+  let order: Uint32Array | undefined
+  if (lightHair) {
+    const packed = views[index.bufferView]
+    const low = index.componentType === 5125 && packed.size === index.count * 4
+      && simplifyStrands(new Uint32Array(await packed.arrayBuffer()), position.count)
+    if (!low)
+      throw new Error('这种发丝网格不支持精简。')
+    order = compactStrands(low)
+    views[index.bufferView] = bytes(low.indices)
+    Object.assign(index, { count: low.indices.length, min: [0], max: [order.length - 1] })
+  }
+  if (hairColor) {
+    const { Color } = await import('three')
+    const pbr = doc.materials[material].pbrMetallicRoughness ??= {}
+    pbr.baseColorFactor = [...new Color(hairColor).toArray(), pbr.baseColorFactor?.[3] ?? 1]
+  }
+  for (const [name, id] of Object.entries(attributes)) {
+    const color = name === 'COLOR_0'
+    if (!order && !color)
+      continue
+    const attr = doc.accessors[id]
+    const view = views[attr.bufferView]
+    const stride = color ? 4 : 3
+    if (attr.type !== (color ? 'VEC4' : 'VEC3') || attr.componentType !== (color ? 5121 : 5126)
+      || view.size !== attr.count * (color ? 4 : 12)) {
+      throw new Error('该模型的发丝数据格式不支持编辑。')
+    }
+    const buffer = await view.arrayBuffer()
+    let values = color ? new Uint8Array(buffer) : new Float32Array(buffer)
+    if (hairColor && values instanceof Uint8Array)
+      values = strandLight(values)
+    if (order) {
+      // Kept vertices are in strictly increasing order, so compact in place.
+      for (let i = 0; i < order.length; i++)
+        values.copyWithin(i * stride, order[i] * stride, (order[i] + 1) * stride)
+      values = values.subarray(0, order.length * stride)
+      attr.count = order.length
+    }
+    views[attr.bufferView] = bytes(values)
+    if (name === 'POSITION') {
+      Object.assign(attr, bounds(values))
+    }
+    else {
+      delete attr.min
+      delete attr.max
+    }
+  }
 }
 
 function addBody(doc: Head, views: Blob[], body: Object3D) {
@@ -137,11 +200,12 @@ function addBody(doc: Head, views: Blob[], body: Object3D) {
   return doc.nodes.push({ name: 'Body', children }) - 1
 }
 
-function pack(doc: Head, views: Blob[]) {
+export function pack(doc: Head, views: Blob[]) {
   const parts: BlobPart[] = []
   let length = 0
   views.forEach((data, id) => {
     doc.bufferViews[id].byteOffset = length
+    doc.bufferViews[id].byteLength = data.size
     const padding = (4 - data.size % 4) % 4
     parts.push(data, new Uint8Array(padding))
     length += data.size + padding
@@ -159,14 +223,17 @@ function pack(doc: Head, views: Blob[]) {
   ], { type: 'model/gltf-binary' })
 }
 
-export async function assemble(source: Blob, body: Object3D | null, offset: [number, number, number], scale: number, hair: boolean, skin?: Float32Array) {
+export async function assemble(source: Blob, body: Object3D | null, offset: [number, number, number], scale: number, hair: boolean, skin?: Float32Array, style: HairStyle = {}) {
   const transform = scale !== 1 || offset.some(v => v !== 0)
-  if (!body && !skin && !transform && hair)
+  const styled = hair && (style.hairColor || style.lightHair)
+  if (!body && !skin && !transform && hair && !styled)
     return source
   const { json: doc, binary } = await readGLB<Head>(source)
   if (!hair && doc.meshes.some(mesh => mesh.name === 'Hair'))
     stripHair(doc)
   const views = doc.bufferViews.map(({ byteOffset = 0, byteLength }) => binary.slice(byteOffset, byteOffset + byteLength))
+  if (styled)
+    await styleHair(doc, views, style)
   if (skin) {
     const surface = doc.meshes.find(mesh => mesh.name === 'Skin')!
     const positions = doc.accessors[surface.primitives[0].attributes.POSITION]

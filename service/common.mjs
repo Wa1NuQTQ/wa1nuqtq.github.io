@@ -54,6 +54,7 @@ export function settings(env = process.env) {
     checkpoint: env.WALNUT_CHECKPOINT || join(swift, 'checkpoints', 'train.pt'),
     one: root('OneCap'),
     blenderPython: env.WALNUT_BLENDER_PYTHON || join(home, 'blender', 'bin', 'python'),
+    samples: env.WALNUT_SAMPLES ? resolve(env.WALNUT_SAMPLES) : join(home, 'onecap-samples'),
     dist: env.WALNUT_DIST ? resolve(env.WALNUT_DIST) : join(repo, 'service', 'dist'),
   }
 }

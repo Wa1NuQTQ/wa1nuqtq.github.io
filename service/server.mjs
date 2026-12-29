@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { mkdir, open, readFile, rm } from 'node:fs/promises'
+import { lstat, mkdir, open, readFile, rm } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { available, execute, results } from './algorithms.mjs'
@@ -13,9 +13,12 @@ import { jobPrice, ownQueue, Store, ticketHash } from './store.mjs'
 const types = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.wasm': 'application/wasm',
+  '.task': 'application/octet-stream',
   '.mp4': 'video/mp4',
   '.webp': 'image/webp',
   '.csv': 'text/csv; charset=utf-8',
@@ -26,7 +29,7 @@ const types = {
   '.zip': 'application/zip',
 }
 
-async function serveFile(res, path, download, signal) {
+async function serveFile(res, path, download, signal, request) {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => null)
   requireThat(file, 404, '未找到文件。')
   try {
@@ -35,12 +38,48 @@ async function serveFile(res, path, download, signal) {
     requireThat(stat.isFile(), 404, '未找到文件。')
     if (download)
       res.setHeader('Content-Disposition', `attachment; filename="${download}"`)
-    res.writeHead(200, { 'Content-Length': stat.size, 'Content-Type': types[extname(path)] })
-    await pipeline(file.createReadStream({ autoClose: false }), res, { signal })
+    const size = stat.size
+    let start = 0
+    let end = size - 1
+    // Resumable reads apply only to the hand-picked public downloads.
+    const range = request?.headers.range
+    if (request)
+      res.setHeader('Accept-Ranges', 'bytes')
+    if (range) {
+      const pair = /^bytes=(\d*)-(\d*)$/.exec(range)
+      start = pair?.[1] ? Number(pair[1]) : Math.max(0, size - Number(pair?.[2]))
+      if (pair?.[1] && pair[2])
+        end = Math.min(end, Number(pair[2]))
+      if (!pair || !(start <= end)) {
+        res.writeHead(416, { 'Content-Range': `bytes */${size}` })
+        return res.end()
+      }
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
+    }
+    res.writeHead(range ? 206 : 200, { 'Content-Length': end - start + 1, 'Content-Type': types[extname(path)] })
+    if (res.req.method === 'HEAD' || !size)
+      return res.end()
+    await pipeline(file.createReadStream({ autoClose: false, start, end }), res, { signal })
   }
   finally {
     await file.close()
   }
+}
+
+// No listing of a directory. Only explicitly published synthetic samples
+// can be read, and no task identifier or user-controlled filename is used.
+async function publicSamples(folder) {
+  const downloads = new Map()
+  if (folder) {
+    for (const name of ['Juniper', 'Reed', 'Ash']) {
+      const file = `OneCap-${name}.glb`
+      const path = join(folder, file)
+      const stat = await lstat(path).catch(() => null)
+      if (stat?.isFile() && stat.size)
+        downloads.set(`/samples/${file}`, { file, path, size: stat.size })
+    }
+  }
+  return downloads
 }
 
 // Publish only the demo document and its compiled static assets, never the
@@ -53,9 +92,26 @@ async function publicPage(config, req, res, native) {
   }
   else if (path === '/') {
     const page = await readFile(join(config.dist, 'index.html'), 'utf8')
-    html(res, page.replace('<html ', `<html data-workbench="${config.enabled.join(',')}" ${native.ready ? 'data-native="yes" ' : ''}`))
+    const sizes = [...config.downloads].map(([key, value]) => `${key}=${value.size}`).join(',')
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
+    html(res, page.replace('<html ', `<html data-samples="${sizes}" data-workbench="${config.enabled.join(',')}" ${native.ready ? 'data-native="yes" ' : ''}`))
+  }
+  else if (path === '/_astro/notices.txt') {
+    await serveFile(res, join(config.dist, path))
+  }
+  else if (config.downloads.has(path)) {
+    const { file, path: original } = config.downloads.get(path)
+    await serveFile(res, original, file, undefined, req)
+  }
+  else if (/^\/_astro\/(?:trial-(?:juniper|reed|ash)\.[\w-]+\.glb|face_landmarker[.-][\w-]+\.task|vision_wasm_module_internal[.-][\w-]+\.wasm)$/.test(path)) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+    await serveFile(res, join(config.dist, path))
   }
   else if (path === '/onecap.svg' || /^\/(?:_astro|fonts|favicon)\/[\w.@-]+\.(?:woff2|css|js|svg|png|webp|mp4)$/.test(path)) {
+    if (path.startsWith('/_astro/tracking.worker-'))
+      res.setHeader('Content-Security-Policy', 'default-src \'none\'; script-src \'self\' \'wasm-unsafe-eval\'; connect-src \'self\'')
+    if (path.startsWith('/_astro/'))
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
     await serveFile(res, join(config.dist, path))
   }
   else {
@@ -229,7 +285,7 @@ function routes(config, store, queue, native) {
 }
 
 export async function serve(options, runner = execute) {
-  const config = { ...options, state: privateState(options.state) }
+  const config = { ...options, state: privateState(options.state), downloads: await publicSamples(options.samples) }
   if (runner === execute) {
     await readFile(join(config.dist, 'index.html'), 'utf8').catch(() => {
       throw new DemoError(503, '请先运行 corepack pnpm demo:build 生成独立演示台。')

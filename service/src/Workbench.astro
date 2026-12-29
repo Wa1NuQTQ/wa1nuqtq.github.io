@@ -1,5 +1,6 @@
 ---
 import Deliverables from './Deliverables.astro'
+import Expressions from './Expressions.astro'
 import Icon from './Icon.astro'
 import Inspector from './Inspector.astro'
 ---
@@ -36,12 +37,17 @@ import Inspector from './Inspector.astro'
       <button id="exit-studio" class="link" type="button">返回工作台</button>
     </div>
     <p id="task-note" role="status"></p>
+    <div id="sample-actions" class="row" hidden>
+      <a id="sample-original" class="link"><Icon name="download" /><span></span></a>
+      <button type="button" id="sample-quality" class="link" title="切换精度，保留外观和动作">加载高精</button>
+    </div>
     <ol id="steps" aria-label="重建阶段" hidden>
       {['生成参考图', '重建几何', '生成材质', '眼睛与头发', '打包模型'].map(step => (
         <li><span class="milestone"><Icon name="check" /></span>{step}</li>
       ))}
     </ol>
     <section id="output" hidden>
+      <button type="button" id="open-pose" class="row" hidden aria-haspopup="dialog"><Icon name="face" />表情与跟随<Icon name="next" /></button>
       <div class="part-switch" role="group" aria-label="交付范围">
         <button type="button" id="head-only" aria-pressed="true">头模</button>
         <button type="button" id="full-body" aria-pressed="false" title="搭配静态身体和服装，无骨骼">全身模板</button>
@@ -56,7 +62,20 @@ import Inspector from './Inspector.astro'
           ))}
         </div>
       </div>
-      <label id="hair-option"><input type="checkbox" id="with-hair" checked />包含头发</label>
+      <div id="hair-option">
+        <div class="row">
+          <label><input type="checkbox" id="with-hair" checked />包含头发</label>
+          <label id="light-option" title="减少发丝分段，保留每根发丝"><input type="checkbox" id="light-hair" />精简发丝</label>
+        </div>
+        <div id="hair-tones" class="fabric" role="group" aria-label="发色">
+          <span>发色</span>
+          <button type="button" data-dye="" aria-pressed="true" title="还原发色" aria-label="原色"><Icon name="reset" /></button>
+          {[['墨黑', '#221f23'], ['栗棕', '#754734'], ['红铜', '#bd6034'], ['浅金', '#e6c386'], ['银灰', '#b7b9c4']].map(([name, tint]) => (
+            <button type="button" title={name} aria-label={name} data-dye={tint} style={`--tint: ${tint}`} aria-pressed="false"></button>
+          ))}
+          <input type="color" id="color-dye" title="自选发色" aria-label="自选发色" value="#75558f" />
+        </div>
+      </div>
       <Deliverables />
     </section>
     <div class="actions">
@@ -74,13 +93,17 @@ import Inspector from './Inspector.astro'
   </div>
 </div>
 <dialog id="full-preview" aria-label="查看结果">
+  <Expressions />
   <aside id="reference-panel" aria-label="照片对照" hidden>
     <div class="row">
-      <span>本地对照图</span>
+      <span>对照图</span>
+      <button type="button" class="link" id="overlay-reference" aria-pressed="false">叠图</button>
       <button type="button" class="link" id="change-reference">更换</button>
       <button type="button" class="close" aria-label="收起对照图" id="hide-reference"><Icon name="close" /></button>
     </div>
     <img id="reference-image" alt="本地对照图" />
+    <label id="mix-reference" hidden>原图<input id="reference-opacity" type="range" min="0" max="100" value="50" aria-label="原图可见度" /><output for="reference-opacity">50%</output></label>
+    <button type="button" id="align-reference" class="link" title="仅在本机按双眼位置对齐照片" hidden>对齐双眼</button>
     <div id="reference-angles" class="part-switch" role="group" aria-label="对照视角"></div>
   </aside>
 </dialog>

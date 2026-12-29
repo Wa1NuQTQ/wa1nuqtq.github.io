@@ -16,6 +16,7 @@ export function html(res, page) {
       'default-src \'none\'',
       `script-src 'self' ${hashes.join(' ')}`,
       'style-src \'self\' \'unsafe-inline\'',
+      'worker-src \'self\'',
       'connect-src \'self\' blob: data:',
       'img-src \'self\' blob: data:',
       'font-src \'self\' data:',

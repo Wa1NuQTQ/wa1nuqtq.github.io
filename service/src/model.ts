@@ -1,8 +1,9 @@
 import type { Group } from 'three'
+import type { HairStyle } from './strands.ts'
 import { readGLB } from './assemble.ts'
 
 interface Document {
-  meshes: { name: string, primitives: { attributes: { POSITION: number, TEXCOORD_0?: number }, material: number }[] }[]
+  meshes: { name: string, primitives: { attributes: { POSITION: number, TEXCOORD_0?: number, COLOR_0?: number }, indices?: number, material: number, targets?: unknown[] }[] }[]
   accessors: { componentType: number, count: number, type: string, bufferView: number, byteOffset?: number }[]
   bufferViews: { byteOffset?: number, byteLength: number, byteStride?: number }[]
   buffers: { uri?: string }[]
@@ -12,7 +13,7 @@ interface Document {
   nodes: { name?: string, mesh?: number }[]
 }
 
-export interface Outfit {
+export interface Outfit extends HairStyle {
   body: Group | null
   offset: [number, number, number]
   scale: number
@@ -27,7 +28,7 @@ export async function inspectHead(file: Blob) {
   const skin = json.meshes.find(m => m.name === 'Skin')
   if (!skin || !json.nodes.some(node => node.name === 'Skin' && json.meshes[node.mesh!] === skin)
     || json.buffers.length !== 1 || json.buffers[0].uri || !json.images.length
-    || json.images.some(m => m.uri) || json.nodes.some(n => n.name === 'Body')) {
+    || json.images.some(m => m.uri) || json.nodes.some(n => n.name === 'Body') || skin.primitives[0].targets?.length) {
     throw new Error('请选择 OneCap 原始头模。')
   }
   const attr = json.accessors[skin.primitives[0].attributes.POSITION]
@@ -76,7 +77,11 @@ export async function inspectHead(file: Blob) {
       return `#${rgb.map(c => Math.round(c / count).toString(16).padStart(2, '0')).join('')}`
   }
   const eyes = ['left_eye', 'right_eye'].every(name => json.meshes.some(m => m.name === name))
-  return { positions, hair: json.meshes.some(m => m.name === 'Hair'), eyes, handColor }
+  const strands = json.meshes.find(m => m.name === 'Hair')?.primitives[0]
+  const indices = strands && json.accessors[strands.indices!]
+  const color = strands && json.accessors[strands.attributes.COLOR_0!]
+  const lightHair = !!indices && indices.componentType === 5125 && indices.count > 500000 && color?.componentType === 5121
+  return { positions, hair: !!strands, lightHair, eyes, handColor }
 }
 
 // Work in metres, with the anatomical crown (not the hairstyle) at height.

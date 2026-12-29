@@ -27,6 +27,7 @@ const backgrounds = [['night', '深蓝'], ['mist', '浅灰'], ['black', '纯黑'
     <button type="button" class="spin" aria-pressed="false"><Icon name="spin" />旋转</button>
     <button type="button" class="view-tools" aria-expanded="false" aria-controls="view-settings"><Icon name="settings" />视图</button>
     <button type="button" class="texture" aria-haspopup="dialog"><Icon name="layers" />贴图</button>
+    <button type="button" class="sheet" aria-haspopup="dialog" title="查看正面、背面和两侧"><Icon name="grid" />四视图</button>
     <button type="button" class="capture" title="当前角度另存为透明 PNG"><Icon name="camera" />存图</button>
   </div>
   <section id="view-settings" class="glass" aria-label="视图设置" hidden>
@@ -42,11 +43,21 @@ const backgrounds = [['night', '深蓝'], ['mist', '浅灰'], ['black', '纯黑'
       </div>
     </div>
     <label>光照<input type="range" min="30" max="175" value="100" step="5" aria-label="光照强度" /><output>100%</output></label>
+    <label>视角<input type="range" data-fov min="12" max="65" value="28" aria-label="垂直视场角" /><output>28°</output></label>
     <div class="row geometry-counts">
       <span class="vertices"></span><span class="triangles"></span>
     </div>
   </section>
 </template>
+
+<dialog id="contact-sheet" aria-label="四视图">
+  <div class="row"><h2>四视图</h2><button type="button" class="close" data-close aria-label="关闭"><Icon name="close" /></button></div>
+  <div class="sheet-views">
+    <canvas id="sheet-render" width="1" height="1" aria-label="模型四个角度"></canvas>
+    {angles.map(([angle, title]) => <button type="button" data-inspect={angle} aria-label={`查看${title}`}><span>{title}</span></button>)}
+  </div>
+  <div class="row"><span id="sheet-status" class="note" role="status"></span><button type="button" class="link" id="save-sheet">保存 PNG</button></div>
+</dialog>
 
 <dialog id="map-gallery" aria-labelledby="map-title">
   <div class="row">

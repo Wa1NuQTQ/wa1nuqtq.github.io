@@ -1,6 +1,7 @@
 import type { BodyOptions } from './body'
 import type { Project } from './catalog'
 import type { Mode } from './pricing'
+import type { HairStyle } from './strands'
 import { views } from './pricing'
 
 export interface Balance {
@@ -76,7 +77,7 @@ async function request(path: string, credential: string, jobId?: string, signal?
   return response
 }
 
-export interface SceneOptions { hair: boolean, body: BodyOptions | null }
+export interface SceneOptions extends HairStyle { hair: boolean, body: BodyOptions | null }
 export type SceneExport = (format: 'blend' | 'fbx', outfit: SceneOptions, signal: AbortSignal) => Promise<Blob>
 
 export function sceneExport(code: string, id: string): SceneExport {
@@ -115,6 +116,10 @@ export async function remove(code: string, id: string) {
 }
 export async function artifact(code: string, id: string, name: string, signal: AbortSignal, progress?: (value: number) => void) {
   const response = await request(`files/${name}`, code, id, signal)
+  return readModel(response, progress)
+}
+
+export function readModel(response: Response, progress?: (value: number) => void) {
   const total = Number(response.headers.get('Content-Length'))
   if (!progress || !response.body || !total || typeof TransformStream === 'undefined')
     return response.blob()

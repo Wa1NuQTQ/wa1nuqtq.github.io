@@ -1,8 +1,10 @@
 import type { Project } from './catalog'
+import type { TrialEdits } from './samples'
 import type { ReferencePhoto } from './upload'
 import { catalog } from './catalog'
 import { nativeAvailable, preferred } from './deliverables'
 import { finishing, save } from './finishing'
+import { expressionsPanel } from './motion'
 import { comparePhotos } from './reference'
 import { artifact, button, element, errorText, note, sceneExport } from './request'
 import { review } from './review'
@@ -13,7 +15,14 @@ const previews = {
   onecap: [['head.glb', '三维头模']],
 } as const
 
-export function delivery(project: Project, code: string, id: string, ref: string, { local, references = [] }: { local?: File, references?: ReferencePhoto[] } = {}) {
+interface Options {
+  local?: File
+  references?: ReferencePhoto[]
+  expressions?: boolean
+  edits?: TrialEdits
+}
+
+export function delivery(project: Project, code: string, id: string, ref: string, { local, references = [], expressions, edits }: Options = {}) {
   const files = new Map<string, Promise<Blob>>()
   const control = new AbortController()
   const display = element('display')
@@ -24,6 +33,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
   const expand = button('expand-result')
   const download = button('download')
   let active = new AbortController()
+  let endMotion: (() => void) | undefined
   let hideReference: (() => void) | undefined
 
   function fitPhoto() {
@@ -45,6 +55,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
       overlay.showModal()
     }
     else {
+      endMotion?.()
       hideReference?.()
       overlay.close()
       stage.append(result)
@@ -102,7 +113,7 @@ export function delivery(project: Project, code: string, id: string, ref: string
   }
 
   const native = !local && nativeAvailable() ? sceneExport(code, id) : undefined
-  const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, control.signal, local ? ['glb'] : preferred(), native) : null
+  const editor = project === 'onecap' ? finishing(() => load('head.glb'), ref, control.signal, local ? ['glb'] : preferred(), native, edits) : null
 
   async function preview(file: string, label: string, selected: HTMLButtonElement) {
     if (selected.getAttribute('aria-pressed') === 'true' && display.querySelector('canvas, img, video'))
@@ -123,10 +134,15 @@ export function delivery(project: Project, code: string, id: string, ref: string
         if (!signal.aborted && model) {
           editor?.(model)
           if (editor) {
+            if (model.perform) {
+              endMotion = expressionsPanel(model.perform, expanded, signal, edits)
+              if (expressions)
+                button('open-pose').click()
+            }
             hideReference = comparePhotos(references, () => {
               if (!overlay.open)
                 expanded(true)
-            }, model.snap, signal)
+            }, model.snap, model.projectedEyes, signal)
           }
         }
         return

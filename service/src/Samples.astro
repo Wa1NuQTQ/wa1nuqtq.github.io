@@ -1,0 +1,73 @@
+---
+import { getImage } from 'astro:assets'
+import portrait from '../../public/images/OneCap/portrait.jpg'
+import Icon from './Icon.astro'
+import ashProfile from './media/ash-profile.webp?url'
+import ashRender from './media/ash-render.webp?url'
+import ash from './media/ash.jpg'
+import juniperProfile from './media/juniper-profile.webp?url'
+import juniperRender from './media/juniper-render.webp?url'
+import reedProfile from './media/reed-profile.webp?url'
+import reedRender from './media/reed-render.webp?url'
+import reed from './media/reed.jpg'
+import ashModel from './media/trial-ash.glb?url'
+import juniperModel from './media/trial-juniper.glb?url'
+import reedModel from './media/trial-reed.glb?url'
+
+const samples = await Promise.all([
+  { name: 'Juniper', reference: portrait, model: juniperModel, front: juniperRender, side: juniperProfile },
+  { name: 'Reed', reference: reed, model: reedModel, front: reedRender, side: reedProfile },
+  { name: 'Ash', reference: ash, model: ashModel, front: ashRender, side: ashProfile },
+].map(async item => ({
+  ...item,
+  photo: (await getImage({ src: item.reference, format: 'webp', quality: 88 })).src,
+})))
+---
+<section id="samples" aria-labelledby="samples-title" data-angle="front">
+  <div class="row library-heading">
+    <h2 id="samples-title">免费试用</h2>
+    <div class="part-switch" role="group" aria-label="示例模型视角">
+      <button type="button" data-sample-view="front" aria-pressed="true">重建</button>
+      <button type="button" data-sample-view="side" aria-pressed="false">侧面</button>
+      <button type="button" data-sample-view="photo" aria-pressed="false">原图</button>
+    </div>
+  </div>
+  <div class="sample-list">
+    {samples.map(({ name, model, photo, front, side }) => (
+      <article class="sample" data-sample={name} data-src={model}>
+        <button type="button" class="sample-start" aria-label={`试用 ${name} 三维模型`}>
+          <span class="sample-cover">
+            <img class="cover-front" src={front} alt="" width="1000" height="910" loading="lazy" />
+            <img class="cover-side" src={side} alt="" width="1000" height="910" loading="lazy" />
+            <img class="cover-photo" src={photo} alt="" width="512" height="512" loading="lazy" />
+          </span>
+          <span class="sample-name">{name}</span>
+          <span class="sample-go"><Icon name="cube" />3D 试用<Icon name="arrow" /></span>
+        </button>
+        <a href={model} download={`OneCap-${name}-Lite.glb`} class="sample-file" aria-label={`下载 ${name} 轻量 GLB`}>
+          <Icon name="download" /><span>轻量 GLB</span>
+        </a>
+      </article>
+    ))}
+  </div>
+  <div class="row sample-foot">
+    <button type="button" class="plain" id="about-samples" aria-haspopup="dialog">关于样品 <Icon name="help" /></button>
+    <div class="sample-dots" role="group" aria-label="选择试用模型">
+      {samples.map(({ name }, i) => (
+        <button type="button" aria-label={`查看 ${name}`} aria-pressed={i === 0 ? 'true' : 'false'}></button>
+      ))}
+    </div>
+  </div>
+</section>
+<dialog id="sample-info" aria-labelledby="sample-title">
+  <div class="row">
+    <h2 id="sample-title">关于样品</h2>
+    <button type="button" class="close" aria-label="关闭" data-close><Icon name="close" /></button>
+  </div>
+  <p>三份头模用合成人像和已生成的三视图重建。封面展示高精模型，在线试用精简了发丝。身体和服装使用通用模板。</p>
+  <p>GLB 是静态模型。可以在本机打开，试试换装、表情跟随和导出，无需使用码。</p>
+  <div class="row">
+    <a class="link" href="https://huggingface.co/datasets/anthonyoffire/SerenitySyntheticPhotoDataset#license--provenance" target="_blank" rel="noopener noreferrer">合成人像来源与使用说明 ↗</a>
+    <a class="link" href="/_astro/notices.txt" target="_blank" rel="noopener noreferrer">开源许可 ↗</a>
+  </div>
+</dialog>

@@ -1,6 +1,8 @@
 import type { Object3D } from 'three'
 import type { Outfit } from './model'
+import type { Pose, Take } from './pose'
 import {
+  AdditiveBlending,
   Box3,
   BufferAttribute,
   DirectionalLight,
@@ -24,9 +26,15 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
+import { expressionFile } from './expressions'
 import { save } from './finishing'
 import { icon } from './icons'
+import trial from './media/trial-juniper.glb?url'
+import { collar, inspectHead } from './model'
+import { canPose, faceRig } from './rig'
+import { contactSheet } from './sheet'
 import { splitter } from './split'
+import { simplifyStrands, strandLight } from './strands'
 
 export interface Viewer {
   capture: () => Promise<Blob>
@@ -101,46 +109,84 @@ function dispose(scene: Object3D) {
   }
 }
 
-// The GLB stores a hair as a ribbon with two vertices per sample. During a
-// drag, connect every fourth pair, keeping all roots and tips. Both draw
-// ranges share positions, normals and colours. The downloaded GLB is intact.
-function movingHair(model: Object3D) {
-  const hair = model.getObjectByName('Hair')
-  if (!(hair instanceof Mesh))
-    return
-  const geometry = hair.geometry
-  const source = geometry.index?.array
-  if (!source || source.length < 500000)
-    return
-  // Strands can have different sample counts. Detect breaks in the ribbon
-  // indices instead of treating the whole haircut as equal-length strands.
-  const strands = geometry.getAttribute('position').count / 2 - source.length / 6
-  if (strands < 1 || !Number.isInteger(strands))
-    return
-  const low = new Uint32Array(Math.ceil(source.length / 4) + strands * 6)
-  let count = 0
-  for (let i = 0; i < source.length;) {
-    const root = source[i]
-    if (source[i + 2] !== root + 2)
+// Screen-space refraction at the size of a pupil smears the iris. Draw the
+// cornea as a thin specular layer, leaving the physical GLB materials intact.
+function studioMaterials(object: Object3D) {
+  object.traverse((item) => {
+    if (!(item instanceof Mesh))
       return
-    i += 6
-    while (i < source.length && source[i] === source[i - 6] + 2)
-      i += 6
-    const tip = source[i - 6] + 2
-    for (let j = root; j < tip; j += 8) {
-      const end = Math.min(j + 8, tip)
-      if (count + 6 > low.length)
-        return
-      low.set([j, j + 1, end, j + 1, end + 1, end], count)
-      count += 6
+    // Approximate occlusion inside the mouth. A hemisphere lamp otherwise
+    // lights the tongue as strongly as the cheeks, even behind closed lips.
+    if (['teeth', 'tongue', 'gums'].includes(item.name) && !item.geometry.hasAttribute('color')) {
+      const points = item.geometry.getAttribute('position')
+      const colors = new Float32Array(points.count * 3)
+      const tooth = item.name === 'teeth'
+      item.geometry.computeBoundingBox()
+      const front = item.geometry.boundingBox!.max.z
+      for (let i = 0; i < points.count; i++) {
+        const depth = front - points.getZ(i)
+        const falloff = Math.exp(-depth * 105)
+        const shade = tooth ? 0.08 + 0.45 * falloff : 0.014 + 0.18 * falloff
+        colors.fill(shade, 3 * i, 3 * i + 3)
+      }
+      item.geometry.setAttribute('color', new BufferAttribute(colors, 3))
+      item.material.vertexColors = true
     }
+    if (!['Cornea', 'Tearline'].includes(item.material.name) || !item.material.transmission)
+      return
+    const glass = item.material
+    glass.transmission = 0
+    glass.color.set(0)
+    glass.transparent = true
+    glass.depthWrite = false
+    glass.blending = AdditiveBlending
+    glass.roughness = 0.21
+    glass.opacity = glass.name === 'Cornea' ? 0.68 : 0.14
+  })
+}
+
+function prepareHair(hair: Mesh) {
+  const geometry = hair.geometry
+  const source = geometry.index?.array ?? new Uint32Array()
+  const vertices = geometry.getAttribute('position').count
+  const low = source.length >= 500000 ? simplifyStrands(source, vertices) : undefined
+  if (low) {
+    const indices = new Uint32Array(source.length + low.indices.length)
+    indices.set(source)
+    indices.set(low.indices, source.length)
+    geometry.setIndex(new BufferAttribute(indices, 1))
+    geometry.setDrawRange(0, source.length)
   }
-  const indices = new Uint32Array(source.length + count)
-  indices.set(source)
-  indices.set(low.subarray(0, count), source.length)
-  geometry.setIndex(new BufferAttribute(indices, 1))
-  geometry.setDrawRange(0, source.length)
-  return (moving: boolean) => geometry.setDrawRange(moving ? source.length : 0, moving ? count : source.length)
+  const material = hair.material as MeshStandardMaterial
+  const original = material.color.clone()
+  const colors = geometry.getAttribute('color')
+  let shades: BufferAttribute | undefined
+  let light = false
+  return {
+    style(outfit: Outfit) {
+      light = !!outfit.lightHair && !!low
+      if (outfit.hairColor) {
+        material.color.set(outfit.hairColor)
+        if (colors?.array instanceof Uint8Array && colors.itemSize === 4) {
+          shades ??= new BufferAttribute(strandLight(colors.array), 4, true)
+          geometry.setAttribute('color', shades)
+        }
+      }
+      else {
+        material.color.copy(original)
+        if (colors)
+          geometry.setAttribute('color', colors)
+      }
+    },
+    detail(moving: boolean) {
+      if (low) {
+        const simple = light || moving
+        geometry.setDrawRange(simple ? source.length : 0, simple ? low.indices.length : source.length)
+      }
+    },
+    get vertices() { return light ? low!.vertices : vertices },
+    get count() { return light ? low!.indices.length : source.length || undefined },
+  }
 }
 
 export async function viewer(container: HTMLElement, head: boolean, load: LoadFile, signal: AbortSignal) {
@@ -153,27 +199,45 @@ export async function viewer(container: HTMLElement, head: boolean, load: LoadFi
 }
 
 export async function example(container: HTMLElement, signal: AbortSignal) {
-  const { mannequin } = await import('./body')
-  if (!signal.aborted)
-    stage(container, mannequin(), signal, undefined, true)
+  const response = await fetch(trial, { signal })
+  if (!response.ok)
+    throw new Error('没有找到全身示例。')
+  const glb = await response.blob()
+  const mesh = await inspectHead(glb)
+  const [object, { body }, handColor] = await Promise.all([
+    readHead(async () => glb),
+    import('./body'),
+    mesh.handColor().catch(() => undefined),
+  ])
+  if (signal.aborted) {
+    dispose(object)
+    return
+  }
+  const outfit = {
+    ...collar(mesh.positions, 172),
+    body: body({ height: 172, build: -0.45, color: '#426285', handColor }),
+    hair: true,
+  }
+  stage(container, object, signal, undefined, outfit)
 }
 
-function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, head?: () => Promise<Blob>, example = false) {
+function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, head?: () => Promise<Blob>, example?: Outfit) {
   // Do not hold a WebGL context idle while a large GLB is downloading.
   const canvas = document.createElement('canvas')
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, head ? 1.5 : 2))
-  // Only the thin tearline and cornea sample this second pass.
-  renderer.transmissionResolutionScale = 0.5
+  studioMaterials(object)
   const scene = new Scene()
   scene.add(object)
   const hair = object.getObjectByName('Hair')
-  const originalHairCount = hair instanceof Mesh ? hair.geometry.index?.count : undefined
-  const detail = head ? movingHair(object) : undefined
+  const strands = hair instanceof Mesh ? prepareHair(hair) : undefined
+  const detail = strands?.detail
   if (!scene.getObjectByProperty('isLight', true)) {
     const key = new DirectionalLight(0xFFFAF4, 1.8)
     key.position.set(-3, 4, 5)
-    scene.add(key, new HemisphereLight(0xFFFDF9, 0xC3CFDD, 1.95))
+    const rim = new DirectionalLight(0xD8E4FF, 1.25)
+    rim.position.set(3, 3.5, -4)
+    scene.add(key, rim, new HemisphereLight(0xFFFDF9, 0xC3CFDD, 1.82))
   }
   const box = new Box3()
   const center = new Vector3()
@@ -196,6 +260,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   let mode = 'material'
   let split = 0.5
   let outfit: Outfit = { body: null, offset: [0, 0, 0], scale: 1, hair: true }
+  let portrait = false
   let lastW = 0
   let lastH = 0
   let frame = 0
@@ -203,6 +268,8 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   let moving = false
   let refine = 0
   let settle = 0
+  let performing = false
+  let film: CanvasRenderingContext2D | undefined
 
   // Use one camera for every pass, including a saved PNG. Scissor coordinates
   // are logical pixels; Three applies the current device pixel ratio.
@@ -242,13 +309,26 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
         controls.update(Math.min((now - lastTime) / 1000, 0.08))
       lastTime = now
       draw()
+      if (film) {
+        const { width, height } = film.canvas
+        film.fillStyle = container.dataset.backdrop === 'mist' ? '#f0f0ed' : container.dataset.backdrop === 'black' ? '#050607' : '#222a39'
+        film.fillRect(0, 0, width, height)
+        const fit = Math.min(width / canvas.width, height / canvas.height)
+        const w = fit * canvas.width
+        const h = fit * canvas.height
+        film.drawImage(canvas, (width - w) / 2, (height - h) / 2, w, h)
+      }
       frame = 0
-      if (controls.autoRotate)
+      if (controls.autoRotate || film)
         render()
     })
   }
 
   function distance(height = lastH) {
+    if (performing)
+      return Math.max(0.36, 0.32 / camera.aspect) * 0.5 / Math.tan(MathUtils.degToRad(camera.fov / 2))
+    if (portrait)
+      return Math.max(0.61, 0.44 / camera.aspect) * 0.5 / Math.tan(MathUtils.degToRad(camera.fov / 2))
     // Leave the head and the shoes clear of the controls on short screens.
     const reserve = Math.min(0.42, 146 / Math.max(1, height))
     const dim = Math.max(size.y / (1 - reserve), size.x * 1.14 / camera.aspect)
@@ -256,7 +336,11 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   }
   function reset(angle = 0) {
     controls.target.copy(center)
-    camera.position.copy(center).add(new Vector3(0, 0, distance()).applyAxisAngle(camera.up, MathUtils.degToRad(angle)))
+    if (portrait)
+      controls.target.set(0, 1.53, 0)
+    if (performing)
+      controls.target.set(0, 0.287, 0.035).multiplyScalar(outfit.scale).add(new Vector3(...outfit.offset))
+    camera.position.copy(controls.target).add(new Vector3(0, 0, distance()).applyAxisAngle(camera.up, MathUtils.degToRad(angle)))
     controls.update()
     render()
   }
@@ -279,6 +363,11 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       positions.needsUpdate = true
       face.geometry.computeBoundingBox()
       face.geometry.computeBoundingSphere()
+    }
+    strands?.style(outfit)
+    detail?.(moving || controls.autoRotate)
+    if (reframe) {
+      setLens(outfit.body ? 15 : 28)
     }
     applyStyle()
     if (detail && !reframe && outfit.body) {
@@ -324,6 +413,20 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   const modes = tools.querySelectorAll<HTMLButtonElement>('[data-mode]')
   const maps = find('.texture')
   const light = find<HTMLInputElement>('#view-settings input')
+  const lens = find<HTMLInputElement>('[data-fov]')
+  function setLens(fov: number) {
+    camera.fov = fov
+    lens.value = String(fov)
+    lens.nextElementSibling!.textContent = `${fov}°`
+    camera.updateProjectionMatrix()
+  }
+  lens.oninput = () => {
+    const before = distance()
+    setLens(lens.valueAsNumber)
+    camera.position.sub(controls.target).multiplyScalar(distance() / before).add(controls.target)
+    controls.update()
+    render()
+  }
   const lights = new Map<Light, number>()
   scene.traverse((node) => {
     if (node instanceof Light)
@@ -343,8 +446,8 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     scene.traverseVisible((mesh) => {
       if (!(mesh instanceof Mesh))
         return
-      const points = mesh.geometry.getAttribute('position').count
-      const count = mesh === hair ? originalHairCount : mesh.geometry.index?.count
+      const points = mesh === hair && strands ? strands.vertices : mesh.geometry.getAttribute('position').count
+      const count = mesh === hair ? strands?.count : mesh.geometry.index?.count
       vertices += points
       triangles += Math.floor((count ?? points) / 3)
     })
@@ -379,6 +482,26 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
   function snap(angle = 0) {
     rotate(false)
     reset(angle)
+  }
+  function projectedEyes() {
+    resize()
+    camera.updateMatrixWorld()
+    const eyes = []
+    for (const name of ['right_eye', 'left_eye']) {
+      const node = object.getObjectByName(name)
+      if (!(node instanceof Mesh))
+        return
+      node.geometry.computeBoundingBox()
+      const box = node.geometry.boundingBox!
+      const point = box.getCenter(new Vector3())
+      point.z = box.max.z
+      node.localToWorld(point).project(camera)
+      eyes.push({ x: (1 + point.x) * lastW / 2, y: (1 - point.y) * lastH / 2 })
+    }
+    if (Math.abs(eyes[0].x - eyes[1].x) < 12)
+      return
+    rotate(false)
+    return eyes.sort((a, b) => a.x - b.x)
   }
   for (const preset of settings.querySelectorAll<HTMLButtonElement>('[data-angle]')) {
     preset.onclick = () => {
@@ -446,6 +569,41 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       detail?.(controls.autoRotate || moving)
       render()
     }
+  }
+  find('.sheet').onclick = () => {
+    rotate(false)
+    showSettings(false)
+    contactSheet((ctx, side) => {
+      const ratio = renderer.getPixelRatio()
+      const previous = camera.clone()
+      const focus = performing ? new Vector3(0, 0.287, 0.035).multiplyScalar(outfit.scale).add(new Vector3(...outfit.offset)) : center
+      const background = container.dataset.backdrop
+      if (background !== 'grid') {
+        ctx.fillStyle = background === 'mist' ? '#f0f0ed' : background === 'black' ? '#050607' : '#242b39'
+        ctx.fillRect(0, 0, side * 2, side * 2)
+      }
+      try {
+        detail?.(false)
+        renderer.setPixelRatio(1)
+        renderer.setSize(side, side, false)
+        camera.aspect = 1
+        camera.updateProjectionMatrix()
+        const radius = performing ? distance() : Math.max(size.x, size.y, size.z) * 0.56 / Math.tan(MathUtils.degToRad(camera.fov / 2)) + 0.25 * size.z
+        for (const [index, angle] of [0, 90, -90, 180].entries()) {
+          camera.position.set(0, 0, radius).applyAxisAngle(camera.up, MathUtils.degToRad(angle)).add(focus)
+          camera.lookAt(focus)
+          draw()
+          ctx.drawImage(canvas, index % 2 * side, Math.floor(index / 2) * side)
+        }
+      }
+      finally {
+        camera.copy(previous)
+        renderer.setPixelRatio(ratio)
+        renderer.setSize(lastW, lastH, false)
+        detail?.(moving || controls.autoRotate)
+        render()
+      }
+    }, snap, signal)
   }
   snapshot.onclick = async () => {
     try {
@@ -537,7 +695,7 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
       tint.onclick = () => {
         for (const item of fabric.querySelectorAll('button'))
           item.setAttribute('aria-pressed', String(item === tint))
-        for (const part of object.children) {
+        for (const part of example.body!.children) {
           if (part instanceof Mesh && ['Jacket', 'Rib'].includes(part.name)) {
             part.material.color.set(swatch.dataset.color)
             if (part.name === 'Rib')
@@ -550,14 +708,105 @@ function stage(container: HTMLElement, object: Object3D, signal: AbortSignal, he
     })
     spin.setAttribute('aria-label', '旋转全身模板')
     spin.replaceChildren(icon('spin'))
-    toolbar.replaceChildren(spin, fabric)
+    const framing = document.createElement('button')
+    framing.type = 'button'
+    framing.textContent = '半身'
+    framing.title = '切换半身和全身'
+    framing.onclick = () => {
+      portrait = !portrait
+      framing.textContent = portrait ? '全身' : '半身'
+      const offset = camera.position.clone().sub(controls.target).setLength(distance())
+      controls.target.set(0, portrait ? 1.53 : center.y, 0)
+      camera.position.copy(controls.target).add(offset)
+      controls.update()
+      render()
+    }
+    toolbar.replaceChildren(spin, framing, fabric)
     container.replaceChildren(canvas, toolbar, find('.zoom-tools'))
   }
   else {
     container.replaceChildren(canvas, tools)
   }
-  dress(outfit, true)
+  dress(example ?? outfit, true)
   resize()
   observer.observe(container)
-  return { dress, capture, snap }
+  function perform() {
+    const rig = faceRig(object)
+    const look = camera.position.clone().sub(controls.target).divideScalar(distance())
+    const target = controls.target.clone()
+    const fov = camera.fov
+    const spinning = controls.autoRotate
+    const near = controls.minDistance
+    showSettings(false)
+    performing = true
+    setLens(26)
+    controls.minDistance = 0.16
+    snap()
+    return {
+      canvas,
+      portrait(target: HTMLCanvasElement, value: Pose, restore: Pose) {
+        const ratio = renderer.getPixelRatio()
+        const previous = camera.clone()
+        const material = scene.overrideMaterial
+        const show = hair?.visible
+        try {
+          rig.apply(value)
+          detail?.(false)
+          if (hair)
+            hair.visible = outfit.hair
+          scene.overrideMaterial = null
+          renderer.setPixelRatio(1)
+          renderer.setSize(target.width, target.height, false)
+          const focus = new Vector3(0, 0.286, 0.035).multiplyScalar(outfit.scale).add(new Vector3(...outfit.offset))
+          camera.aspect = 1
+          camera.fov = 24
+          camera.updateProjectionMatrix()
+          camera.position.copy(focus)
+          camera.position.z += 0.18 * outfit.scale / Math.tan(MathUtils.degToRad(camera.fov / 2))
+          camera.lookAt(focus)
+          renderer.render(scene, camera)
+          const ctx = target.getContext('2d')!
+          ctx.beginPath()
+          ctx.arc(target.width / 2, target.height / 2, target.width / 2, 0, 2 * Math.PI)
+          ctx.clip()
+          ctx.drawImage(canvas, 0, 0)
+        }
+        finally {
+          rig.apply(restore)
+          if (hair)
+            hair.visible = !!show
+          scene.overrideMaterial = material
+          camera.copy(previous)
+          renderer.setPixelRatio(ratio)
+          renderer.setSize(lastW, lastH, false)
+          detail?.(moving || controls.autoRotate)
+          render()
+        }
+      },
+      pose: (value: Parameters<typeof rig.apply>[0], live: boolean) => {
+        rig.apply(value)
+        detail?.(live || moving || controls.autoRotate)
+        render()
+      },
+      film: (ctx?: CanvasRenderingContext2D) => {
+        film = ctx
+        render()
+      },
+      capture,
+      expression: (pose: Parameters<typeof rig.apply>[0], take?: Take) => expressionFile(head!, outfit, object, rig, pose, take),
+      end() {
+        performing = false
+        film = undefined
+        rig.reset()
+        controls.minDistance = near
+        setLens(fov)
+        camera.position.copy(look).multiplyScalar(distance()).add(target)
+        controls.target.copy(target)
+        rotate(spinning)
+        controls.update()
+        render()
+      },
+    }
+  }
+  return { dress, capture, snap, projectedEyes, perform: head && canPose(object) ? perform : null }
 }

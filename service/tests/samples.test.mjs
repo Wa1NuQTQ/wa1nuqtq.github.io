@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { serve } from '../server.mjs'
+
+async function sampleSite(t) {
+  const root = await mkdtemp(join(tmpdir(), 'onecap-samples-'))
+  const samples = join(root, 'samples')
+  const dist = join(root, 'dist')
+  const assets = join(dist, '_astro')
+  await mkdir(samples)
+  await mkdir(assets, { recursive: true })
+  await writeFile(join(dist, 'index.html'), '<html lang="zh"><head></head></html>')
+  await writeFile(join(samples, 'OneCap-Juniper.glb'), '0123456789')
+  await writeFile(join(samples, 'OneCap-Other.glb'), 'not published')
+  await symlink('OneCap-Other.glb', join(samples, 'OneCap-Ash.glb'))
+  for (const name of ['trial-reed.X1.glb', 'head.X1.glb', 'face_landmarker-H1.task', 'vision_wasm_module_internal-G1.wasm', 'tracking.worker-a1.js', 'notices.txt', 'private.txt'])
+    await writeFile(join(assets, name), 'asset')
+  const app = await serve({ samples, dist, state: join(root, 'state'), port: 0, enabled: ['onecap'] }, () => assert.fail('samples must not start inference'))
+  t.after(async () => {
+    await app.stop()
+    await rm(root, { recursive: true, force: true })
+  })
+  return (path, options) => fetch(`http://127.0.0.1:${app.port}${path}`, options)
+}
+
+test('只公开名单内的常规样品文件，下载不要求使用码，可断点续传', async (t) => {
+  const visit = await sampleSite(t)
+  const home = await visit('/')
+  const html = await home.text()
+  assert.match(html, /data-samples="\/samples\/OneCap-Juniper.glb=10"/)
+  assert.equal(home.headers.get('Permissions-Policy'), 'camera=(self), microphone=(), geolocation=()')
+  assert.match(home.headers.get('Content-Security-Policy'), /worker-src 'self'/)
+  const path = '/samples/OneCap-Juniper.glb'
+  const head = await visit(path, { method: 'HEAD' })
+  assert.equal(head.status, 200)
+  assert.equal(head.headers.get('Accept-Ranges'), 'bytes')
+  assert.equal(head.headers.get('Content-Length'), '10')
+  assert.equal(head.headers.get('Content-Type'), 'model/gltf-binary')
+  assert.equal(head.headers.get('Content-Disposition'), 'attachment; filename="OneCap-Juniper.glb"')
+  assert.equal(await head.text(), '')
+  assert.equal(await (await visit(path)).text(), '0123456789')
+  for (const [range, data] of [['0-2', '012'], ['5-9', '56789'], ['-3', '789'], ['2-', '23456789'], ['9-11', '9']]) {
+    const response = await visit(path, { headers: { Range: `bytes=${range}` } })
+    assert.equal(response.status, 206)
+    assert.equal(response.headers.get('Content-Range'), `bytes ${data[0]}-${data.at(-1)}/10`)
+    assert.equal(await response.text(), data)
+  }
+  for (const value of ['bytes=2-1', 'bytes=10-', 'bytes=0-2,6-7', 'bytes=-', 'bytes=-0', 'bytes=3.5-9']) {
+    const response = await visit(path, { headers: { Range: value } })
+    assert.equal(response.status, 416)
+    assert.equal(response.headers.get('Content-Range'), 'bytes */10')
+  }
+  for (const other of ['/samples/', '/samples/OneCap-Reed.glb', '/samples/OneCap-Ash.glb', '/samples/OneCap-Other.glb', '/_astro/head.X1.glb'])
+    assert.equal((await visit(other)).status, 404)
+})
+
+test('静态模型、跟随模型及 WASM 同源加载，只有跟随 Worker 需要 WebAssembly', async (t) => {
+  const visit = await sampleSite(t)
+  for (const [name, type] of [['trial-reed.X1.glb', 'model/gltf-binary'], ['face_landmarker-H1.task', 'application/octet-stream'], ['vision_wasm_module_internal-G1.wasm', 'application/wasm']]) {
+    const res = await visit(`/_astro/${name}`)
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('Content-Type'), type)
+    assert.match(res.headers.get('Cache-Control'), /immutable/)
+    assert.equal(await res.text(), 'asset')
+  }
+  assert.equal((await visit('/_astro/notices.txt')).headers.get('Content-Type'), 'text/plain; charset=utf-8')
+  assert.equal((await visit('/_astro/private.txt')).status, 404)
+  const worker = await visit('/_astro/tracking.worker-a1.js')
+  assert.match(worker.headers.get('Content-Security-Policy'), /'wasm-unsafe-eval'; connect-src 'self'/)
+  assert.doesNotMatch((await visit('/')).headers.get('Content-Security-Policy'), /unsafe-eval/)
+})

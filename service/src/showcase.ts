@@ -78,14 +78,19 @@ export function showcase() {
   async function dress() {
     const controller = new AbortController()
     preview = controller
-    display.textContent = '正在载入模板…'
+    display.textContent = '正在载入全身示例…'
     try {
       const { example } = await import('./viewer')
       await example(display, controller.signal)
     }
     catch {
-      if (!controller.signal.aborted)
-        display.textContent = '全身预览需要 WebGL 2。'
+      if (controller.signal.aborted)
+        return
+      const retry = document.createElement('button')
+      retry.type = 'button'
+      retry.textContent = '重新载入全身示例'
+      retry.onclick = dress
+      display.replaceChildren(retry)
     }
   }
   // Release the example when opening a job to leave the GPU for its model.

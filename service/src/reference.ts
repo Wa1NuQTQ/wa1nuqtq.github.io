@@ -1,4 +1,6 @@
+import type { Point } from './alignment'
 import type { ReferencePhoto } from './upload'
+import { locateEyes, matchEyes } from './alignment'
 import { button, element, input, note } from './request'
 import { checkPhoto } from './upload'
 
@@ -8,6 +10,7 @@ export function comparePhotos(
   originals: ReferencePhoto[],
   expand: () => void,
   snap: (angle: number) => void,
+  projectedEyes: () => Point[] | undefined,
   signal: AbortSignal,
 ) {
   const panel = element('reference-panel')
@@ -15,10 +18,77 @@ export function comparePhotos(
   const file = input('pick-reference')
   const image = element<HTMLImageElement>('reference-image')
   const choices = element('reference-angles')
+  const overlap = button('overlay-reference')
+  const mix = element('mix-reference')
+  const opacity = input('reference-opacity')
+  const align = button('align-reference')
+  const eyes = new WeakMap<File, Point[]>()
+  let alignment: AbortController | undefined
   let photos = originals
   let current = 0
   let revision = 0
   let url = ''
+  function resetAlignment() {
+    alignment?.abort()
+    alignment = undefined
+    image.style.removeProperty('transform')
+    align.textContent = '对齐双眼'
+    align.disabled = false
+  }
+  async function position() {
+    if (mix.hidden)
+      return
+    const photo = photos[current].file
+    alignment?.abort()
+    const job = alignment = new AbortController()
+    align.disabled = true
+    align.textContent = '对齐中…'
+    const points = eyes.get(photo) ?? await locateEyes(image, job.signal).catch(() => undefined)
+    if (job.signal.aborted)
+      return
+    align.disabled = false
+    const target = projectedEyes()
+    if (points)
+      eyes.set(photo, points)
+    const matrix = points && target && matchEyes(points, target, image.clientWidth, image.clientHeight, image.naturalWidth, image.naturalHeight)
+    if (matrix) {
+      image.style.transform = `matrix(${matrix.join(',')})`
+      align.textContent = '重新对齐'
+    }
+    else {
+      align.textContent = '重试对齐'
+    }
+  }
+  align.onclick = position
+  const observer = new ResizeObserver(() => {
+    if (!mix.hidden && image.style.transform)
+      void position()
+  })
+  observer.observe(image)
+  function blend() {
+    image.style.opacity = String(opacity.valueAsNumber / 100)
+    mix.querySelector('output')!.textContent = `${opacity.value}%`
+  }
+  function overlay(on: boolean) {
+    overlap.textContent = on ? '并排' : '叠图'
+    overlap.setAttribute('aria-pressed', String(on))
+    mix.hidden = !on
+    align.hidden = !on
+    if (on) {
+      element('display').append(image)
+      opacity.value = '50'
+      blend()
+      if (!photos[current].angle)
+        void position()
+    }
+    else {
+      resetAlignment()
+      mix.before(image)
+      image.style.removeProperty('opacity')
+    }
+  }
+  opacity.oninput = blend
+  overlap.onclick = () => overlay(!!mix.hidden)
 
   function release() {
     image.removeAttribute('src')
@@ -28,6 +98,7 @@ export function comparePhotos(
 
   function hide() {
     revision++
+    overlay(false)
     release()
     choices.replaceChildren()
     panel.hidden = true
@@ -37,6 +108,7 @@ export function comparePhotos(
 
   function show(index: number) {
     current = index
+    resetAlignment()
     release()
     const photo = photos[index]
     url = URL.createObjectURL(photo.file)
@@ -63,6 +135,8 @@ export function comparePhotos(
     expand()
     if (photos === originals)
       snap(photo.angle)
+    if (!mix.hidden && !photo.angle)
+      void position()
   }
 
   toggle.title = photos.length ? '对照本次提交的照片' : '从本机选择对照图，仅供预览'
@@ -105,7 +179,9 @@ export function comparePhotos(
   }
   signal.addEventListener('abort', () => {
     hide()
-    file.onchange = toggle.onclick = button('hide-reference').onclick = button('change-reference').onclick = null
+    observer.disconnect()
+    align.onclick = null
+    opacity.oninput = overlap.onclick = file.onchange = toggle.onclick = button('hide-reference').onclick = button('change-reference').onclick = null
   }, { once: true })
   return hide
 }

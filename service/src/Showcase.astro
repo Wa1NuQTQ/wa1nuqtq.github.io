@@ -1,9 +1,9 @@
 ---
 import { getImage } from 'astro:assets'
-import turntable from '../../public/images/OneCap/gnm-turntable.mp4?url'
-import poster from '../../public/images/OneCap/gnm-turntable.webp?url'
 import photo from '../../public/images/OneCap/portrait.jpg'
 import Icon from './Icon.astro'
+import turntable from './media/juniper-turntable.mp4?url'
+import poster from './media/juniper-turntable.webp?url'
 import angles from './media/turntable-angles.webp?url'
 
 const portrait = (await getImage({ src: photo, format: 'webp', quality: 88 })).src
@@ -15,7 +15,7 @@ const portrait = (await getImage({ src: photo, format: 'webp', quality: 88 })).s
         <img src={poster} alt="同一人像的白模和带发头模" draggable="false" fetchpriority="high" />
         <video muted playsinline loop data-src={turntable} hidden></video>
         <canvas id="sample-angles" width="768" height="384" data-src={angles} hidden aria-hidden="true"></canvas>
-        <canvas id="sample-clay" width="640" height="640" hidden aria-hidden="true"></canvas>
+        <canvas id="sample-clay" width="864" height="864" hidden aria-hidden="true"></canvas>
       </div>
     </div>
     <div id="dress-form" hidden></div>
@@ -26,7 +26,8 @@ const portrait = (await getImage({ src: photo, format: 'webp', quality: 88 })).s
         <button type="button" data-look="material" aria-pressed="true">材质</button>
         <button type="button" data-look="clay" aria-pressed="false">白模</button>
         <button type="button" data-look="compare" aria-pressed="false" title="滑动对比白模和材质">对比</button>
-        <button type="button" data-look="body" aria-pressed="false">全身模板</button>
+        <button type="button" data-look="body" aria-pressed="false">全身</button>
+        <button type="button" id="try-pose" title="试用表情与摄像头跟随" aria-label="试用表情与摄像头跟随" aria-haspopup="dialog"><Icon name="face" />表情</button>
       </div>
       <button id="expand-demo" class="round glass" type="button" aria-label="放大示例" title="放大示例"><Icon name="full" /><Icon name="shrink" /></button>
     </div>

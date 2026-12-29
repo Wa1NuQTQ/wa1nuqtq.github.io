@@ -325,39 +325,3 @@ function hand(skin: Fabric, side: number, offset: number) {
     [792, -4, 14, 9, 14],
   ], palm, side, 14)
 }
-
-// The public fitting dummy contains no reconstruction or user geometry.
-export function mannequin() {
-  const ivory = '#d9d6cf'
-  const group = body({ height: 172, build: 0, color: '#426285', handColor: ivory })
-  const form = new Fabric('Mannequin', new Color(ivory))
-  form.panel([
-    [1417, 0, 0, 47, 51],
-    [1480, 0, 0, 51, 53],
-    [1515, 0, 4, 50, 56],
-    [1560, 0, 3, 52, 54],
-  ], ellipse, 1, 48)
-  form.panel([
-    [1494, 0, 75, 2, 2],
-    [1499, 0, 67, 27, 28],
-    [1512, 0, 51, 47, 52],
-    [1548, 0, 26, 64, 83],
-    [1590, 0, 14, 71, 98],
-    [1627, 0, 9, 76, 100],
-    [1660, 0, 8, 73, 96],
-    [1689, 0, 5, 63, 78],
-    [1710, 0, 4, 41, 53],
-    [1719, 0, 3, 18, 25],
-    [1720, 0, 3, 0.3, 0.4],
-  ], ellipse, 1, 64)
-  for (const side of [-1, 1]) {
-    form.panel([
-      [1556, 71, 10, 0.3, 1],
-      [1570, 72, 10, 7, 13],
-      [1595, 75, 8, 9, 15],
-      [1616, 74, 6, 0.3, 1],
-    ], ellipse, side, 20)
-  }
-  group.add(form.mesh(0.001, 0.001))
-  return group
-}

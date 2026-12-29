@@ -1,12 +1,15 @@
 import type { Task } from './request'
+import type { TrialEdits } from './samples'
 import type { ReferencePhoto } from './upload'
 import { accessPanel } from './access'
+import { consultation } from './consult'
 import { setupDeliveryOptions } from './deliverables'
 import { icon } from './icons'
 import { inspectHead } from './model'
 import { pricing, views } from './pricing'
 import { button, element, errorText, history, input, note, remove, RequestError, status, submit, verify } from './request'
 import { delivery } from './results'
+import { sampleShelf, trialModel } from './samples'
 import { showcase } from './showcase'
 import { uploader } from './upload'
 
@@ -41,6 +44,10 @@ export function init() {
   let timer = 0
   let refreshJobs = 0
   let selected = ''
+  let sample: HTMLElement | undefined
+  let edits: TrialEdits | undefined
+  let fromShowcase = false
+  let fullResolution = false
   let references: ReferencePhoto[] = []
   let revision = 0
   let dispose: (() => void) | undefined
@@ -82,6 +89,11 @@ export function init() {
   }
 
   function exit() {
+    sample = undefined
+    edits = undefined
+    fromShowcase = false
+    fullResolution = false
+    element('sample-actions').hidden = true
     revision++
     clearTimeout(timer)
     selected = ''
@@ -327,6 +339,58 @@ export function init() {
     }
   }
 
+  async function trial(card: HTMLElement, expressions = false, high = false) {
+    if (!deskIsActive() && !sample)
+      return
+    const session = card === sample ? edits : {}
+    exit()
+    sample = card
+    edits = session
+    fromShowcase = expressions
+    fullResolution = high
+    desk.hidden = true
+    task.hidden = false
+    const name = card.dataset.sample!
+    const control = new AbortController()
+    dispose = () => control.abort()
+    note('task-head', name)
+    note('task-note', high ? '高精试用 · 不扣积分' : '轻量试用 · 不扣积分')
+    phase(high ? '正在载入高精模型' : '正在载入模型')
+    progress.hidden = false
+    progress.value = 0
+    try {
+      const model = await trialModel(card, high, control.signal, value => progress.value = value)
+      await inspectHead(model.local)
+      if (control.signal.aborted)
+        return
+      element('waiting').hidden = true
+      element('result').hidden = false
+      element('sample-actions').hidden = false
+      button('sample-quality').hidden = !card.dataset.high
+      button('sample-quality').textContent = high ? '切回轻量' : '加载高精'
+      const close = delivery('onecap', '', '', name, { ...model, expressions, edits })
+      dispose = () => {
+        control.abort()
+        close()
+      }
+    }
+    catch {
+      if (!control.signal.aborted) {
+        phase('载入失败', '请重试，或直接下载 GLB。', false)
+        button('retry').hidden = false
+        element('task-note').hidden = true
+      }
+    }
+    finally {
+      if (!control.signal.aborted)
+        progress.hidden = true
+    }
+  }
+  sampleShelf(trial)
+  const tryPose = () => trial(document.querySelector<HTMLElement>('[data-sample="Juniper"]')!, true)
+  button('try-pose').onclick = tryPose
+  button('sample-quality').onclick = () => sample && trial(sample, false, !fullResolution)
+  consultation(() => sample?.dataset.sample)
   const local = input('local-model')
   button('open-model').onclick = () => local.click()
   local.onchange = async () => {
@@ -356,8 +420,15 @@ export function init() {
   }
 
   button('history').onclick = () => showJobs()
-  button('retry').onclick = poll
-  button('exit-studio').onclick = exit
+  button('retry').onclick = () => sample ? trial(sample, fromShowcase, fullResolution) : poll()
+  button('exit-studio').onclick = () => {
+    const card = fromShowcase ? undefined : sample
+    exit()
+    if (card) {
+      card.scrollIntoView({ block: 'center', inline: 'center' })
+      card.querySelector<HTMLButtonElement>('.sample-start')!.focus({ preventScroll: true })
+    }
+  }
   button('another').onclick = exit
   button('remove').onclick = () => deletion.showModal()
   button('cancel-removal').onclick = () => deletion.close()
@@ -412,7 +483,9 @@ export function init() {
 
   upload.draw()
   void access.load().then((ok) => {
-    if (ok && access.balance()?.held)
+    if (location.hash === '#expressions' && deskIsActive())
+      void tryPose()
+    else if (ok && access.balance()?.held)
       void showJobs(true)
   })
 }

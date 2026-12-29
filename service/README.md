@@ -71,12 +71,12 @@ python3.11 -m venv ../.walnut-demos/blender
 
 ## 预览和交付
 
-首页用博客已公开的合成人像和旋转成片展示效果。点左下角的原图对照正面重建，选择「对比」可拖动白模与材质的分界。播放或拖动时才加载转台，开启省流量或无法播放 H.264 时改用 36 个角度的 WebP。「全身模板」可以旋转、缩放和换色。
+首页用 Juniper 高精头模渲染白模和材质转台。点左下角的原图对照正面重建，选择「对比」可拖动白模与材质的分界。播放或拖动时才加载转台，开启省流量或无法播放 H.264 时改用 36 个角度的 WebP。「全身」把同一份头模配到通用身体，支持旋转、缩放、半身取景和换色。「表情」直接打开试用头模的表情面板。
 
 更换 144 帧转台视频后，在仓库根目录同步生成轻量转台。每个角度包含同一视角的白模和材质。
 
 ```bash
-ffmpeg -i public/images/OneCap/gnm-turntable.mp4 -an \
+ffmpeg -i service/src/media/juniper-turntable.mp4 -an \
   -vf 'select=not(mod(n\,4)),scale=768:384:flags=lanczos,tile=4x9' \
   -frames:v 1 -c:v libwebp -quality 84 service/src/media/turntable-angles.webp
 ```
@@ -86,10 +86,10 @@ ffmpeg -i public/images/OneCap/gnm-turntable.mp4 -an \
 **建议先保存原始头模 GLB。** 服务器保留结果 24 小时。需要 Blender 工程或 FBX 时，请在任务到期或删除前导出。之后可用「打开本地头模」重新打开 OneCap 原始 GLB（不超过 256 MiB），文件留在本机。预览、换装、重新导出都不扣积分。没有 WebGL 2 也可下载模型，转换较大的发丝网格时建议使用桌面浏览器。
 
 - 上传前可在「选择格式」中多选，当前标签页记住偏好。打开任务后可以改选、全选或取消。单个独立文件直接下载，带配套文件的选项和多选结果都打包成一个 ZIP，共享同一份外部贴图。「皮肤 OBJ」「去发 OBJ」仅限头模，后者需要双眼网格。
-- 拖动旋转，滚轮或双指缩放，右键拖动或双指平移，双击复位。「视图」可以调整光照、背景和相机方向，查看当前可见网格的顶点数、三角面数。「材质」「白模」「线框」「法线」「对比」只影响预览和透明 PNG 快照。线框和对比左半侧隐藏发丝。模型带有头发时，可选择是否在 GLB、Blender 工程、分件 OBJ 和 PLY 中保留头发。
-- 「对照图」并排显示照片和三维结果。提交页保留本次所选文件的临时引用，切换独立照片时同步调整相机。离开任务或刷新后需重新从本机选择，选作对照的照片不上传。
+- 拖动旋转，滚轮或双指缩放，右键拖动或双指平移，双击复位。「视图」可以调整光照、背景、垂直视场角和相机方向，查看当前可见网格的顶点数、三角面数。「材质」「白模」「线框」「法线」「对比」只影响预览和透明 PNG 快照。线框和对比左半侧隐藏发丝。模型带有头发时，可在 GLB、Blender 工程、分件 OBJ 和 PLY 中保留或移除头发。自选发色保留发丝明暗变化。兼容的高密度发丝可精简分段，保留每根发丝的根和尖。
+- 「四视图」会生成正、侧、背面合图，点任一格切换到该视角。「对照图」支持并排和叠图。叠图时对正面照片检测眼角，按两眼中心等比缩放、旋转和平移。调好相机可点「重新对齐」。两个点只能帮助比较五官位置，不能当作几何误差测量。提交页保留本次所选文件的临时引用，切换独立照片时同步调整相机。离开任务或刷新后需重新从本机选择，选作对照的照片不上传。
 - 「贴图」支持单独保存。点图放大至原始尺寸，拖动查看细节。在皮肤的不同通道间切换时保留同一处 UV 位置。拆分通道与 PBR 下载共用同一套逻辑。
-- 全身模式把重建头部搭配固定姿势的着装模板，可调身高（150–195 cm）、体型和外套颜色。身高从鞋底量到头顶，不含发型。手部颜色取自皮肤底色贴图。衣领附近将头模肩部收进衣内，头身仍是独立网格。身体、衣服和身高均由模板或用户设置提供，不能用于量体，没有骨骼、动画或可直接打印的封闭表面。
+- 全身模式把重建头部搭配固定姿势的着装模板，可调身高（150–195 cm）、体型和外套颜色。身高从鞋底量到头顶，不含发型。手部颜色取自皮肤底色贴图。衣领附近将头模肩部收进衣内，头身仍是独立网格。身体、衣服和身高均由模板或用户设置提供，不能用于量体，常规交付的身体是静态网格，不能直接用作打印的封闭表面。
 - 只有头模原件用于重新编辑。全身场景、体型、颜色和导出副本不会存入任务，离开页面前请自行下载。网页不向访客提供拟合参数、原图或算法缓存。
 
 | 交付物 | 适合的用途 | 包含的内容 |
@@ -104,11 +104,33 @@ ffmpeg -i public/images/OneCap/gnm-turntable.mp4 -an \
 | PBR 贴图 | 材质绘制 | 保留模型内嵌原图和通道说明。若有 ORM_Specular 贴图，另将遮蔽、粗糙度、金属度、镜面强度拆为四张灰度 PNG。头发的顶点色不在贴图里 |
 | PNG | 保存当前取景 | 三维预览就绪后，可单独「存图」或加入下载包，透明背景，长边 1800 像素 |
 
+### 表情与跟随
+
+访问服务 `/#expressions` 可直接打开 Juniper 的表情面板。「动作示范」可以先看一段 6 秒的转头、微笑和眨眼，支持直接导出动画。点击「开启摄像头跟随」后才请求视频权限。正视镜头、放松面部时点击「正脸校准」可扣除当前偏移。「表情幅度」调节嘴、眉毛和眼睑。手动拖动、选择预设、离开面板或切到后台都会关闭摄像头。
+
+- 使用 [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js) 在同源 Web Worker 内识别单张人脸。运行时与[模型文件](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task)均随站点发布，首次开启跟随或照片叠图时才加载。摄像头和对照照片只在当前标签页处理。上传照片进行收费重建是独立操作。
+- 当前拓扑支持 11 个手动控制项和 6 个预设。「表情包」生成 6 张 896 × 896 透明 PNG，可单张保存或下载 ZIP。「表情 GLB」保留当前姿态及 8 个可编辑形态键。眼球方向和头部姿态单独用节点变换表示。
+- 录制最长 15 秒，可暂停、拖动时间轴、保存无声视频或导出「动作 GLB」。停在一帧后可以微调并另存 PNG 或「表情 GLB」，原动作不变。关掉表情面板后，录制仍留在当前模型，重新录制、切换到另一个人像或退出工作台时清除。视频只含渲染画面，不含摄像头原片或音频。浏览器不支持视频编码时仍可导出动作。动作文件含 [glTF 形态键](https://github.khronos.org/glTF-Tutorials/gltfTutorial/gltfTutorial_018_MorphTargets.html)、眼球关键帧与[头颈蒙皮](https://github.khronos.org/glTF-Tutorials/gltfTutorial/gltfTutorial_020_Skins.html)。仅头颈有骨骼，身体保持静态。退出前保存需要的文件。
+- 表情由 Walnut 的顶点变形生成，适配当前 OneCap 头模。旧版网格若缺少对应顶点、睫毛或泪线，面板会隐藏。八个形态键并不覆盖全部 ARKit 通道。动作、表情副本可导入 Blender，回到本站编辑请使用原始头模。
+- 页脚「定制咨询」参考[角色建模委托](https://clibo.tw/commissions/LlOUK8)的沟通方式。访客选择修改项、填写用途与时限，再手动复制到 QQ 私聊。页面仅组合文字，不创建订单，不自动附加使用码或人像。
+
+### 公开试用模型
+
+三组原图来自 [Serenity Synthetic Photo Dataset](https://huggingface.co/datasets/anthonyoffire/SerenitySyntheticPhotoDataset#license--provenance)。数据集标注为 CC0，生成图还受 CreativeML Open RAIL-M 附件 A 的使用限制。样品使用已生成的参考图和当前 OneCap 的离线重建阶段，均为合成人像。只有下表列出的文件可供公开下载。
+
+| 试用名 | 来源文件 | 高精文件 | 字节 |
+| --- | --- | --- | ---: |
+| Juniper | synth_10065.jpg | OneCap-Juniper.glb | 102063132 |
+| Reed | synth_10305.jpg | OneCap-Reed.glb | 94964496 |
+| Ash | synth_5763303.jpg | OneCap-Ash.glb | 110815888 |
+
+默认轻量试用取自 `src/media/trial-*.glb`，保留头部网格和贴图，减少发丝和分段。「加载高精」和「切回轻量」会在同一份样品之间保留身高、体型、发色、衣服、当前表情和动作。可先在轻量模型上录制，再切换高精版导出「动作 GLB」。录好的视频保留录制时的画面。高精文件保留完整网格，单独放在仓库外的 `../.walnut-demos/onecap-samples/`，可通过 `WALNUT_SAMPLES` 改目录。更换文件后重启访客服务。缺少某个原件时对应卡片改为下载轻量文件。浏览器可从 `/samples/OneCap-Juniper.glb` 这样的地址下载高精文件，支持 HEAD 和单段 Range。发布目录仅存放可公开的模型，不放任务或原始缓存。
+
 ### 格式和拓扑的区别
 
 OneCap 使用 [GNM Head](https://github.com/google/GNM/blob/main/gnm/shape/README_HEAD.md) 拟合，实际交付的是经过拆件、UV 展开并加入其他几何的静态场景。文件中的顶点序号不能直接当作原始模板编号。[FLAME](https://flame.is.tue.mpg.de/) 和 [SMPL-X](https://smpl-x.is.tue.mpg.de/) 各自定义了形状空间、表情或姿态参数。换文件格式不会建立这些模型的顶点对应关系。
 
-[VRM 的人形骨骼规范](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md)、[Unity 的人形动画映射](https://docs.unity3d.com/es/current/Manual/ConfiguringtheAvatar.html)和 [Unreal 的骨骼网格导入流程](https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-skeletal-mesh-pipeline-in-unreal-engine)都涉及骨骼层级或骨骼映射。当前静态模板没有蒙皮权重，因此没有提供可驱动角色。[Apple Quick Look](https://developer.apple.com/quick-look-gallery/) 使用的 USDZ 也未列入当前交付格式。
+[VRM 的人形骨骼规范](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm-1.0/humanoid.md)、[Unity 的人形动画映射](https://docs.unity3d.com/es/current/Manual/ConfiguringtheAvatar.html)和 [Unreal 的骨骼网格导入流程](https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-skeletal-mesh-pipeline-in-unreal-engine)都涉及骨骼层级或骨骼映射。当前身体模板没有绑定四肢和躯干骨骼，无法直接重定向全身动作。[Apple Quick Look](https://developer.apple.com/quick-look-gallery/) 使用的 USDZ 也未列入当前交付格式。
 
 [身体模板](src/body.ts)、[头颈对齐](src/model.ts)、[场景拼装](src/assemble.ts)和[格式转换](src/exports.worker.ts)均在 Walnut 中实现。切换视角、换装和下载不再调用 OneCap。本地头模仅在浏览器处理。在线任务选择 Blender 工程或 FBX 时，浏览器只发送任务凭据和装配选项，Walnut 在私有临时目录中读取该任务的原始 GLB 并转换。传输结束、取消或任务到期后清理临时副本。其余转换和 ZIP 打包均在浏览器中完成。
 
@@ -119,4 +141,4 @@ OneCap 使用 [GNM Head](https://github.com/google/GNM/blob/main/gnm/shape/READM
 - [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) 只转发访客端口 4323。保留 Host 和 HTTPS 转发头，禁用缓存和脚本改写。`WALNUT_ORIGIN` 填准确的 HTTPS 源地址，不带末尾斜杠。配置后只接受该地址。
 - 临时网址更换时，同步修改 `.env.demo` 的 `WALNUT_ORIGIN` 和[部署工作流](../.github/workflows/deploy.yml)里的 `PUBLIC_DEMO_URL`，重启访客服务并重新发布博客。仓库变量同名时优先。未设置网址时博客只展示成片。
 - `corepack pnpm demo:test` 使用临时目录、模拟执行器和回环端口，覆盖积分、迁移、上传、进度和结果隔离，不发起付费生图。
-- 执行 `corepack pnpm demo:build` 后运行 `node --test service/tests/studio.browser.mjs`。需要 Playwright Chromium。浏览器测试在临时账本中领取码、充值、提交合成色块并下载测试网格，不依赖生产数据和推理环境。
+- 执行 `corepack pnpm demo:build` 后运行 `node --test service/tests/studio.browser.mjs`。需要 Playwright Chromium。浏览器测试在临时账本中领取码、充值、提交合成色块并下载测试网格，还会用合成样品的画布视频流测试权限、跟随、表情和导出，不依赖真实摄像头或生产数据。

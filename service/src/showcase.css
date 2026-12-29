@@ -80,6 +80,8 @@
   backdrop-filter: blur(14px);
 }
 .demo-heading .segments { position: absolute; left: 50%; transform: translateX(-50%); }
+#try-pose { display: flex; align-items: center; gap: .38em; color: #ffbc88; padding-block: .55rem; }
+#try-pose .icon { width: 1.13em; height: 1.13em; }
 .segments button { border-radius: 2rem; font-size: .86rem; line-height: 1; padding: .65rem 1rem; white-space: nowrap; }
 #studio :is(#showcase, #result) .segments button[aria-pressed='true'] { background: #fffaf3; color: #17253a; font-weight: 600; box-shadow: 0 1px 5px #0002; }
 #showcase button:hover:not(:disabled), #studio .model-tools button:hover { color: #ffbb89; }
@@ -224,7 +226,7 @@
   #source-photo img { transition: transform .32s ease; }
   #source-photo:hover img { transform: scale(1.07); }
 }
-@container sample (max-width: 34rem) {
+@container sample (max-width: 36rem) {
   .demo-heading .segments { position: static; transform: none; }
   .demo-label { display: none; }
   #showcase .segments button { padding-inline: .76rem; font-size: .82rem; }
@@ -243,6 +245,7 @@
   .demo-holder { height: clamp(18rem, min(43svh, 100svh - 32.75rem), 27rem); }
 }
 @container sample (max-width: 27rem) {
+  #try-pose .icon { display: none; }
   #source-photo { width: 3.5rem; bottom: 3.82rem; border-radius: .6rem; }
   #source-photo span { justify-content: center; font-size: .7rem; padding: 1rem 0 .12rem; }
   #source-photo span svg { display: none; }
@@ -251,9 +254,9 @@
   #play-demo, #expand-demo { width: 2.25rem; height: 2.25rem; }
   .scrub output { font-size: .8rem; width: 2.7rem; }
   .segments { padding: .16rem; }
-  #showcase .segments button { font-size: .8rem; padding: .56rem .65rem; }
+  #showcase .segments button { font-size: .8rem; padding: .56rem .63rem; }
 }
 @container sample (max-width: 20.5rem) {
-  #showcase .segments button { padding: .55rem .44rem; font-size: .76rem; }
+  #showcase .segments button { padding: .55rem .41rem; font-size: .76rem; }
   .demo-heading { gap: .25rem; }
 }

@@ -114,7 +114,8 @@ test('拒绝任意模型上传、跨账号、无效服装参数和过期任务',
   const form = { height: 150, build: 0, color: '#304080' }
   const invalid = [{ height: 196 }, { build: -1.1 }, { color: 'red' }, { handColor: 'bad' }, { extra: 0 }]
   const badForms = invalid.map(x => ({ hair: true, body: { ...form, ...x } }))
-  for (const options of [null, {}, { hair: 1, body: null }, { hair: false, body: null, path: '/tmp' }, ...badForms]) {
+  const invalidHair = [{ hairColor: 'red' }, { hairColor: '#55555555' }, { lightHair: 1 }].map(style => ({ hair: true, body: null, ...style }))
+  for (const options of [null, {}, { hair: 1, body: null }, { hair: false, body: null, path: '/tmp' }, ...invalidHair, ...badForms]) {
     assert.equal((await post(fbx, options)).status, 400)
   }
   assert.equal((await post(blend, undefined, { 'X-Outfit': 'oops' })).status, 400)

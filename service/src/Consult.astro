@@ -1,0 +1,48 @@
+---
+import Icon from './Icon.astro'
+import QQContact from './QQContact.astro'
+
+const needs = ['五官微调', '发型', '服装', '材质贴图', '模型减面', '重新拓扑', '表情绑定', '骨骼绑定']
+---
+<dialog id="consult" aria-labelledby="consult-title">
+  <div class="row">
+    <h2 id="consult-title">定制需求</h2>
+    <button type="button" class="close" aria-label="关闭" data-close><Icon name="close" /></button>
+  </div>
+  <div id="needs" aria-label="定制项目" role="group">
+    {needs.map(title => <button type="button" aria-pressed="false">{title}</button>)}
+  </div>
+  <label>用在哪儿<input id="use-case" maxlength="80" placeholder="比如 Unity 手游、Blender 动画" autocomplete="off" /></label>
+  <label>具体要求<textarea id="custom-notes" rows="3" maxlength="400" placeholder="想改哪里、面数预算、希望什么时候拿到…" autocomplete="off"></textarea></label>
+  <div class="row meta">
+    <span id="custom-context"></span>
+    <button type="button" class="link" id="clear-request">清空</button>
+  </div>
+  <textarea id="custom-result" rows="5" readonly aria-label="可手动复制的需求" hidden></textarea>
+  <p class="note" id="custom-status" role="status">复制后私聊确认费用和时间。</p>
+  <div class="row actions">
+    <QQContact />
+    <button type="button" class="primary" id="copy-brief" disabled>复制需求</button>
+  </div>
+</dialog>
+<style>
+  #consult { width: min(30rem, 95vw); }
+  .row { justify-content: space-between; }
+  #needs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .46rem; margin: 1.15rem 0; }
+  #needs button { font-size: .88rem; padding: .57rem 0; color: var(--text); border: 1px solid var(--line); border-radius: .68rem; }
+  #needs button[aria-pressed=true] { color: var(--accent); background: var(--orange-wash); border-color: var(--sun); font-weight: 600; }
+  #consult input, #consult textarea {
+    font: inherit; color: var(--text); display: block; padding: .68rem .82rem; width: 100%; background: var(--desk-surface);
+    border: 1px solid var(--line); border-radius: .7rem; margin-top: .35rem; resize: vertical;
+  }
+  #consult :is(input, textarea)::placeholder { color: var(--muted); }
+  #consult .meta, #consult p { font-size: .85rem; color: var(--muted); }
+  #consult .meta button { white-space: nowrap; padding: 0; }
+  #consult .actions { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 1.05rem; font-size: .85rem; flex-wrap: wrap; }
+  #copy-brief { padding-inline: 1.35rem; }
+  @media(max-width: 28rem) {
+    #needs button { font-size: .8rem; }
+    #consult input, #consult textarea { font-size: 1rem; }
+    #copy-brief { padding-inline: 1rem; }
+  }
+</style>
